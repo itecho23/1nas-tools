@@ -1,0 +1,57 @@
+id: komga
+name: "Komga"
+version: "1.19.0"
+category: media
+description: 漫画、杂志与电子书服务器，自动识别 CBZ/CBR/PDF，支持 OPDS 与 Tachiyomi 阅读。
+tags: [comics, ebooks, opds]
+source: https://github.com/gotson/komga
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config, books]
+
+ports:
+  web:
+    container: 25600
+    prefer: 25600
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /config
+    type: bind
+    default: "${APPDATA}/config"
+    mode: rw
+    required: true
+    create: true
+  books:
+    target: /data
+    type: bind
+    default: "${STORAGE}/books"
+    mode: ro
+    required: true
+    hardlink_group: media
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /actuator/health
+  timeout: 180s
+
+backup:
+  paths: [config]
+
+compose: compose.yaml.tmpl

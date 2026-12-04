@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2.9 -2.9 517.2 517.2" role="img" aria-label="Jellyfin">
+<!--
+  Jellyfin 图标：紫蓝渐变三角。
+  来源（项目官方文件）：https://raw.githubusercontent.com/jellyfin/jellyfin-ux/69a2b7b1237732a134dd501ff55b9404cf2d1601/branding/SVG/icon-transparent.svg
+  许可：CC BY-SA 4.0（jellyfin-ux 品牌资源；原许可注释块原样保留在文件内）。logo 是 Jellyfin 项目的商标，这里只用来标识该应用。
+  处理：
+    · 把根节点前面的 CC BY-SA 4.0 许可注释块移到根节点里面保留
+    · 去掉 XML 声明、<title>、xmlns:xlink
+    · 根节点去掉 version、id，设 role="img" 与 aria-label
+    · viewBox 改为 -2.9 -2.9 517.2 517.2：以可见图形为中心的正方形，图形长边占画布 0.90
+    · 图形本身（路径、渐变、颜色、变换）未改动
+-->
+<!-- ***** BEGIN LICENSE BLOCK *****
+  - Part of the Jellyfin project (https://jellyfin.media)
+  - 
+  - All copyright belongs to the Jellyfin contributors; a full list can
+  - be found in the file CONTRIBUTORS.md
+  - 
+  - This work is licensed under the Creative Commons Attribution-ShareAlike 4.0 International License.
+  - To view a copy of this license, visit http://creativecommons.org/licenses/by-sa/4.0/.
+- ***** END LICENSE BLOCK ***** -->
+	<defs>
+		<linearGradient id="linear-gradient" gradientUnits="userSpaceOnUse" x1="110.25" y1="213.3" x2="496.14" y2="436.09">
+			<stop offset="0" style="stop-color:#AA5CC3"/>
+			<stop offset="1" style="stop-color:#00A4DC"/>
+		</linearGradient>
+	</defs>
+	
+	<g id="icon-transparent">
+		<path id="inner-shape" d="M256,201.6c-20.4,0-86.2,119.3-76.2,139.4s142.5,19.9,152.4,0S276.5,201.6,256,201.6z" fill="url(#linear-gradient)"/>
+		<path id="outer-shape" d="M256,23.3c-61.6,0-259.8,359.4-229.6,420.1s429.3,60,459.2,0S317.6,23.3,256,23.3z   M406.5,390.8c-19.6,39.3-281.1,39.8-300.9,0s110.1-275.3,150.4-275.3S426.1,351.4,406.5,390.8z" fill="url(#linear-gradient)"/>
+	</g>
+</svg>

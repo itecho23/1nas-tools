@@ -1,0 +1,73 @@
+## 安装与更新
+
+版本 `@VERSION@`。以下三种方式并列，任选其一；面板首次启动后打开网页，按设置助理创建管理员账户，没有默认用户名和密码。
+
+### 下载 Release 直接运行
+
+1. 下载本页的 `1nas-tools_@VERSION@_linux_amd64.tar.gz`（或 `linux_arm64`）。
+2. 解压并运行：
+   ```bash
+   tar -xzf 1nas-tools_@VERSION@_linux_amd64.tar.gz
+   cd 1nas-tools_@VERSION@_linux_amd64
+   ./1nas-tools
+   ```
+   前端与应用目录已内嵌在二进制中，无需额外文件。
+3. 浏览器打开 `http://<主机IP>:9080/`，按设置助理创建管理员账户。
+4. 可选：用压缩包内的 `1nas-tools.service` 交给 systemd 托管；或执行安装脚本自动完成下载、校验与 systemd 配置：
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/@REPO@/main/deploy/install.sh | sudo sh -s -- install
+   ```
+5. 更新与卸载：
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/@REPO@/main/deploy/install.sh | sudo sh -s -- update
+   curl -fsSL https://raw.githubusercontent.com/@REPO@/main/deploy/install.sh | sudo sh -s -- uninstall
+   ```
+
+### 源码编译
+
+1. 克隆仓库：
+   ```bash
+   git clone https://github.com/@REPO@.git
+   cd 1nas-tools
+   ```
+2. 构建前端与二进制（Go 版本与 `go.mod` 一致，Node.js 22，pnpm 与 `web/package.json` 的 `packageManager` 一致）：
+   ```bash
+   cd web && pnpm install && pnpm build && cd ..
+   ./build.sh        # 或 make release
+   ```
+3. 运行 `release/` 中对应架构的二进制，例如 `./release/1nas-tools_linux_amd64`。
+4. 浏览器打开 `http://<主机IP>:9080/` 完成初始化。
+5. 更新：`git pull` 后重新执行上面的构建步骤。
+
+### Docker
+
+1. 下载部署文件并配置数据目录：
+   ```bash
+   curl -fsSLO https://raw.githubusercontent.com/@REPO@/main/deploy/docker-compose.yml
+   curl -fsSLO https://raw.githubusercontent.com/@REPO@/main/deploy/.env.example
+   cp .env.example .env
+   # 编辑 .env，把 DATA_DIR 设为绝对路径，例如 /srv/1nas-tools
+   ```
+2. 启动：
+   ```bash
+   docker compose up -d
+   ```
+   镜像：`@IMAGE@`
+3. 浏览器打开 `http://<主机IP>:9080/`，按设置助理创建管理员账户。
+4. 更新：
+   ```bash
+   docker compose pull && docker compose up -d
+   ```
+5. 卸载：`docker compose down`。
+
+---
+
+校验下载内容（把 `SHA256SUMS`、`SHA256SUMS.sig` 与压缩包放在同一目录）：
+
+```bash
+sha256sum -c SHA256SUMS
+1nas-tools verify-release --sums SHA256SUMS --sig SHA256SUMS.sig \
+  --file 1nas-tools_@VERSION@_linux_amd64.tar.gz
+```
+
+`verify-release` 使用面板内置的公钥校验 `SHA256SUMS` 的签名与压缩包摘要。

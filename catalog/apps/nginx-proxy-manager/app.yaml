@@ -1,0 +1,56 @@
+id: nginx-proxy-manager
+name: "Nginx Proxy Manager"
+version: "2.11.3"
+category: network
+description: 可视化反向代理与免费 SSL 证书管理，用界面轻松把域名转发到内网服务。
+tags: [proxy, ssl, letsencrypt]
+source: https://github.com/NginxProxyManager/nginx-proxy-manager
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 81
+    prefer: 81
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/data"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+  DISABLE_IPV6:
+    type: bool
+    default: true
+
+risks:
+  - id: cap_add
+    level: warning
+    message: 反向代理与证书签发需要额外的网络能力，请只在前置端口可信的局域网中部署
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

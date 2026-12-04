@@ -1,0 +1,27 @@
+# 1NAS-TOOLS 的 Docker 部署文件（Compose_File）。
+#
+# 1. 复制同目录的 .env.example 为 .env，设置 DATA_DIR 等变量
+# 2. docker compose up -d
+# 3. 浏览器打开 http://<主机IP>:9080/，按设置助理创建管理员账户
+#
+# 升级：docker compose pull && docker compose up -d
+#
+# DATA_DIR 必须是绝对路径，并会以相同路径挂载进容器（Same_Path_Mount），
+# 因此在面板里看到的应用路径与宿主机一致。
+services:
+  panel:
+    image: "${PANEL_IMAGE:-echo2341/1nas-tools:latest}"
+    container_name: 1nas-tools
+    restart: unless-stopped
+    ports:
+      # 默认 0.0.0.0 允许局域网访问；改为 127.0.0.1 则仅本机访问。
+      - "${PANEL_BIND_IP:-0.0.0.0}:${PANEL_PORT:-9080}:9080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /:/host:ro
+      - "${DATA_DIR:?在 .env 中设置绝对路径 DATA_DIR}:${DATA_DIR}"
+    environment:
+      PANEL_DATA_DIR: "${DATA_DIR}"
+      TZ: "${TZ:-Asia/Shanghai}"
+    security_opt:
+      - no-new-privileges:true

@@ -1,0 +1,59 @@
+id: vaultwarden
+name: Vaultwarden
+version: "1.32.4"
+category: security
+description: 兼容 Bitwarden 客户端的轻量密码库，支持个人与家庭共享、附件和两步验证。
+tags: [password, bitwarden, security]
+source: https://github.com/dani-garcia/vaultwarden
+license: GPL-3.0
+icon: icon.svg
+arch: [amd64, arm64, arm]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 80
+    prefer: 30001
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/vaultwarden"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+  SIGNUPS_ALLOWED:
+    type: bool
+    default: true
+  ADMIN_TOKEN:
+    type: password
+    secret: true
+    generator: password
+    required: false
+    description: 管理后台令牌；留空则关闭管理后台
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /alive
+  timeout: 90s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

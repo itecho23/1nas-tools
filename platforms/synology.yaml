@@ -1,0 +1,17 @@
+id: synology
+name: 群晖 DSM
+tier: 1
+detect:
+  files: [/host/etc/synoinfo.conf]
+paths:
+  storage: [/volume1, /volume2]
+  appdata: /volume1/docker/app-panel/appdata
+reserved_ports: [80, 443, 5000, 5001]
+docker:
+  socket: /var/run/docker.sock
+  data_root_warning: "Docker data-root 常在 /volume1，注意与媒体库同盘时的空间竞争"
+firewall: dsmuis
+doctor:
+  - check_dsm_nginx_ports
+  - check_socket_permissions
+  - check_volume_space

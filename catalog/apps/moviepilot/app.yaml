@@ -1,0 +1,85 @@
+id: moviepilot
+name: MoviePilot
+version: "2.6.1"
+category: media
+description: 影视自动化管理器，自动完成订阅、下载、刮削、整理与媒体库联动。
+tags: [media, automation, scraper]
+source: https://github.com/jxxghp/MoviePilot
+license: GPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config, media, downloads]
+  platforms: [linux, debian, ubuntu, raspbian, alpine]
+
+ports:
+  web:
+    container: 3000
+    prefer: 3000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /config
+    type: bind
+    default: "${APPDATA}/moviepilot"
+    mode: rw
+    required: true
+    create: true
+  media:
+    target: /media
+    type: bind
+    default: "${STORAGE}/media"
+    mode: rw
+    required: true
+    hardlink_group: media
+  downloads:
+    target: /downloads
+    type: bind
+    default: "${STORAGE}/downloads"
+    mode: rw
+    required: true
+    hardlink_group: media
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+  TZ:
+    type: string
+    default: Asia/Shanghai
+  SUPERUSER:
+    type: string
+    secret: true
+    generator: username
+    description: 管理后台用户名
+  SUPERUSER_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 管理后台密码
+
+risks:
+  - id: host_network
+    level: warning
+    message: MoviePilot 需要访问局域网内的下载器与站点，模板使用 host 网络模式，端口将直接占用宿主 3000
+
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths: [config]
+
+compose: compose.yaml.tmpl

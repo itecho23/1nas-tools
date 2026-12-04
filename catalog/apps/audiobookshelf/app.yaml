@@ -1,0 +1,69 @@
+id: audiobookshelf
+name: "Audiobookshelf"
+version: "2.17.5"
+category: media
+description: 自托管有声书与播客库，支持元数据刮削、多用户进度同步与移动 App 播放。
+tags: [audiobooks, podcast, streaming]
+source: https://github.com/advplyr/audiobookshelf
+license: GPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config, metadata, audiobooks, podcasts]
+
+ports:
+  web:
+    container: 80
+    prefer: 13378
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /config
+    type: bind
+    default: "${APPDATA}/config"
+    mode: rw
+    required: true
+    create: true
+  metadata:
+    target: /metadata
+    type: bind
+    default: "${APPDATA}/metadata"
+    mode: rw
+    required: true
+    create: true
+  audiobooks:
+    target: /audiobooks
+    type: bind
+    default: "${STORAGE}/audiobooks"
+    mode: ro
+    required: true
+  podcasts:
+    target: /podcasts
+    type: bind
+    default: "${STORAGE}/podcasts"
+    mode: ro
+    required: false
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /ping
+  timeout: 120s
+
+backup:
+  paths: [config, metadata]
+
+compose: compose.yaml.tmpl

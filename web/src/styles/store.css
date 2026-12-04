@@ -1,0 +1,857 @@
+/* ============================================================
+   应用商城（/store）：macOS App Store 窗口
+   - 侧栏（访达家族中性灰选中）：搜索 / 探索 / 类别（含数量）/ 管理 / 签名页脚；
+   - 内容区：52px 工具栏（滚动后淡入的小标题 + 状态弹出按钮 + 视图分段 + 「+ 自定义应用」），
+     画布 = 大标题 + 精选编辑卡（模糊图标作底图）+ App Store 排行行（获取 / 打开 / 不兼容胶囊）；
+   - ≤899px：iOS 布局（导航栏「‹ 桌面 | 应用商城 | +」、搜索 + 横向范围胶囊、精选横向吸附滚动）。
+   窗口外壳与共享控件（.window-sidebar / .set-nav__item / .window-toolbar / .fm-seg / .set-btn）在 window.css；
+   本文件在 window.css 之后导入，同权重的选择器可以直接特化它们。应用商城的样式只在这里维护。
+   ============================================================ */
+
+/* ---------- 侧栏 ---------- */
+
+/* 搜索框用 type="search"（Esc 原生清空、手机键盘显示「搜索」键）：去掉 WebKit 自带的清除按钮与装饰，只留 × */
+.ac-search .window-search__input {
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.ac-search .window-search__input::-webkit-search-cancel-button,
+.ac-search .window-search__input::-webkit-search-decoration {
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+/* 探索 + 类别是同一个 tablist：与搜索框隔开一点，「类别」小标题夹在探索与各类别之间（仅视觉） */
+.ac-scopes {
+  margin-top: 10px;
+}
+
+
+/* ---------- iOS 导航栏右侧「+」（≥900px 整个导航栏隐藏） ---------- */
+
+.ac-header__add {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  margin-left: auto;
+  padding: 0;
+  color: var(--aw-accent);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity var(--dur-micro) var(--ease-out);
+}
+
+.ac-header__add:active {
+  opacity: 0.5;
+}
+
+.ac-header__add:focus-visible {
+  outline: none;
+  border-radius: 10px;
+  box-shadow: 0 0 0 3px rgb(var(--blue-rgb) / 0.5);
+}
+
+/* ---------- 工具栏 ---------- */
+
+/* 小标题：大标题滚到工具栏下方后才淡入（读屏读画布里的 h2，这里 aria-hidden） */
+.ac-toolbar__title {
+  opacity: 0;
+  transform: translateY(3px);
+  transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-apple);
+}
+
+.ac-toolbar__title.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+/* 状态弹出按钮（macOS pop-up button）：原生 <select> 去掉系统外观，叠加 ChevronsUpDown 符号 */
+.ac-popup {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+.ac-popup__select {
+  height: 28px;
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  border-radius: 6px;
+  background: var(--fill-3);
+  padding: 0 28px 0 10px;
+  color: var(--aw-text-strong);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 400;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.ac-popup__select:hover {
+  background: var(--fill-2);
+}
+
+.ac-popup__select:focus-visible {
+  outline: none;
+  border-radius: 6px;
+  box-shadow: 0 0 0 3px rgb(var(--blue-rgb) / 0.5);
+}
+
+/* 选项列表：Windows / Linux 上的 Chrome 用页面样式绘制下拉列表，深色主题下保持深底浅字 */
+.ac-popup__select option {
+  background: var(--aw-surface);
+  color: var(--aw-text-strong);
+}
+
+/* 已筛选：文字换成强调蓝，提示当前列表不是全部状态 */
+.ac-popup.is-filtered .ac-popup__select {
+  color: var(--accent-text);
+}
+
+.ac-popup__glyph {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  color: var(--aw-text-2);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.ac-toolbar__create {
+  gap: 4px;
+  padding: 0 12px 0 9px;
+}
+
+/* ---------- 画布 + 大标题 ---------- */
+
+/* 唯一的纵向滚动容器；position: relative 让大标题的 offsetTop 以画布为基准（工具栏小标题据此淡入） */
+.ac-scroll {
+  position: relative;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 0 24px 32px;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+}
+
+.ac-hero {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px 0 18px;
+}
+
+.ac-hero__title {
+  overflow: hidden;
+  color: var(--aw-text-strong);
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ac-hero__subtitle {
+  color: var(--aw-text-3);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 探索视图的「全部 App」分组标题：上方一条细分隔，与精选区分开 */
+.ac-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--list-separator);
+  margin-top: 28px;
+  padding: 16px 0 6px;
+}
+
+.ac-section-head h3 {
+  color: var(--aw-text-strong);
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.ac-section-head span {
+  flex: 0 0 auto;
+  color: var(--aw-text-3);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 行内通知（目录读取失败 / 目录不可用 / 自定义部署结果） ---------- */
+
+.ac-alert {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 10px;
+  border: 1px solid var(--aw-border-3);
+  border-radius: 10px;
+  background: var(--aw-surface);
+  margin-bottom: 14px;
+  padding: 12px 12px 12px 14px;
+}
+
+.ac-alert__glyph {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--red);
+}
+
+.ac-alert--catalog .ac-alert__glyph,
+.ac-deploy-banner.is-warning .ac-alert__glyph {
+  color: var(--amber);
+}
+
+.ac-deploy-banner.is-success .ac-alert__glyph {
+  color: var(--green);
+}
+
+.ac-alert__copy {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ac-alert__copy strong {
+  color: var(--aw-text-strong);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ac-alert__copy p {
+  color: var(--aw-text-2);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.ac-alert__copy .ac-alert__hint {
+  color: var(--aw-text-3);
+}
+
+.ac-alert code {
+  border-radius: 4px;
+  background: var(--fill-3);
+  padding: 0 4px;
+  color: var(--aw-text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.ac-alert .set-btn {
+  flex: 0 0 auto;
+  align-self: center;
+}
+
+/* 部署结果提示的「关闭提示」：安静的圆形 × */
+.ac-alert__dismiss {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  align-self: center;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  padding: 0;
+  color: var(--aw-text-3);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.ac-alert__dismiss:hover {
+  background: var(--fill-4);
+  color: var(--aw-text-strong);
+}
+
+.ac-alert__dismiss:focus-visible {
+  outline: none;
+  border-radius: 999px;
+  box-shadow: 0 0 0 3px rgb(var(--blue-rgb) / 0.5);
+}
+
+/* ---------- 精选编辑卡（只在探索视图） ---------- */
+
+.ac-featured-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+/* 整张卡是一个按钮：底图 = 应用自己的图标放大重度模糊；文字一律白色，靠渐变压暗保证可读 */
+.ac-feature {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  height: 220px;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 12px;
+  background: #2c2c2e;
+  padding: 18px 18px 16px;
+  color: #fff;
+  font-family: var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.28), 0 10px 28px -14px rgb(0 0 0 / 0.7);
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--dur-base) var(--ease-apple), box-shadow var(--dur-base) var(--ease-out);
+}
+
+/* 可读性：多段缓动渐变（避免单个转折点形成横向色带）——顶部压暗承托标题与描述，底部更深承托迷你行。
+   取值经过测量：三张精选卡上眉题 / 描述 / 迷你行文字与底图最亮处的对比度都在 4.5:1 以上 */
+.ac-feature::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgb(0 0 0 / 0.5) 0%,
+    rgb(0 0 0 / 0.42) 20%,
+    rgb(0 0 0 / 0.3) 45%,
+    rgb(0 0 0 / 0.26) 58%,
+    rgb(0 0 0 / 0.4) 74%,
+    rgb(0 0 0 / 0.58) 88%,
+    rgb(0 0 0 / 0.7) 100%
+  );
+  content: "";
+  pointer-events: none;
+}
+
+/* 内侧 1px 亮边：卡片浮在画布上的边界 */
+.ac-feature::after {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  content: "";
+  pointer-events: none;
+}
+
+/* 底图（装饰，aria-hidden）：图标放大后重度模糊 + 增饱和，铺满整张卡。
+   图标中心压在卡片下半部：中间的白色符号模糊成的亮光落在迷你行后面（底部压暗更深），不在标题与描述背后 */
+.ac-feature__art {
+  position: absolute;
+  z-index: -2;
+  right: -40px;
+  bottom: -200px;
+  left: -40px;
+  display: grid;
+  height: 420px;
+  place-items: center;
+  filter: blur(48px) saturate(1.6) brightness(0.88);
+  pointer-events: none;
+}
+
+.ac-feature:hover {
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 16px 36px -14px rgb(0 0 0 / 0.75);
+  transform: translateY(-2px);
+}
+
+.ac-feature:active {
+  transform: scale(0.99);
+  transition-duration: var(--dur-micro);
+}
+
+.ac-feature:focus-visible {
+  outline: none;
+  border-radius: 12px;
+  box-shadow: 0 0 0 3px rgb(var(--blue-rgb) / 0.6), 0 10px 28px -14px rgb(0 0 0 / 0.7);
+}
+
+.ac-feature__copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ac-feature__eyebrow {
+  color: rgb(255 255 255 / 0.7);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.ac-feature__name {
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ac-feature__desc {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-top: 2px;
+  color: rgb(255 255 255 / 0.86);
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* 底部迷你行：40px 图标 + 名称 / 类别 + 胶囊 */
+.ac-feature__lockup {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+/* AppIcon 自带的大投影换成 App Store 的贴身阴影（三个类名，稳定压过组件 scoped 样式的两段权重） */
+.ac-feature .ac-feature__lockup .casa-app-icon {
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.3));
+}
+
+.ac-feature__lockup-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ac-feature__lockup-copy strong {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ac-feature__lockup-copy span {
+  overflow: hidden;
+  color: rgb(255 255 255 / 0.85);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- App Store 排行行 ---------- */
+
+/* 负外边距让悬停底色向两侧多出 10px，文字仍与大标题左缘对齐 */
+.ac-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  column-gap: 12px;
+  margin: 0 -10px;
+  animation: enter-fade var(--dur-base) var(--ease-out) both;
+}
+
+/* 列表视图：单列，描述放宽到两行 */
+.ac-grid--list {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ac-item {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+  border-radius: 10px;
+  padding: 12px 10px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+/* 行分隔线从文字列开始（10px 内边距 + 56px 图标 + 12px 间距），一直到行尾 */
+.ac-item::after {
+  position: absolute;
+  right: 10px;
+  bottom: 0;
+  left: 78px;
+  height: 1px;
+  background: var(--list-separator);
+  content: "";
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.ac-item:hover {
+  background: rgb(var(--overlay-rgb) / 0.04);
+}
+
+.ac-item:hover::after {
+  opacity: 0;
+}
+
+.ac-item:active {
+  background: rgb(var(--overlay-rgb) / 0.07);
+}
+
+.ac-item__icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+}
+
+.ac-grid .ac-item__icon .casa-app-icon {
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.3));
+}
+
+.ac-item__main {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ac-item__title {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.ac-item__name {
+  overflow: hidden;
+  color: var(--aw-text-strong);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 「自定义实例 N」：小号灰色胶囊 */
+.ac-badge {
+  display: inline-flex;
+  height: 16px;
+  flex: 0 0 auto;
+  align-items: center;
+  border-radius: 999px;
+  background: var(--fill-3);
+  padding: 0 6px;
+  color: var(--aw-text-2);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* 描述 --aw-text-2、说明行 --aw-text-3：三级层次，12px / 11px 文字在 #1e1e1e 上都过 4.5:1 */
+.ac-item__desc {
+  overflow: hidden;
+  color: var(--aw-text-2);
+  font-size: 12px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ac-grid--list .ac-item__desc {
+  display: -webkit-box;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.ac-item__meta {
+  overflow: hidden;
+  color: var(--aw-text-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 胶囊列：胶囊下方可选的橙色「有警告」说明（同 App Store「App 内购买」的位置） */
+.ac-item__action {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.ac-item__warn {
+  color: var(--warning-text);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+/* ---------- 胶囊按钮（获取 / 打开 / 不兼容） ---------- */
+
+/* 文字用 --accent-text（#64b5ff）：在 --fill-3 胶囊上约 5:1，#409cff 只有约 4:1 */
+.ac-install {
+  display: inline-flex;
+  height: 28px;
+  min-width: 64px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 999px;
+  background: var(--fill-3);
+  padding: 0 14px;
+  color: var(--accent-text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-apple);
+}
+
+.ac-install:hover {
+  background: var(--fill-2);
+}
+
+.ac-install:active {
+  background: var(--fill-1);
+  transform: scale(0.96);
+  transition-duration: var(--dur-micro);
+}
+
+.ac-install:focus-visible {
+  outline: none;
+  border-radius: 999px;
+  box-shadow: 0 0 0 3px rgb(var(--blue-rgb) / 0.5);
+}
+
+/* 不兼容：灰字（仍可点击，向导 Step 1 说明原因） */
+.ac-install.is-bad {
+  color: var(--aw-text-2);
+  font-weight: 600;
+}
+
+/* 编辑卡里的胶囊：半透明白底 + 白字，压在彩色底图上 */
+.ac-install--on-art {
+  background: rgb(255 255 255 / 0.2);
+  color: #fff;
+  backdrop-filter: blur(12px) saturate(1.4);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+}
+
+.ac-install--on-art.is-bad {
+  color: rgb(255 255 255 / 0.78);
+}
+
+.ac-feature:hover .ac-install--on-art {
+  background: rgb(255 255 255 / 0.28);
+}
+
+/* ---------- 读取中 / 无结果 ---------- */
+
+.ac-empty {
+  display: flex;
+  min-height: 240px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 24px 16px;
+  color: var(--aw-text-3);
+  font-size: 12px;
+  text-align: center;
+  animation: enter-fade var(--dur-slow) var(--ease-out) both;
+}
+
+.ac-empty__glyph {
+  margin-bottom: 6px;
+  color: var(--aw-text-4);
+}
+
+.ac-empty strong {
+  color: var(--aw-text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.ac-empty code {
+  color: var(--aw-text-3);
+  font-size: 11px;
+}
+
+/* ============================================================
+   响应式
+   ============================================================ */
+
+/* 900–1199px：精选两张 */
+@media (max-width: 1199px) {
+  .ac-featured-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ac-feature:nth-child(n + 3) {
+    display: none;
+  }
+}
+
+/* ≤899px：全屏 iOS 应用 */
+@media (max-width: 899px) {
+  /* 范围行第一行 = 搜索框 + 「我的应用」胶囊，第二行 = 探索 + 类别胶囊；「新增自定义应用」交给导航栏「+」 */
+  .ac-sidebar .ac-search {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .ac-sidebar .window-sidebar__section--links .window-sidebar__list {
+    grid-column: 2;
+    grid-row: 1;
+    overflow: visible;
+    margin: 0;
+    padding: 0;
+  }
+
+  .ac-sidebar__create,
+  .ac-toolbar__create {
+    display: none;
+  }
+
+  .ac-scopes {
+    margin-top: 0;
+  }
+
+  /* 弹出按钮与手机上 32px 的分段控件同高 */
+  .ac-popup__select {
+    height: 32px;
+  }
+
+  .ac-scroll {
+    padding: 0 16px 24px;
+  }
+
+  .ac-hero {
+    padding: 8px 0 14px;
+  }
+
+  /* 精选：横向吸附滚动，两张卡 + 下一张的边缘（≤639px 一张 + 边缘） */
+  .ac-featured-grid {
+    grid-auto-columns: calc((100% - 52px) / 2);
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    gap: 12px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    margin: 0 -16px;
+    padding: 0 16px 2px;
+    scroll-padding: 0 16px;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+
+  .ac-featured-grid::-webkit-scrollbar {
+    display: none;
+  }
+
+  .ac-feature {
+    scroll-snap-align: start;
+  }
+
+  .ac-feature:nth-child(n + 3) {
+    display: flex;
+  }
+
+  .ac-section-head {
+    margin-top: 22px;
+  }
+}
+
+@media (max-width: 639px) {
+  .ac-featured-grid {
+    grid-auto-columns: calc(100% - 28px);
+  }
+
+  .ac-feature {
+    height: 208px;
+  }
+
+  .ac-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* 通知：符号 | 文字 | ×，尾部按钮换到文字下方 */
+  .ac-alert {
+    display: grid;
+    grid-template-areas:
+      "glyph copy dismiss"
+      ". action action";
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+    row-gap: 10px;
+  }
+
+  .ac-alert__glyph {
+    grid-area: glyph;
+  }
+
+  .ac-alert__copy {
+    grid-area: copy;
+  }
+
+  .ac-alert .set-btn {
+    grid-area: action;
+    justify-self: start;
+  }
+
+  .ac-alert__dismiss {
+    grid-area: dismiss;
+    align-self: start;
+  }
+}
+
+/* ---------- 减弱动态效果 ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .ac-toolbar__title,
+  .ac-feature,
+  .ac-install {
+    transition: none;
+  }
+
+  .ac-toolbar__title,
+  .ac-feature:hover,
+  .ac-feature:active,
+  .ac-install:active {
+    transform: none;
+  }
+
+  .ac-grid,
+  .ac-empty {
+    animation: none;
+  }
+}

@@ -1,0 +1,1000 @@
+/* ============================================================
+   macOS 应用窗口系统：应用商城 / 我的应用 / 文件 / 备份 / 设置共用的窗口外壳
+   - 外壳：窗口路由上菜单栏常驻，窗口外围透出壁纸并轻度压暗；
+   - 窗口：12px 圆角 + 外描边投影 + 内侧亮边；红黄绿交通灯，绿色切换缩放；
+   - 结构：全高通透侧栏（顶部 52px 交通灯区）| 内容区（52px 统一工具栏 + 画布）；
+   - 共享控件：侧栏条目、搜索框、按钮、分段控件、图标按钮；
+   - ≤899px：全屏 iOS 应用（「‹ 桌面」导航栏 + 搜索与胶囊范围行 + 44px 工具栏）。
+   本文件在 settings-files.css / motion.css 之后导入：页面对这些共享类的特化
+   需要更高的选择器权重（例如 .fm-toolbar .fm-upload-btn），否则会被这里的基础规则覆盖。
+   ============================================================ */
+
+/* ---------- 外壳：压暗层 + 菜单栏让位 ---------- */
+
+/* 压暗层是外壳的伪元素而不是窗口的祖先：任何祖先上的 backdrop-filter / filter /
+   opacity<1 / mask / clip-path 都会成为 Backdrop Root，侧栏就再也看不到 body 上的壁纸。 */
+.casa-shell::before {
+  position: fixed;
+  z-index: 0;
+  inset: 0;
+  background: var(--window-dim);
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-route) var(--ease-out);
+}
+
+.casa-shell--windowed::before {
+  opacity: 1;
+}
+
+/* 菜单栏在窗口路由上同样常驻：主区域只让出菜单栏高度，窗口留白交给 .ac-page */
+.casa-main--windowed {
+  display: flex;
+  flex-direction: column;
+  padding: var(--menubar-h) 0 0;
+}
+
+/* 路由过渡的根节点（.ac-page）接管剩余高度 */
+.casa-main--windowed > .ac-page {
+  min-height: 0;
+  height: 100%;
+  flex: 1 1 auto;
+}
+
+/* ---------- 窗口 ---------- */
+
+/* 菜单栏下 14px，左右 24px，底部 20px；窗口最宽 1320px 居中 */
+.ac-page {
+  display: flex;
+  min-height: 0;
+  height: 100%;
+  align-items: stretch;
+  justify-content: center;
+  overflow: hidden;
+  padding: 14px 24px 20px;
+  color: var(--aw-text);
+}
+
+/* 窗口本身透明：侧栏与内容区各自绘制材质，外缘只有描边 + 景深投影 */
+.ac-panel {
+  position: relative;
+  display: flex;
+  width: 100%;
+  max-width: 1320px;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--window-radius);
+  background: transparent;
+  box-shadow: var(--window-shadow);
+}
+
+/* 内侧 1px 亮边画在所有窗格之上（.ac-panel 自身的 inset 阴影会被窗格背景盖住） */
+.ac-panel::after {
+  position: absolute;
+  z-index: 10;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--window-highlight);
+  content: "";
+  pointer-events: none;
+}
+
+/* 缩放（绿色交通灯）：铺满菜单栏下方整块区域，没有外边距、最大宽度、圆角与投影 */
+.casa-main--zoomed > .ac-page {
+  padding: 0;
+}
+
+.casa-main--zoomed .ac-panel {
+  max-width: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.casa-main--zoomed .ac-panel::after {
+  display: none;
+}
+
+/* 分栏窗口（应用商城 / 设置 / 文件 / 我的应用 / 备份）：单行两栏——全高侧栏 | 内容区。
+   .ac-header 是手机上的 iOS 导航栏，≥900px 时 display: none，不占网格。 */
+.ac-panel.window-split {
+  display: grid;
+  grid-template-columns: var(--window-sidebar-w) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+/* 旧的整行标题栏不再出现在桌面窗口里（交通灯 + 工具栏标题取代它） */
+.ac-header {
+  display: none;
+}
+
+.ac-title {
+  overflow: hidden;
+  color: var(--aw-text-strong);
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- 交通灯（WindowControls variant="traffic"） ---------- */
+
+.window-controls {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.window-controls__btn {
+  position: relative;
+  display: grid;
+  width: 12px;
+  height: 12px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  padding: 0;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.2);
+  color: rgba(0, 0, 0, 0.6);
+  cursor: default;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 命中区域扩到 20px，相邻按钮恰好相接；视觉上仍是 12px 圆点 */
+.window-controls__btn::before {
+  position: absolute;
+  inset: -4px;
+  content: "";
+}
+
+.window-controls__btn--close {
+  background: #ff5f57;
+}
+
+.window-controls__btn--minimize {
+  background: #febc2e;
+}
+
+.window-controls__btn--zoom {
+  background: #28c840;
+}
+
+.window-controls__btn:active {
+  filter: brightness(0.82);
+}
+
+.window-controls__btn:focus-visible {
+  outline: 2px solid rgb(var(--blue-rgb) / 0.8);
+  outline-offset: 2px;
+  border-radius: 50%;
+}
+
+/* 符号只在悬停整组或键盘聚焦时出现 */
+.window-controls__glyph {
+  width: 8px;
+  height: 8px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 1.3;
+  opacity: 0;
+  transition: opacity var(--dur-micro) var(--ease-out);
+}
+
+.window-controls__glyph--fill {
+  fill: currentColor;
+  stroke: none;
+}
+
+.window-controls:hover .window-controls__glyph,
+.window-controls__btn:focus-visible .window-controls__glyph {
+  opacity: 1;
+}
+
+/* 单独一条：不支持 :has() 的浏览器只丢弃这一条，仍显示聚焦按钮自己的符号 */
+.window-controls:has(:focus-visible) .window-controls__glyph {
+  opacity: 1;
+}
+
+/* ---------- iOS 返回按钮（WindowControls variant="back"），只在 ≤899px 出现 ---------- */
+
+.window-back {
+  display: none;
+  height: 44px;
+  flex: 0 0 auto;
+  align-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  padding: 0 8px 0 0;
+  color: var(--aw-accent);
+  font-family: var(--font-sans);
+  font-size: 17px;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity var(--dur-micro) var(--ease-out);
+}
+
+.window-back svg {
+  flex: 0 0 auto;
+  margin-right: -1px;
+}
+
+.window-back:active {
+  opacity: 0.5;
+}
+
+.window-back:focus-visible {
+  outline: 2px solid rgb(var(--blue-rgb) / 0.7);
+  outline-offset: -4px;
+  border-radius: 10px;
+}
+
+/* ---------- 侧栏（source list） ---------- */
+
+/* 通透材质：backdrop-filter 透过压暗层看到 body 上的壁纸（祖先链上没有 Backdrop Root） */
+.window-sidebar {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border-right: 1px solid var(--window-separator);
+  background: var(--window-sidebar);
+  backdrop-filter: var(--material-blur);
+  -webkit-backdrop-filter: var(--material-blur);
+  color: var(--aw-text);
+}
+
+/* 顶区 52px：交通灯距窗口左边 20px，与右侧工具栏标题处在同一条水平中线上 */
+.window-sidebar__top {
+  display: flex;
+  height: var(--window-toolbar-h);
+  flex: 0 0 auto;
+  align-items: center;
+  padding: 0 20px;
+}
+
+/* 侧栏内容独立滚动，交通灯始终固定在顶区；上边留 2px 给搜索框的聚焦环 */
+.window-sidebar__body {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 10px 10px;
+  scrollbar-width: thin;
+}
+
+.window-sidebar__section {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.window-sidebar__heading {
+  padding: 12px 10px 4px;
+  color: var(--aw-text-4);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.window-sidebar__list {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+/* 侧栏条目：.set-nav__item 是四个窗口共用的条目类（Settings 命名沿用至今） */
+.set-nav__item {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 28px;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  padding: 0 8px;
+  color: var(--aw-text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.set-nav__item:hover {
+  background: rgb(var(--overlay-rgb) / 0.05);
+}
+
+.set-nav__item:focus-visible {
+  outline: none;
+  border-radius: 6px;
+  box-shadow: 0 0 0 3px rgb(var(--blue-rgb) / 0.5);
+}
+
+/* 系统设置家族（设置 / 备份）：系统蓝实底选中、白色文字，彩色 Squircle 保持不变 */
+.set-nav__item.is-active {
+  background: var(--aw-primary);
+  color: #fff;
+}
+
+/* 访达家族（应用商城 / 我的应用 / 文件）：中性灰选中，文字加深加粗，线性图标保留着色 */
+.window-sidebar--finder .set-nav__item.is-active {
+  background: var(--sidebar-selection);
+  color: var(--aw-text-strong);
+  font-weight: 500;
+}
+
+/* 20px 彩色 Squircle：渐变由各页面的修饰类提供（.set-nav__icon--about、.tm-nav-icon--teal …） */
+.set-nav__icon {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 5px;
+  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.3), 0 0.5px 1px rgb(0 0 0 / 0.24);
+  color: #fff;
+}
+
+.set-nav__icon svg {
+  filter: drop-shadow(0 0.5px 0.5px rgb(0 0 0 / 0.2));
+}
+
+/* 16px 线性图标（访达家族）：默认系统蓝，状态分组使用对应的系统色 */
+.window-sidebar__glyph {
+  flex: 0 0 auto;
+  color: var(--blue);
+}
+
+.window-sidebar__glyph.is-green {
+  color: var(--green);
+}
+
+.window-sidebar__glyph.is-gray {
+  color: var(--gray);
+}
+
+.window-sidebar__glyph.is-violet {
+  color: var(--violet);
+}
+
+.window-sidebar__glyph.is-orange {
+  color: var(--amber);
+}
+
+.set-nav__label {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 数量：右对齐的纯数字，不再用胶囊 */
+.set-nav__count {
+  flex: 0 0 auto;
+  color: var(--aw-text-3);
+  font-size: 12px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.set-nav__item.is-active .set-nav__count {
+  color: rgb(255 255 255 / 0.8);
+}
+
+.window-sidebar--finder .set-nav__item.is-active .set-nav__count {
+  color: var(--aw-text-2);
+}
+
+/* 警示徽标（如「待重启」）：小号橙色胶囊 */
+.set-nav__badge {
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: rgb(var(--amber-rgb) / 0.2);
+  padding: 0 6px;
+  color: var(--warning-text);
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.set-nav__item.is-active .set-nav__badge {
+  background: rgb(255 255 255 / 0.24);
+  color: #fff;
+}
+
+/* 侧栏页脚：固定在底部的 11px 说明文字 + 6px 状态点（绿 = 正常，橙 = 需关注，灰 = 空闲） */
+.window-sidebar__foot {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: auto;
+  padding: 14px 10px 0;
+  color: var(--aw-text-4);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.window-sidebar__status {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.window-sidebar__status > i {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: var(--amber);
+}
+
+.window-sidebar__status.is-ok > i {
+  background: var(--green);
+}
+
+.window-sidebar__status.is-idle > i {
+  background: var(--gray);
+}
+
+/* ---------- 搜索框（侧栏） ---------- */
+
+.window-search {
+  position: relative;
+  display: flex;
+  height: 28px;
+  min-width: 0;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  border-radius: 7px;
+  background: var(--fill-4);
+  padding: 0 6px 0 8px;
+  color: var(--aw-text-4);
+  cursor: text;
+  transition: box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.window-search:focus-within {
+  box-shadow: 0 0 0 3px rgb(var(--blue-rgb) / 0.5);
+}
+
+.window-search__icon {
+  flex: 0 0 auto;
+}
+
+.window-search__input {
+  height: 100%;
+  min-width: 0;
+  flex: 1 1 auto;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--aw-text-strong);
+  font-family: var(--font-sans);
+  font-size: 13px;
+}
+
+.window-search__input::placeholder {
+  color: var(--aw-text-4);
+}
+
+.window-search__input:disabled {
+  cursor: default;
+}
+
+.window-search__clear {
+  display: grid;
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: var(--aw-text-4);
+  padding: 0;
+  color: var(--aw-bg);
+  cursor: pointer;
+}
+
+.window-search__clear:hover {
+  background: var(--aw-text-3);
+}
+
+.window-search__clear:focus-visible {
+  outline: 2px solid rgb(var(--blue-rgb) / 0.7);
+  outline-offset: 1px;
+  border-radius: 999px;
+}
+
+/* ⌘F 键帽：安静的细描边小字 */
+.window-search__kbd {
+  flex: 0 0 auto;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--aw-border-2);
+  padding: 1px 4px;
+  color: var(--aw-text-4);
+  font-family: var(--font-sans);
+  font-size: 10px;
+  line-height: 1.3;
+}
+
+/* ---------- 内容区 + 统一工具栏 ---------- */
+
+/* 内容区：不透明的中性灰（macOS controlBackground） */
+.window-pane {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--aw-bg);
+}
+
+/* 52px 工具栏即标题栏：平时透明；画布滚动后出现材质与底部分隔线 */
+.window-toolbar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  height: var(--window-toolbar-h);
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid transparent;
+  background: transparent;
+  padding: 0 12px 0 20px;
+  transition: background-color var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out);
+}
+
+.window-toolbar.is-scrolled {
+  border-bottom-color: var(--window-separator);
+  background: var(--window-toolbar-scrolled);
+  backdrop-filter: var(--material-blur);
+  -webkit-backdrop-filter: var(--material-blur);
+}
+
+.window-toolbar__lead {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.window-toolbar__title {
+  overflow: hidden;
+  color: var(--aw-text-strong);
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 可选的第二行副标题（标题与副标题放进同一个纵向容器里） */
+.window-toolbar__subtitle {
+  overflow: hidden;
+  color: var(--aw-text-3);
+  font-size: 11px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.window-toolbar__actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ---------- 共享控件 ---------- */
+
+/* 按钮（push button）：28px、6px 圆角、无描边无光晕；
+   --ghost 灰色 / --primary 系统蓝 / --danger 系统红 */
+.set-btn {
+  position: relative;
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  padding: 0 12px;
+  color: var(--aw-text-strong);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out),
+    filter var(--dur-fast) var(--ease-out);
+}
+
+.set-btn:focus-visible {
+  outline: none;
+  border-radius: 6px;
+  box-shadow: 0 0 0 3px rgb(var(--blue-rgb) / 0.5);
+}
+
+.set-btn:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.set-btn--ghost {
+  background: var(--fill-2);
+}
+
+.set-btn--ghost:hover:not(:disabled) {
+  background: var(--fill-1);
+}
+
+.set-btn--ghost:active:not(:disabled) {
+  filter: brightness(1.15);
+}
+
+.set-btn--primary {
+  background: var(--aw-primary);
+  color: #fff;
+}
+
+.set-btn--primary:hover:not(:disabled) {
+  background: var(--aw-primary-hover);
+}
+
+.set-btn--danger {
+  background: var(--red);
+  color: #fff;
+}
+
+.set-btn--danger:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.set-btn--primary:active:not(:disabled),
+.set-btn--danger:active:not(:disabled) {
+  filter: brightness(0.9);
+}
+
+/* 分段控件（视图切换）：24px 轨道 + 滑动 thumb，纯 transform 过渡 */
+.fm-seg {
+  position: relative;
+  display: inline-flex;
+  height: 24px;
+  flex: 0 0 auto;
+  align-items: center;
+  border-radius: 7px;
+  background: var(--fill-3);
+  padding: 2px;
+}
+
+.fm-seg__thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 28px;
+  height: 20px;
+  border-radius: 5px;
+  background: var(--segmented-thumb);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+  transition: transform var(--dur-base) var(--ease-apple);
+}
+
+.fm-seg__thumb.is-list {
+  transform: translateX(28px);
+}
+
+.fm-seg__btn {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: 28px;
+  height: 20px;
+  place-items: center;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  padding: 0;
+  color: var(--aw-text-2);
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.fm-seg__btn:hover,
+.fm-seg__btn.is-active {
+  color: var(--aw-text-strong);
+}
+
+.fm-seg__btn:focus-visible {
+  outline: none;
+  border-radius: 5px;
+  box-shadow: 0 0 0 2px rgb(var(--blue-rgb) / 0.7);
+}
+
+/* 工具栏图标按钮：28px、无底色，悬停 / 按下才出现系统填充色 */
+.fm-icon-btn {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  padding: 0;
+  color: var(--aw-text-2);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out);
+}
+
+.fm-icon-btn:hover:not(:disabled) {
+  background: var(--fill-4);
+  color: var(--aw-text-strong);
+}
+
+.fm-icon-btn:active:not(:disabled) {
+  background: var(--fill-3);
+}
+
+.fm-icon-btn:focus-visible {
+  outline: none;
+  border-radius: 6px;
+  box-shadow: 0 0 0 3px rgb(var(--blue-rgb) / 0.5);
+}
+
+.fm-icon-btn:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
+/* ============================================================
+   ≤899px：每个窗口都是一个全屏 iOS 应用
+   ============================================================ */
+
+@media (max-width: 899px) {
+  .ac-page {
+    padding: 0;
+  }
+
+  .ac-panel {
+    max-width: none;
+    border-radius: 0;
+    background: var(--aw-bg);
+    box-shadow: none;
+  }
+
+  .ac-panel::after {
+    display: none;
+  }
+
+  /* 三行：导航栏 / 范围行（原侧栏）/ 内容区 */
+  .ac-panel.window-split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+
+  /* iOS 导航栏：左侧「‹ 桌面」，标题绝对居中，右侧槽位再长也不会把它挤偏 */
+  .ac-header {
+    position: relative;
+    z-index: 3;
+    display: flex;
+    height: 44px;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 8px;
+    border-bottom: 0.5px solid var(--aw-border-2);
+    background: var(--window-toolbar-scrolled);
+    backdrop-filter: var(--material-blur);
+    -webkit-backdrop-filter: var(--material-blur);
+    padding: 0 12px 0 4px;
+  }
+
+  .ac-header .ac-title {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    max-width: calc(100% - 220px);
+    font-size: 17px;
+    letter-spacing: -0.02em;
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+  }
+
+  .window-controls {
+    display: none;
+  }
+
+  .window-back {
+    display: inline-flex;
+  }
+
+  /* 侧栏收为范围行：搜索框 + 横向滚动的胶囊；分组标题、数量与页脚隐藏 */
+  .window-sidebar {
+    overflow: visible;
+    border-right: 0;
+    border-bottom: 0.5px solid var(--aw-border-2);
+    background: var(--window-toolbar-scrolled);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .window-sidebar__top,
+  .window-sidebar__heading,
+  .window-sidebar__foot,
+  .set-nav__count,
+  .set-nav__badge {
+    display: none;
+  }
+
+  /* 两列网格：默认每项占满一行；页面可把尾随控件（头像 / 废纸篓 / 前往链接）放到第一行第二列 */
+  .window-sidebar__body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 10px;
+    overflow: visible;
+    padding: 8px 16px;
+  }
+
+  .window-sidebar__section {
+    display: contents;
+  }
+
+  .window-sidebar__body > *,
+  .window-sidebar__list {
+    grid-column: 1 / -1;
+  }
+
+  .window-sidebar__list {
+    flex-direction: row;
+    gap: 8px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    margin: 0 -16px;
+    padding: 3px 16px;
+    scrollbar-width: none;
+  }
+
+  .window-sidebar__list::-webkit-scrollbar {
+    display: none;
+  }
+
+  .window-search {
+    height: 36px;
+    border-radius: 10px;
+    padding: 0 10px;
+  }
+
+  /* ≥16px：iOS Safari 聚焦输入框时不会自动放大页面 */
+  .window-search__input {
+    font-size: 16px;
+  }
+
+  .window-search__kbd {
+    display: none;
+  }
+
+  /* 胶囊：30px 高，上下各延伸 3px 命中区域到 36px；选中统一为系统蓝 + 白字 */
+  .set-nav__item {
+    width: auto;
+    height: 30px;
+    min-height: 30px;
+    flex: 0 0 auto;
+    gap: 6px;
+    border-radius: 999px;
+    background: var(--fill-3);
+    padding: 0 12px 0 6px;
+    white-space: nowrap;
+  }
+
+  .set-nav__item::after {
+    position: absolute;
+    inset: -3px 0;
+    content: "";
+  }
+
+  .set-nav__item:hover {
+    background: var(--fill-2);
+  }
+
+  .set-nav__item:focus-visible {
+    border-radius: 999px;
+  }
+
+  .set-nav__item.is-active,
+  .window-sidebar--finder .set-nav__item.is-active {
+    background: var(--aw-primary);
+    color: #fff;
+    font-weight: 500;
+  }
+
+  .window-sidebar--finder .set-nav__item {
+    padding-left: 10px;
+  }
+
+  .window-sidebar--finder .set-nav__item.is-active .window-sidebar__glyph {
+    color: #fff;
+  }
+
+  /* 44px 工具栏：标题 + 精简后的操作；按钮命中区域不小于 36px */
+  .window-toolbar {
+    height: 44px;
+    gap: 8px;
+    padding: 0 10px 0 16px;
+  }
+
+  .set-btn {
+    height: 32px;
+  }
+
+  .set-btn::after {
+    position: absolute;
+    inset: -2px 0;
+    content: "";
+  }
+
+  .fm-icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .fm-seg {
+    height: 32px;
+  }
+
+  .fm-seg__thumb,
+  .fm-seg__btn {
+    width: 34px;
+    height: 28px;
+  }
+
+  .fm-seg__thumb.is-list {
+    transform: translateX(34px);
+  }
+}
+
+/* ---------- 减弱动态效果：符号、分段 thumb、压暗层不做过渡 ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .casa-shell::before,
+  .window-controls__glyph,
+  .window-back,
+  .window-toolbar,
+  .fm-seg__thumb {
+    transition: none;
+  }
+}

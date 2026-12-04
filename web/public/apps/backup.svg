@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="备份">
+  <defs>
+    <path id="shape" d="M21.886 0H42.114C48.416 0 51.567 0 54.409 0.938C58.662 2.317 61.683 5.338 63.062 9.591C64 12.433 64 15.584 64 21.886V42.114C64 48.416 64 51.567 63.062 54.409C61.683 58.662 58.662 61.683 54.409 63.062C51.567 64 48.416 64 42.114 64H21.886C15.584 64 12.433 64 9.591 63.062C5.338 61.683 2.317 58.662 0.938 54.409C0 51.567 0 48.416 0 42.114V21.886C0 15.584 0 12.433 0.938 9.591C2.317 5.338 5.338 2.317 9.591 0.938C12.433 0 15.584 0 21.886 0Z"/>
+    <clipPath id="clip">
+      <use href="#shape"/>
+    </clipPath>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#34d1b2"/>
+      <stop offset="1" stop-color="#14a88d"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".16"/>
+      <stop offset=".5" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".3"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity=".06"/>
+    </linearGradient>
+    <filter id="lift" x="0" y="0" width="64" height="64" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="1.2"/>
+      <feOffset dy="1" result="offset"/>
+      <feFlood flood-color="#0d6d5c" flood-opacity=".25"/>
+      <feComposite in2="offset" operator="in"/>
+      <feComposite in2="SourceAlpha" operator="out" result="shadow"/>
+      <feMerge>
+        <feMergeNode in="shadow"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+  <use href="#shape" fill="url(#bg)"/>
+  <use href="#shape" fill="url(#gloss)"/>
+  <use href="#shape" fill="none" stroke="url(#rim)" stroke-width="2" clip-path="url(#clip)"/>
+  <g fill="#ffffff" filter="url(#lift)">
+    <circle cx="32" cy="32" r="12.4" opacity=".28"/>
+    <path d="M17.809 31.504A14.2 14.2 0 1 0 24.059 20.228" fill="none" stroke="#ffffff" stroke-width="4.2" stroke-linecap="round"/>
+    <path d="M22.377 17.733A0.8 0.8 0 0 0 20.931 18.016L19.499 24.835A0.5 0.5 0 0 0 20.072 25.431L25.576 24.497A0.8 0.8 0 0 0 26.106 23.261Z"/>
+    <path d="M32 24.2V32L38.059 35.087" fill="none" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

@@ -1,0 +1,4801 @@
+/* ============================================================
+   1NAS-TOOLS Settings — macOS 系统设置式左右分屏窗口
+   窗口外壳（通透侧栏、交通灯顶区、侧栏条目、搜索框、52px 工具栏、按钮 / 分段控件 / 图标按钮）
+   统一在 window.css；这里只保留各窗口自己的内容样式。
+   注意 window.css 在本文件之后导入：对共享类的页面特化需要更高的选择器权重。
+   ============================================================ */
+
+/* 分屏窗口内的内容材质变量（黑/白各自一套，不做 color-mix 派生）
+   “设置 / 文件 / 我的应用 / 备份”四个系统窗口（以及我的应用的检查器抽屉）共用这一组 --set-* 变量，
+   全部映射到 theme.css 的 Apple 中性灰与系统色 token。 */
+:is(.set-panel--split, .fm-window, .ia-window, .tm-window) {
+  --set-card-bg: var(--aw-surface);
+  --set-card-border: var(--aw-border-3);
+  --set-row-hover: rgb(255 255 255 / 0.04);
+  --set-control-bg: var(--fill-3);
+  --set-divider: var(--list-separator);
+  --set-amber: var(--amber);
+  --set-teal: var(--teal);
+  --set-green: var(--green);
+  --set-violet: var(--violet);
+  --set-orange: var(--amber);
+  --set-pink: var(--pink);
+  --set-gray: linear-gradient(180deg, #98989d 0%, #6e6e73 100%);
+  --set-count-bg: var(--fill-3);
+}
+
+html[data-theme="white"] :is(.set-panel--split, .fm-window, .ia-window, .tm-window) {
+  --set-row-hover: rgb(15 23 42 / 0.03);
+  --set-gray: linear-gradient(180deg, #c3cad3 0%, #98a2ae 100%);
+}
+
+/* 账户行（系统设置侧栏顶部的 Apple ID 行）：40px 单字母头像 + 名称 + 「1NAS-TOOLS · v版本」 */
+.set-account {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  margin: 8px 0 6px;
+  padding: 5px 6px;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.set-account:hover {
+  background: rgb(var(--overlay-rgb) / 0.05);
+}
+
+.set-account:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(var(--blue-rgb) / 0.5);
+}
+
+/* macOS 默认头像：灰色渐变圆 + 白色首字母，没有光晕、斜面与彩色投影 */
+.set-account__avatar {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #a5a5aa 0%, #707075 100%);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.set-account__copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.set-account__copy strong {
+  overflow: hidden;
+  color: var(--aw-text-strong);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.set-account__copy span {
+  overflow: hidden;
+  color: var(--aw-text-3);
+  font-size: 11px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.set-account__chevron {
+  flex: 0 0 auto;
+  color: var(--aw-text-4);
+}
+
+/* 侧栏只有 220px 宽（视口 < 1160px）时收起箭头，把宽度留给「1NAS-TOOLS · v版本」 */
+@media (max-width: 1160px) and (min-width: 900px) {
+  .set-account__chevron {
+    display: none;
+  }
+}
+
+/* 设置分组的 Squircle 渐变（尺寸、选中态与条目布局在 window.css 的 .set-nav__item / .set-nav__icon） */
+.set-nav__icon--about {
+  background: linear-gradient(180deg, #98989d 0%, #6e6e73 100%);
+}
+
+.set-nav__icon--appearance {
+  background: linear-gradient(180deg, #a78bfa 0%, #6d5cf5 100%);
+}
+
+.set-nav__icon--access {
+  background: linear-gradient(180deg, #4ade80 0%, #059669 100%);
+}
+
+.set-nav__icon--storage {
+  background: linear-gradient(180deg, #fb923c 0%, #ea580c 100%);
+}
+
+.set-nav__icon--backup {
+  background: linear-gradient(180deg, #38d3e6 0%, #0e93b5 100%);
+}
+
+.set-nav__icon--updates {
+  background: linear-gradient(180deg, #4aa8ff 0%, #0a60db 100%);
+}
+
+/* 软件更新：系统设置「软件更新」式的状态卡（品牌图标 + 状态文字 + 操作） */
+.set-update-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 22px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--set-card-bg, rgb(255 255 255 / 0.04));
+  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.08);
+}
+
+.set-update-hero__mark {
+  width: 48px;
+  height: 48px;
+  flex: 0 0 auto;
+  border-radius: 22.5%;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+}
+
+.set-update-hero__copy {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.set-update-hero__copy strong {
+  color: var(--aw-text-strong);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.set-update-hero__copy span {
+  color: var(--aw-text-2);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.set-update-hero__copy span.is-warn {
+  color: var(--aw-danger-text, #ff8a80);
+}
+
+.set-update-hero__actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+.set-update-hero__actions a.set-btn {
+  text-decoration: none;
+}
+
+.set-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--aw-accent);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.set-link:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.set-update-errors {
+  align-items: flex-start;
+}
+
+.set-update-errors ul {
+  margin: 4px 0 0;
+  padding-left: 16px;
+}
+
+.set-update-errors li {
+  margin-top: 2px;
+  word-break: break-all;
+}
+
+.set-mirror {
+  gap: 8px;
+}
+
+.set-mirror .n-input {
+  flex: 1 1 auto;
+}
+
+@media (max-width: 639px) {
+  .set-update-hero {
+    flex-wrap: wrap;
+  }
+
+  .set-update-hero__actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+/* 更新中的步骤条：下载 → 校验 → 安装/拉取 → 重启 → 健康检查 */
+.set-update-progress {
+  padding: 12px;
+}
+
+.set-steps {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.set-steps__item {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  color: var(--aw-text-4);
+  font-size: 11px;
+  line-height: 1.3;
+  text-align: center;
+}
+
+/* 连接线 */
+.set-steps__item::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 50%;
+  left: -50%;
+  height: 1.5px;
+  background: var(--fill-3);
+}
+
+.set-steps__item:first-child::before {
+  display: none;
+}
+
+.set-steps__item.is-done::before,
+.set-steps__item.is-current::before {
+  background: var(--aw-accent);
+}
+
+.set-steps__dot {
+  display: inline-flex;
+  width: 13px;
+  height: 13px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--fill-3);
+  color: var(--aw-text-4);
+}
+
+.set-steps__item.is-done,
+.set-steps__item.is-current {
+  color: var(--aw-text);
+}
+
+.set-steps__item.is-done .set-steps__dot {
+  background: var(--aw-accent);
+  color: #fff;
+}
+
+.set-steps__item.is-current .set-steps__dot {
+  box-shadow: 0 0 0 3px rgb(var(--aw-primary-rgb) / 0.24);
+  background: var(--aw-accent);
+}
+
+.set-update-progress__phase {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--set-card-border);
+  color: var(--aw-text-2);
+  font-size: 12px;
+}
+
+/* 更新记录：时间 + 触发方式 | from → to | 结果 */
+.set-update-record .set-row-item__label {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.set-update-record .set-row-item__value {
+  flex: 0 1 auto;
+}
+
+.set-row-item__value.is-warn {
+  color: var(--aw-danger-text, #ff8a80);
+}
+
+/* 回滚日志：折叠展示，等宽字体 */
+.set-update-log {
+  border-top: 1px solid var(--set-card-border);
+  padding: 10px 12px;
+  color: var(--aw-text-2);
+  font-size: 12px;
+}
+
+.set-update-log summary {
+  cursor: pointer;
+  color: var(--aw-accent);
+  font-weight: 500;
+}
+
+.set-update-log pre {
+  max-height: 220px;
+  overflow: auto;
+  margin: 8px 0 0;
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--fill-3);
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* 自动更新维护时段：两个原生 type=time 输入 */
+.set-time-range {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.set-time-range__sep {
+  color: var(--aw-text-3);
+  font-size: 12px;
+}
+
+.set-time {
+  height: 28px;
+  border: 1px solid var(--set-card-border);
+  border-radius: 6px;
+  background: var(--set-control-bg);
+  padding: 0 8px;
+  color: var(--aw-text);
+  font: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.set-time:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.set-time:focus-visible {
+  outline: 2px solid var(--aw-accent);
+  outline-offset: 1px;
+}
+
+/* 安装信息提示：部署方式变更 / 旧格式 / 无法确认路径 */
+.set-install-notice {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid var(--set-card-border);
+  border-radius: 10px;
+  background: var(--set-card-bg);
+  padding: 12px;
+}
+
+.set-install-notice--warn {
+  border-color: rgb(245 158 11 / 0.4);
+  background: var(--aw-warning-bg, rgb(245 158 11 / 0.12));
+}
+
+.set-install-notice__head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--aw-text-strong);
+  font-size: 13px;
+}
+
+.set-install-notice p {
+  margin: 0;
+  color: var(--aw-text-2);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.set-install-notice__list,
+.set-install-notice__steps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 2px 0 0;
+  padding-left: 18px;
+  color: var(--aw-text-2);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.set-install-notice__list {
+  list-style: none;
+  padding-left: 0;
+}
+
+.set-install-notice__list li {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--fill-3);
+}
+
+.set-install-notice__list .is-mono {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11.5px;
+  word-break: break-all;
+}
+
+.set-install-notice__actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+
+/* 立即更新确认框 */
+.set-apply-modal {
+  /* 弹窗挂在 body 下，不在 .set-panel--split 内，需要自己带上传入的材质变量 */
+  --set-card-bg: var(--aw-surface);
+  --set-card-border: var(--aw-border-3);
+  --set-control-bg: var(--fill-3);
+  width: min(520px, calc(100vw - 32px));
+}
+
+@media (max-width: 639px) {
+  .set-steps__item {
+    font-size: 10px;
+  }
+
+  .set-time-range {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+.set-nav__match {
+  border-radius: 3px;
+  background: rgb(var(--aw-primary-rgb) / 0.18);
+  padding: 0 1px;
+  color: inherit;
+  font-weight: 650;
+}
+
+.set-nav__item.is-active .set-nav__match {
+  background: rgb(255 255 255 / 0.26);
+}
+
+.set-nav__empty {
+  padding: 18px 8px;
+  color: var(--aw-text-4);
+  font-size: 12px;
+  text-align: center;
+}
+
+/* ---------- 右侧：主设置画布（内容区与 52px 工具栏的外壳在 window.css） ---------- */
+
+/* 工具栏标题旁的「未保存」胶囊（设置 / 备份共用）：20px 高、11px / 600、6px 圆点 */
+.set-toolbar__dirty {
+  display: inline-flex;
+  height: 20px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  border-radius: 999px;
+  background: var(--aw-warning-bg);
+  margin-left: 2px;
+  padding: 0 8px;
+  color: var(--aw-warning-text);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.set-toolbar__dirty i {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+/* 唯一的内容滚动容器（设置 .set-canvas、备份 .set-canvas.tm-canvas） */
+.set-canvas {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+
+.set-canvas__inner {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 18px 28px 36px;
+}
+
+.set-canvas__inner--empty {
+  display: flex;
+  min-height: 100%;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 分组之间 20px（分组内部「标题 / 盒子 / 脚注」的 6px 节奏在 .set-group） */
+.set-section {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* 分组上方的一行说明：工具栏已经显示分组标题，画布里不再重复大标题（h2 仅保留给读屏） */
+.set-hero-sub {
+  margin: 0;
+  padding: 0 4px;
+  color: var(--aw-text-3);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* ---------- 关于本机：系统设置「通用 › 关于本机」式的居中头部 ---------- */
+
+.set-about {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 0 2px;
+  text-align: center;
+}
+
+/* 80px 品牌 App 图标（/favicon.svg，NAS 机箱镂空「1」）；只有 App 图标规范的轻投影 */
+.set-about__mark {
+  display: block;
+  width: 80px;
+  height: 80px;
+  border-radius: 22.5%;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 20px -10px rgb(10 96 219 / 0.6);
+  margin-bottom: 11px;
+}
+
+.set-about__name {
+  color: var(--aw-text-strong);
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.set-about__version {
+  color: var(--aw-text-3);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.set-about__chips {
+  display: flex;
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+/* ============================================================
+   共享：Inset Grouped 分组列表 + 小部件
+   设置、备份与我的应用检查器（.ia-inspector）共用这一组类：
+   .set-group / __title / __meta / __foot / .set-card / .set-row-item / .set-chevron / .set-copy /
+   .set-chip / .set-badge / .set-segmented + .set-seg / .set-number / .set-empty / .set-banner /
+   .set-alert / .set-footline。window.css 不定义它们，页面特化直接写在页面作用域里
+   （.ia-inspector …、.tm-canvas …），不需要额外提高权重。
+   ============================================================ */
+
+.set-group {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* 分组标题：13px / 600，紧贴在盒子上方 */
+.set-group__title {
+  padding: 0 4px;
+  color: var(--aw-text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.set-group__title--split {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+
+.set-group__title--split > span:first-child {
+  white-space: nowrap;
+}
+
+.set-group__meta {
+  color: var(--aw-text-3);
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 盒子下方的脚注：11.5px 次级文字 */
+.set-group__foot {
+  margin: 0;
+  padding: 0 4px;
+  color: var(--aw-text-3);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+/* 带前导符号的脚注（备份策略的保存状态、计划能力的说明） */
+.set-group__foot--icon {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.set-group__foot--icon > svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.set-group__foot.is-warn {
+  color: var(--aw-warning-text);
+}
+
+.set-group__foot.is-ok {
+  color: var(--aw-success-text);
+}
+
+/* 分组盒子：10px 圆角、--aw-surface 底、1px --aw-border-3 描边；没有斜面高光与外投影 */
+.set-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--set-card-border);
+  border-radius: 10px;
+  background: var(--set-card-bg);
+}
+
+/* 行：最小 40px（带副标题约 52px），10px 12px 内边距 */
+.set-row-item {
+  --row-inset: 12px;
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 40px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+}
+
+/* 行分隔线：从标签文字的起点开始（--row-inset），右侧留出与内边距相同的缩进 */
+.set-row-item + .set-row-item::before {
+  position: absolute;
+  top: 0;
+  right: 12px;
+  left: var(--row-inset);
+  height: 1px;
+  background: var(--set-divider);
+  content: "";
+  pointer-events: none;
+}
+
+/* 带 15px 前导符号的行：分隔线缩进到文字（12 + 15 + 8）。单独一条，不支持 :has() 时退回 12px */
+.set-row-item:has(> .set-row-item__label--icon) {
+  --row-inset: 35px;
+}
+
+/* 可点击的行（跳转到其他分组 / 窗口）：悬停才出现浅色填充 */
+.set-row-item.is-action {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.set-row-item.is-action:hover {
+  background: var(--set-row-hover);
+}
+
+.set-row-item.is-action:active {
+  background: rgb(var(--overlay-rgb) / 0.07);
+}
+
+button.set-row-item:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px rgb(var(--blue-rgb) / 0.7);
+}
+
+.set-row-item__label {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+  color: var(--aw-text);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* 副标题：在 #2a2a2a 盒子上用 --aw-text-2 才能达到 4.5:1 */
+.set-row-item__label small {
+  color: var(--aw-text-2);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+/* 前导符号：15px 线性图标，统一染成强调蓝（访达式 tinted glyph） */
+.set-row-item__label--icon {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.set-row-item__label--icon > svg {
+  flex: 0 0 auto;
+  color: var(--aw-accent);
+}
+
+/* 系统设置式行首图标：22px 彩色 Squircle + 白色线性符号，与侧栏 .set-nav__icon 同一语言 */
+.set-row-item__label--icon {
+  gap: 10px;
+}
+
+.set-row-item:has(> .set-row-item__label--icon > .set-tile) {
+  --row-inset: 44px;
+}
+
+.set-tile {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #98989d 0%, #6e6e73 100%);
+  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.3), 0 0.5px 1px rgb(0 0 0 / 0.24);
+  color: #fff;
+}
+
+.set-tile svg {
+  filter: drop-shadow(0 0.5px 0.5px rgb(0 0 0 / 0.2));
+}
+
+.set-tile--blue { background: linear-gradient(180deg, #4aa8ff 0%, #0a6cf0 100%); }
+.set-tile--green { background: linear-gradient(180deg, #4ade80 0%, #059669 100%); }
+.set-tile--teal { background: linear-gradient(180deg, #42dbe3 0%, #0e93b5 100%); }
+.set-tile--orange { background: linear-gradient(180deg, #fb923c 0%, #ea580c 100%); }
+.set-tile--amber { background: linear-gradient(180deg, #ffc15c 0%, #ef7a12 100%); }
+.set-tile--purple { background: linear-gradient(180deg, #b79bff 0%, #7051e8 100%); }
+.set-tile--indigo { background: linear-gradient(180deg, #7c8cff 0%, #4f46e5 100%); }
+.set-tile--gray { background: linear-gradient(180deg, #98989d 0%, #6e6e73 100%); }
+
+/* 右侧取值：13px 次级文字，右对齐，单行省略 */
+.set-row-item__value {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  color: var(--aw-text-2);
+  font-size: 13px;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.set-row-item__value.is-mono {
+  max-width: 62%;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: -0.01em;
+}
+
+.set-row-item__value.is-first {
+  color: var(--aw-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 复制行 / 操作行：标签保持完整，长路径在自身范围内省略 */
+.set-row-item.has-copy .set-row-item__label,
+.set-row-item.is-action .set-row-item__label {
+  white-space: nowrap;
+}
+
+.set-row-item.is-action .set-row-item__value {
+  flex: 0 0 auto;
+}
+
+/* 标签 + 行内控件（分段控件、步进器）：放不下时控件整块换到标签下方，不挤压标签 */
+.set-row-item--wrap {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+.set-row-item--wrap > .set-row-item__label {
+  flex: 1 1 220px;
+}
+
+.set-row-item__control {
+  display: flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 复制按钮：26px 无底色图标按钮，悬停才出现系统填充；上下负边距让 40px 行高不被撑开 */
+.set-copy {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  margin: -3px -5px -3px 0;
+  padding: 0;
+  color: var(--aw-text-3);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.set-copy:hover:not(:disabled) {
+  background: var(--fill-4);
+  color: var(--aw-text-strong);
+}
+
+.set-copy:active:not(:disabled) {
+  background: var(--fill-3);
+}
+
+.set-copy:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(var(--blue-rgb) / 0.5);
+}
+
+.set-copy:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
+.set-chevron {
+  flex: 0 0 auto;
+  color: var(--aw-text-4);
+}
+
+/* 小胶囊（关于本机的主机信息、检查器里的版本）：22px、--fill-4 底、无描边 */
+.set-chip {
+  display: inline-flex;
+  max-width: 100%;
+  height: 22px;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--fill-4);
+  padding: 0 9px;
+  color: var(--aw-text);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.set-chip em {
+  color: var(--aw-text-2);
+  font-style: normal;
+}
+
+.set-chip i {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: var(--set-amber);
+}
+
+.set-chip.is-ok i {
+  background: var(--set-green);
+}
+
+/* 状态胶囊：20px、11px / 600 + 6px 圆点；默认灰色（已停止、接入中、等待后端） */
+.set-badge {
+  display: inline-flex;
+  height: 20px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  border-radius: 999px;
+  background: var(--fill-3);
+  padding: 0 8px;
+  color: var(--aw-text-2);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.set-badge i {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.set-badge--ok {
+  background: var(--aw-success-bg);
+  color: var(--aw-success-text);
+}
+
+.set-badge--warn {
+  background: var(--aw-warning-bg);
+  color: var(--aw-warning-text);
+}
+
+.set-badge--danger {
+  background: var(--aw-danger-bg);
+  color: var(--aw-danger-text);
+}
+
+/* 分段控件（macOS Segmented Control）：24px --fill-3 轨道 + #636366 thumb；
+   锁定时长预设、目录权限、保留份数预设共用 */
+.set-segmented {
+  display: inline-flex;
+  height: 24px;
+  max-width: 100%;
+  flex: 0 0 auto;
+  align-items: stretch;
+  border-radius: 7px;
+  background: var(--set-control-bg);
+  padding: 2px;
+}
+
+.set-seg {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  padding: 0 10px;
+  color: var(--aw-text-2);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 相邻两个未选中分段之间的细分隔线；选中段两侧不画 */
+.set-seg:not(.is-active) + .set-seg:not(.is-active)::before {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 0;
+  width: 1px;
+  background: var(--aw-border-2);
+  content: "";
+}
+
+.set-seg:hover:not(:disabled):not(.is-active) {
+  color: var(--aw-text-strong);
+}
+
+.set-seg.is-active {
+  background: var(--segmented-thumb);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+  color: var(--aw-text-strong);
+}
+
+.set-seg:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgb(var(--blue-rgb) / 0.7);
+}
+
+.set-seg:disabled {
+  cursor: default;
+}
+
+.set-segmented.is-disabled {
+  opacity: 0.4;
+}
+
+/* 步进数值框（NInputNumber + :theme-overrides 28px / 6px）：数值右对齐 + 单位 + 「− | +」拆分按钮。
+   Naive 的 CSS-in-JS 在运行时插入、晚于本文件，覆盖它需要三个类的权重 */
+.set-number {
+  width: 132px;
+  flex: 0 0 auto;
+}
+
+.set-number .n-input {
+  overflow: hidden;
+}
+
+.set-number .n-input .n-input__input-el {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.set-number .n-input .n-input__suffix {
+  align-self: stretch;
+  margin-left: 0;
+}
+
+.set-number .n-input .n-input-number-suffix {
+  margin: 0 8px 0 4px;
+  color: var(--aw-text-3);
+  font-size: 12px;
+}
+
+.set-number .n-input .n-input__suffix .n-button {
+  width: 24px;
+  height: 100%;
+  border-radius: 0;
+  box-shadow: inset 1px 0 0 var(--aw-border-2);
+  padding: 0;
+}
+
+.set-number .n-input .n-input__suffix .n-button:not(.n-button--disabled):hover {
+  background-color: var(--fill-4);
+}
+
+.set-number .n-input .n-button .n-button__icon {
+  width: 12px;
+  height: 12px;
+  margin: 0;
+  font-size: 12px;
+}
+
+/* ---------- 外观：系统设置「外观」式的窗口缩略图 ---------- */
+
+.set-appearance__options {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 16px;
+}
+
+.set-swatch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 约 120×80 的迷你桌面：真实壁纸 + 菜单栏 + 一个带交通灯的窗口；选中项是 2px 强调色描边 */
+.set-swatch__frame {
+  position: relative;
+  display: block;
+  width: 120px;
+  height: 80px;
+  overflow: hidden;
+  border-radius: 7px;
+  background: #1b2a44 url("/wallpaper.jpg") center / cover no-repeat;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+
+.set-swatch.is-active .set-swatch__frame {
+  box-shadow: 0 0 0 2px var(--aw-primary);
+}
+
+.set-swatch__menubar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 6px;
+  background: rgb(20 20 22 / 0.72);
+}
+
+.set-swatch__window {
+  position: absolute;
+  inset: 15px 16px 11px;
+  display: flex;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #1e1e1e;
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.8), 0 3px 8px rgb(0 0 0 / 0.45);
+}
+
+.set-swatch__sidebar {
+  display: flex;
+  width: 30%;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  gap: 2px;
+  background: rgb(58 58 62 / 0.94);
+  padding: 4px;
+}
+
+.set-swatch__sidebar i {
+  width: 3px;
+  height: 3px;
+  border-radius: 999px;
+  background: #ff5f57;
+}
+
+.set-swatch__sidebar i:nth-child(2) {
+  background: #febc2e;
+}
+
+.set-swatch__sidebar i:nth-child(3) {
+  background: #28c840;
+}
+
+.set-swatch__pane {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 6px;
+}
+
+.set-swatch__pane span {
+  height: 4px;
+  border-radius: 2px;
+  background: #3a3a3c;
+}
+
+.set-swatch__pane span:first-child {
+  width: 55%;
+  background: #5a5a5e;
+}
+
+.set-swatch__pane span:nth-child(2) {
+  width: 85%;
+}
+
+.set-swatch__pane span:nth-child(3) {
+  width: 70%;
+}
+
+/* 浅色 / 自动外观的缩略图（入口暂未开放，保留配色以便日后直接启用） */
+.set-swatch--light .set-swatch__menubar {
+  background: rgb(255 255 255 / 0.7);
+}
+
+.set-swatch--light .set-swatch__window {
+  background: #f5f5f7;
+}
+
+.set-swatch--light .set-swatch__sidebar {
+  background: rgb(226 226 230 / 0.94);
+}
+
+.set-swatch--light .set-swatch__pane span {
+  background: #d8d8dc;
+}
+
+.set-swatch--auto .set-swatch__window {
+  background: linear-gradient(90deg, #f5f5f7 50%, #1e1e1e 50%);
+}
+
+.set-swatch__label {
+  color: var(--aw-text);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.set-swatch.is-active .set-swatch__label {
+  color: var(--aw-text-strong);
+  font-weight: 600;
+}
+
+/* ---------- 文件目录编辑器：序号 + 名称框 + 权限分段 + 红色移除圆钮，下一行是路径框 ---------- */
+
+.set-root {
+  --row-inset: 42px;
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+}
+
+/* 分隔线从名称框的起点开始（12 + 20 + 10） */
+.set-root + .set-root::before {
+  position: absolute;
+  top: 0;
+  right: 12px;
+  left: var(--row-inset);
+  height: 1px;
+  background: var(--set-divider);
+  content: "";
+  pointer-events: none;
+}
+
+.set-root__head {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto 20px;
+  gap: 10px;
+  align-items: center;
+}
+
+.set-root__order {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--fill-3);
+  color: var(--aw-text-2);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.set-root__name .n-input .n-input__input-el {
+  font-weight: 500;
+}
+
+/* macOS 编辑模式的移除按钮：18px 实心红圆 + 白色减号，命中区域扩到 28px */
+.set-root__remove {
+  position: relative;
+  display: grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  justify-self: center;
+  border: 0;
+  border-radius: 999px;
+  background: var(--red);
+  padding: 0;
+  color: #fff;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.set-root__remove::before {
+  position: absolute;
+  inset: -5px;
+  content: "";
+}
+
+.set-root__remove:hover {
+  filter: brightness(1.1);
+}
+
+.set-root__remove:active {
+  filter: brightness(0.88);
+}
+
+.set-root__remove:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(var(--blue-rgb) / 0.5);
+}
+
+.set-root__path {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  padding-left: 30px;
+}
+
+.set-root__path .n-input .n-input__prefix {
+  margin-right: 6px;
+  color: var(--aw-text-3);
+}
+
+.set-root__hint {
+  color: var(--aw-text-2);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+/* 列表下方的 macOS「+」按钮：灰色小方钮 + 文字 */
+.set-group__add {
+  display: flex;
+  padding: 0 2px;
+}
+
+.set-add {
+  display: inline-flex;
+  height: 26px;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  padding: 0 8px 0 0;
+  color: var(--aw-text);
+  font-size: 13px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.set-add__icon {
+  display: grid;
+  width: 24px;
+  height: 22px;
+  place-items: center;
+  border-radius: 6px;
+  background: var(--fill-2);
+  color: var(--aw-text-strong);
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.set-add:hover .set-add__icon {
+  background: var(--fill-1);
+}
+
+.set-add:active .set-add__icon {
+  filter: brightness(1.15);
+}
+
+.set-add:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(var(--blue-rgb) / 0.5);
+}
+
+/* 盒子里的空态（没有目录、检查器里没有端口 / 挂载、备份里没有已部署应用） */
+.set-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 24px 20px;
+  color: var(--aw-text-2);
+  text-align: center;
+}
+
+.set-empty > svg {
+  margin-bottom: 4px;
+  color: var(--aw-text-3);
+}
+
+.set-empty strong {
+  color: var(--aw-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.set-empty > span {
+  max-width: 380px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.set-empty .set-btn {
+  margin-top: 8px;
+}
+
+/* 校验错误：红色符号 + 文字，放在脚注的位置 */
+.set-inline-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 0 4px;
+  color: var(--aw-danger-text);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.set-inline-error svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+/* ---------- 底部信息行 / 内联通知 ---------- */
+
+.set-footline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin-top: 28px;
+  padding: 0 4px;
+  color: var(--aw-text-3);
+  font-size: 11px;
+}
+
+.set-footline span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.set-footline__ok {
+  color: var(--aw-success-text);
+}
+
+.set-footline__warn {
+  color: var(--aw-warning-text);
+}
+
+/* 内联通知：10px 圆角中性盒子 + 16px 彩色前导符号（红 / 绿 / 橙），
+   13px / 600 标题 + 12px 说明，可带尾随的灰色按钮 */
+.set-banner {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--aw-border-3);
+  border-radius: 10px;
+  background: var(--aw-surface);
+  padding: 10px 12px;
+  color: var(--aw-text);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.set-canvas__inner > .set-banner {
+  margin-bottom: 10px;
+}
+
+.set-banner > svg {
+  flex: 0 0 auto;
+  align-self: flex-start;
+  margin-top: 1px;
+}
+
+.set-banner--error > svg {
+  color: var(--red);
+}
+
+.set-banner--ok > svg {
+  color: var(--green);
+}
+
+.set-banner--warn > svg {
+  color: var(--amber);
+}
+
+.set-banner__copy {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.set-banner__copy strong {
+  color: var(--aw-text-strong);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.set-banner__copy span {
+  color: var(--aw-text-2);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.set-banner .set-btn {
+  flex: 0 0 auto;
+}
+
+/* 整页级的读取失败（设置、备份、我的应用、文件共用）：红色符号 + 标题 + 说明 + 重试 */
+.set-alert {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--aw-border-3);
+  border-radius: 10px;
+  background: var(--aw-surface);
+  padding: 12px 14px;
+  color: var(--aw-text);
+}
+
+.set-alert > svg {
+  flex: 0 0 auto;
+  color: var(--red);
+}
+
+.set-alert > div {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.set-alert strong {
+  color: var(--aw-text-strong);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.set-alert p {
+  margin: 0;
+  color: var(--aw-text-2);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.set-alert > .set-btn {
+  flex: 0 0 auto;
+}
+
+.set-search-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: var(--aw-text-3);
+  text-align: center;
+}
+
+.set-search-empty svg {
+  color: var(--aw-text-4);
+  margin-bottom: 4px;
+}
+
+.set-search-empty strong {
+  color: var(--aw-text);
+  font-size: 14px;
+}
+
+.set-search-empty span {
+  font-size: 12px;
+}
+
+.set-search-empty .set-btn {
+  margin-top: 10px;
+}
+
+.set-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: var(--aw-text-4);
+  font-size: 12px;
+}
+
+.set-loading strong {
+  color: var(--aw-text);
+  font-size: 14px;
+}
+
+.set-spin {
+  transform-origin: center;
+  animation: set-spin 900ms var(--ease-linear) infinite;
+}
+
+@keyframes set-spin {
+  to { transform: rotate(360deg); }
+}
+
+.set-fade-enter-active,
+.set-fade-leave-active {
+  transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-apple);
+}
+
+.set-fade-enter-from,
+.set-fade-leave-to {
+  opacity: 0;
+  transform: translateX(-4px);
+}
+
+/* ============================================================
+   Settings — 平板 / 移动端
+   ≤899px 侧栏收为范围行（window.css）：第一行搜索框 + 账户头像，第二行分组胶囊。
+   ============================================================ */
+
+@media (max-width: 1080px) {
+  .set-canvas__inner {
+    padding: 18px 22px 32px;
+  }
+
+  .set-row-item__value.is-mono {
+    max-width: 56%;
+  }
+}
+
+@media (max-width: 899px) {
+  .set-sidebar .set-search {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .set-sidebar .set-account {
+    grid-column: 2;
+    grid-row: 1;
+    width: auto;
+    border-radius: 999px;
+    margin: 0;
+    padding: 0;
+  }
+
+  .set-account__copy,
+  .set-account__chevron {
+    display: none;
+  }
+
+  .set-account__avatar {
+    width: 36px;
+    height: 36px;
+    font-size: 15px;
+  }
+
+  .set-nav__empty {
+    flex: 0 0 auto;
+    padding: 6px 4px;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  .set-canvas__inner {
+    padding: 16px 16px 28px;
+  }
+
+  /* 触控：分段、步进与复制按钮的命中区域不小于 32px */
+  .set-segmented {
+    height: 32px;
+  }
+
+  .set-seg {
+    padding: 0 12px;
+    font-size: 13px;
+  }
+
+  .set-copy {
+    width: 32px;
+    height: 32px;
+    margin: -6px -8px -6px 0;
+  }
+
+  /* 行内文本框与步进数值框：32px 高；≥16px 字号让 iOS Safari 聚焦时不自动放大页面 */
+  .set-canvas .n-input .n-input__input-el {
+    height: 32px;
+    font-size: 16px;
+    line-height: 32px;
+  }
+
+  .set-number {
+    width: 148px;
+  }
+
+  .set-number .n-input .n-input__suffix .n-button {
+    width: 32px;
+  }
+}
+
+@media (max-width: 639px) {
+  .set-toolbar__dirty {
+    padding: 0 7px;
+    font-size: 10.5px;
+  }
+
+  .set-about__mark {
+    width: 72px;
+    height: 72px;
+  }
+
+  .set-about__name {
+    font-size: 20px;
+  }
+
+  .set-row-item__value.is-mono {
+    max-width: 100%;
+    text-align: left;
+  }
+
+  /* 路径 / 复制行：标签与复制按钮在第一行，路径整块落到第二行 */
+  .set-row-item.has-copy {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+
+  .set-row-item.has-copy .set-row-item__label {
+    flex: 1 1 auto;
+    white-space: nowrap;
+  }
+
+  .set-row-item.has-copy .set-row-item__value {
+    order: 3;
+    width: 100%;
+    max-width: 100%;
+    flex: 1 1 auto;
+    text-align: left;
+  }
+
+  .set-root__head {
+    gap: 8px;
+  }
+
+  .set-footline {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  /* 整页通知：符号在左，标题与说明在右，按钮落到说明下方 */
+  .set-alert {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr);
+    align-items: start;
+    gap: 8px 12px;
+  }
+
+  .set-alert > svg {
+    margin-top: 1px;
+  }
+
+  .set-alert > .set-btn {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
+/* ============================================================
+   文件 — macOS 访达（Finder）窗口
+   窗口外壳（两栏网格、通透侧栏、交通灯、搜索框、52px 工具栏、分段控件、图标按钮）在 window.css；
+   这里只保留文件窗口自己的内容。全部选择器都限定在文件窗口用到的类上，不影响其他窗口。
+   ============================================================ */
+
+/* ---------- 侧栏：位置 + 其他 › 废纸篓 ---------- */
+
+/* 只读位置的锁形标记 */
+.fm-ro-mark {
+  flex: 0 0 auto;
+  margin-left: auto;
+  color: var(--aw-text-4);
+}
+
+.set-nav__item.is-active .fm-ro-mark {
+  color: var(--aw-text-3);
+}
+
+/* 侧栏里的加载 / 错误 / 空态：安静的说明文字 */
+.fm-side-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin: 0;
+  padding: 12px 10px 4px;
+  color: var(--aw-text-4);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.fm-side-note > span {
+  min-width: 0;
+  flex: 1 1 140px;
+}
+
+.fm-side-note.is-error {
+  align-items: flex-start;
+  color: var(--aw-danger-text);
+}
+
+.fm-side-note.is-error > svg {
+  margin-top: 3px;
+}
+
+.fm-side-note--empty {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.fm-side-note__link {
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  padding: 0;
+  color: var(--aw-accent);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.fm-side-note__link:hover {
+  text-decoration: underline;
+}
+
+.fm-side-note__link:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(var(--blue-rgb) / 0.5);
+}
+
+/* ---------- 工具栏：‹ 返回上级 + 当前文件夹名 | 视图 · 新建 · 刷新 · 上传 ---------- */
+
+.fm-toolbar__lead {
+  gap: 4px;
+}
+
+.fm-toolbar__title {
+  min-width: 0;
+}
+
+.fm-toolbar__sep {
+  width: 1px;
+  height: 16px;
+  flex: 0 0 auto;
+  background: var(--aw-border-2);
+  margin: 0 4px;
+}
+
+/* 只读位置：工具栏右侧的灰色「只读」胶囊（代替上传按钮） */
+.fm-ro-pill {
+  display: inline-flex;
+  height: 22px;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  background: var(--fill-3);
+  padding: 0 8px;
+  color: var(--aw-text-2);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* 唯一的内容滚动容器 */
+.fm-canvas {
+  position: relative;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 14px 18px 22px;
+  scrollbar-width: thin;
+}
+
+.fm-canvas.is-dragging {
+  overflow: hidden;
+}
+
+.fm-alert {
+  margin-bottom: 12px;
+}
+
+/* ---------- 上传进度：中性底色的单行条 + 强调色进度 ---------- */
+
+.fm-upload {
+  display: flex;
+  height: 32px;
+  align-items: center;
+  gap: 8px;
+  border-radius: 8px;
+  background: var(--fill-4);
+  margin: 0 0 12px;
+  padding: 0 6px 0 10px;
+  color: var(--aw-text-2);
+  font-size: 12px;
+}
+
+.fm-upload__icon {
+  flex: 0 0 auto;
+  color: var(--aw-accent);
+}
+
+.fm-upload__name {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  color: var(--aw-text);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fm-upload__count {
+  flex: 0 0 auto;
+  color: var(--aw-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.fm-upload__rail {
+  display: block;
+  min-width: 40px;
+  height: 4px;
+  flex: 1 1 auto;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--fill-3);
+}
+
+.fm-upload__rail i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--aw-accent);
+  transition: width 320ms var(--ease-apple);
+}
+
+.fm-upload__close {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--aw-text-3);
+  cursor: pointer;
+}
+
+.fm-upload__close:hover {
+  background: var(--fill-3);
+  color: var(--aw-text);
+}
+
+.fm-upload.is-error {
+  background: var(--aw-danger-bg);
+}
+
+.fm-upload.is-error .fm-upload__icon,
+.fm-upload.is-error .fm-upload__name {
+  color: var(--aw-danger-text);
+}
+
+/* 拖拽上传覆盖层 */
+.fm-drop {
+  position: absolute;
+  z-index: 4;
+  inset: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 2px dashed rgb(var(--blue-rgb) / 0.6);
+  border-radius: 12px;
+  background: rgb(var(--blue-rgb) / 0.08);
+  color: var(--aw-text);
+  pointer-events: none;
+}
+
+.fm-drop span {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--aw-accent);
+  color: #fff;
+}
+
+.fm-drop strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.fm-drop small {
+  color: var(--aw-text-3);
+  font-size: 12px;
+}
+
+/* ---------- macOS 蓝色文件夹（CSS 绘制）：后页 + 左上标签 + 浅色前页 ---------- */
+
+.fm-folder {
+  --folder-r: 5px;
+  position: relative;
+  display: block;
+  width: 64px;
+  height: 48px;
+  flex: 0 0 auto;
+  margin-top: 6px;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.25));
+}
+
+.fm-folder__back {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--folder-r);
+  background: #3a9cf2;
+}
+
+/* 左上角的标签 */
+.fm-folder__back::before {
+  position: absolute;
+  bottom: calc(100% - 1px);
+  left: 0;
+  width: 42%;
+  height: 14%;
+  border-radius: var(--folder-r) var(--folder-r) 0 0;
+  background: #3a9cf2;
+  content: "";
+}
+
+.fm-folder__front {
+  position: absolute;
+  top: 16%;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  border-radius: var(--folder-r);
+  background: linear-gradient(180deg, #8fd0ff 0%, #58b2fb 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  color: rgba(16, 92, 176, 0.62);
+}
+
+/* 压印效果：深色符号 + 下沿 1px 亮边 */
+.fm-folder__front svg {
+  margin-top: 2px;
+  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.35));
+}
+
+/* 列表 / 废纸篓里的迷你文件夹 */
+.fm-folder--mini {
+  --folder-r: 2px;
+  width: 18px;
+  height: 13px;
+  margin-top: 2px;
+  filter: drop-shadow(0 0.5px 1px rgba(0, 0, 0, 0.3));
+}
+
+/* ---------- 图标视图：访达大图标 ---------- */
+
+.fm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+  gap: 6px 4px;
+}
+
+.fm-tile {
+  position: relative;
+  min-width: 0;
+}
+
+.fm-tile__main {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  padding: 10px 6px 8px;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.fm-tile__main:hover {
+  background: var(--fill-4);
+}
+
+.fm-tile__main:active {
+  background: var(--fill-3);
+}
+
+.fm-tile__main:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px rgb(var(--blue-rgb) / 0.7);
+}
+
+.fm-tile__art {
+  display: grid;
+  height: 64px;
+  place-items: center;
+}
+
+/* 文档：白色纸张 + 折角 + 类型色徽标 */
+.fm-tile__file {
+  position: relative;
+  display: flex;
+  width: 46px;
+  height: 58px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #ffffff 0%, #eef0f3 100%);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.25), 0 2px 4px rgba(0, 0, 0, 0.25);
+  clip-path: polygon(0 0, calc(100% - 13px) 0, 100% 13px, 100% 100%, 0 100%);
+  color: #6e6e73;
+}
+
+.fm-tile__file::after {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 13px;
+  height: 13px;
+  border-bottom-left-radius: 3px;
+  background: linear-gradient(225deg, transparent 50%, #d4d7dc 50%);
+  content: "";
+}
+
+.fm-tile__file em {
+  border-radius: 3px;
+  padding: 0 4px;
+  color: #fff;
+  font-size: 8.5px;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 13px;
+}
+
+/* 文件类型色板：符号与扩展名徽标同色 */
+.fm-tile__file.is-image { color: #e84f8e; }
+.fm-tile__file.is-video { color: #7051e8; }
+.fm-tile__file.is-audio { color: #f05a3c; }
+.fm-tile__file.is-archive { color: #e08600; }
+.fm-tile__file.is-text { color: #0a84ff; }
+.fm-tile__file.is-other { color: #8e8e93; }
+
+.fm-tile__file.is-image em { background: #e84f8e; }
+.fm-tile__file.is-video em { background: #7051e8; }
+.fm-tile__file.is-audio em { background: #f05a3c; }
+.fm-tile__file.is-archive em { background: #e08600; }
+.fm-tile__file.is-text em { background: #0a84ff; }
+.fm-tile__file.is-other em { background: #8e8e93; }
+
+.fm-mini-file.is-image { color: #e84f8e; }
+.fm-mini-file.is-video { color: #9d84ff; }
+.fm-mini-file.is-audio { color: #ff7b5c; }
+.fm-mini-file.is-archive { color: #ff9f0a; }
+.fm-mini-file.is-text { color: #409cff; }
+.fm-mini-file.is-other { color: var(--aw-text-3); }
+
+.fm-tile__name {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: 4px;
+  padding: 1px 5px;
+  color: var(--aw-text);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.fm-tile__meta {
+  min-height: 13px;
+  color: var(--aw-text-4);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}
+
+/* 「···」更多按钮：悬停或获得焦点时出现 */
+.fm-tile__more {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 1;
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: var(--fill-2);
+  color: var(--aw-text-strong);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+
+.fm-tile:hover .fm-tile__more,
+.fm-tile:focus-within .fm-tile__more {
+  opacity: 1;
+}
+
+.fm-tile__more:hover {
+  background: var(--fill-1);
+}
+
+.fm-tile__more:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(var(--blue-rgb) / 0.5);
+}
+
+/* ---------- 列表视图：Finder 表格（24px 表头 + 28px 斑马纹行） ---------- */
+
+.fm-table {
+  min-width: 0;
+}
+
+.fm-table__head,
+.fm-table__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 150px 88px 30px;
+  align-items: center;
+  padding: 0 4px 0 6px;
+}
+
+.fm-table__head {
+  position: sticky;
+  z-index: 2;
+  top: -14px;
+  height: 24px;
+  border-bottom: 1px solid var(--list-separator);
+  background: var(--aw-bg);
+  color: var(--aw-text-3);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.fm-table__head > span {
+  position: relative;
+  padding: 0 8px;
+}
+
+/* 细列分隔线 */
+.fm-table__head > span + span:not(:last-child)::before {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 1px;
+  height: 12px;
+  background: var(--list-separator);
+  content: "";
+  transform: translateY(-50%);
+}
+
+.fm-table__row {
+  min-height: 28px;
+  border-radius: 5px;
+}
+
+.fm-table__row > * {
+  padding: 0 8px;
+}
+
+/* 斑马纹：第 2、4、6… 行（表头是第 1 个子元素） */
+.fm-table__row:nth-child(odd) {
+  background: var(--row-alt);
+}
+
+.fm-table__row:hover {
+  background: var(--fill-4);
+}
+
+.fm-table__name {
+  display: flex;
+  min-width: 0;
+  height: 28px;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--aw-text);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fm-table__name > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fm-table__name > svg {
+  flex: 0 0 auto;
+}
+
+.fm-table__name:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px rgb(var(--blue-rgb) / 0.7);
+}
+
+.fm-table__date,
+.fm-table__size {
+  overflow: hidden;
+  color: var(--aw-text-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fm-num {
+  text-align: right;
+}
+
+.fm-table__row > .fm-table__more {
+  padding: 0;
+}
+
+.fm-table__more {
+  display: grid;
+  width: 24px;
+  height: 22px;
+  place-items: center;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--aw-text-3);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+
+.fm-table__row:hover .fm-table__more,
+.fm-table__row:focus-within .fm-table__more {
+  opacity: 1;
+}
+
+.fm-table__more:hover {
+  background: var(--fill-3);
+  color: var(--aw-text);
+}
+
+.fm-table__more:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(var(--blue-rgb) / 0.5);
+}
+
+/* ---------- 空态 ---------- */
+
+.fm-empty {
+  display: flex;
+  min-height: 300px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--aw-text-3);
+  text-align: center;
+}
+
+.fm-empty--compact {
+  min-height: 150px;
+}
+
+.fm-empty__art {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  margin-bottom: 2px;
+  color: var(--aw-text-4);
+}
+
+.fm-empty strong {
+  color: var(--aw-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.fm-empty > span {
+  max-width: 360px;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.fm-empty .set-btn {
+  margin-top: 8px;
+}
+
+/* ---------- 底栏（28px 单行）：路径栏 + 数量 · 权限 · 上传上限 ---------- */
+
+.fm-statusbar {
+  display: flex;
+  height: 28px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid var(--list-separator);
+  background: var(--aw-bg-alt);
+  padding: 0 12px 0 8px;
+  color: var(--aw-text-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fm-pathbar {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.fm-pathbar::-webkit-scrollbar {
+  display: none;
+}
+
+.fm-path {
+  display: inline-flex;
+  max-width: 180px;
+  height: 20px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  padding: 0 5px;
+  color: var(--aw-text-2);
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.fm-path > svg {
+  flex: 0 0 auto;
+  color: #58b2fb;
+}
+
+.fm-path > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fm-path:hover:not(:disabled) {
+  background: var(--fill-4);
+  color: var(--aw-text-strong);
+}
+
+.fm-path.is-current {
+  color: var(--aw-text-strong);
+  font-weight: 500;
+}
+
+.fm-path:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgb(var(--blue-rgb) / 0.6);
+}
+
+.fm-path:disabled {
+  cursor: default;
+}
+
+.fm-path__sep {
+  flex: 0 0 auto;
+  color: var(--aw-text-4);
+}
+
+.fm-statusbar__meta {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+/* ---------- macOS 右键菜单 ---------- */
+
+.fm-menu-layer {
+  position: fixed;
+  z-index: 3000;
+  inset: 0;
+}
+
+.fm-menu {
+  position: fixed;
+  min-width: 200px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--material-menu);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.6), inset 0 0 0 0.5px rgba(255, 255, 255, 0.16),
+    0 10px 30px rgba(0, 0, 0, 0.4);
+  backdrop-filter: var(--material-blur);
+  -webkit-backdrop-filter: var(--material-blur);
+  padding: 5px;
+}
+
+/* 标题行：项目名称，灰色、不可点 */
+.fm-menu__head {
+  display: flex;
+  min-width: 0;
+  height: 22px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px;
+  color: var(--aw-text-3);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.fm-menu__head span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fm-menu__sep {
+  height: 1px;
+  background: var(--list-separator);
+  margin: 5px 9px;
+}
+
+.fm-menu__item {
+  display: flex;
+  width: 100%;
+  height: 24px;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  padding: 0 9px;
+  color: var(--aw-text-strong);
+  font-size: 13px;
+  text-align: left;
+  cursor: default;
+}
+
+.fm-menu__item svg {
+  flex: 0 0 auto;
+  color: var(--aw-text-2);
+}
+
+.fm-menu__item:hover,
+.fm-menu__item:focus-visible {
+  outline: none;
+  background: #0a84ff;
+  color: #fff;
+}
+
+.fm-menu__item:hover svg,
+.fm-menu__item:focus-visible svg {
+  color: #fff;
+}
+
+.fm-menu__item.is-danger,
+.fm-menu__item.is-danger svg {
+  color: #ff6961;
+}
+
+.fm-menu__item.is-danger:hover,
+.fm-menu__item.is-danger:focus-visible {
+  background: #ff453a;
+  color: #fff;
+}
+
+.fm-menu__item.is-danger:hover svg,
+.fm-menu__item.is-danger:focus-visible svg {
+  color: #fff;
+}
+
+html[data-theme="white"] .fm-menu__item.is-danger,
+html[data-theme="white"] .fm-menu__item.is-danger svg {
+  color: #d70015;
+}
+
+/* ---------- macOS 提示框 / 表单（sheet） ---------- */
+
+.fm-scrim {
+  position: fixed;
+  z-index: 2600;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.32);
+  padding: 24px;
+}
+
+html[data-theme="white"] .fm-scrim {
+  background: rgba(0, 0, 0, 0.16);
+}
+
+.fm-scrim--front {
+  z-index: 2620;
+}
+
+/* 提示框：居中排版（48px 符号、13px / 700 标题、12px 说明、并排的按钮） */
+.fm-sheet {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  width: min(92vw, 320px);
+  max-height: calc(100dvh - 48px);
+  flex-direction: column;
+  align-items: stretch;
+  overflow-y: auto;
+  border-radius: 12px;
+  background: var(--modal-bg);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.6), inset 0 0 0 0.5px rgba(255, 255, 255, 0.14),
+    0 22px 70px rgba(0, 0, 0, 0.5);
+  backdrop-filter: var(--material-blur);
+  -webkit-backdrop-filter: var(--material-blur);
+  padding: 20px 16px 16px;
+  text-align: center;
+  scrollbar-width: thin;
+}
+
+/* 废纸篓：较宽的列表表单，左对齐 */
+.fm-sheet--wide {
+  width: min(94vw, 600px);
+  padding: 16px;
+  text-align: left;
+}
+
+.fm-sheet--confirm {
+  width: min(90vw, 300px);
+}
+
+.fm-sheet__icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  flex: 0 0 auto;
+  place-items: center;
+  align-self: center;
+  border-radius: 11px;
+  margin-bottom: 12px;
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+.fm-sheet__icon--blue {
+  background: linear-gradient(180deg, #4fb0ff 0%, #0a7aff 100%);
+}
+
+.fm-sheet__icon--violet {
+  background: linear-gradient(180deg, #c48bff 0%, #8e44e8 100%);
+}
+
+.fm-sheet__icon--gray {
+  background: linear-gradient(180deg, #a1a1a6 0%, #6e6e73 100%);
+}
+
+.fm-sheet__icon--red {
+  background: linear-gradient(180deg, #ff7a70 0%, #ff3b30 100%);
+}
+
+/* 新建文件夹：直接用访达蓝色文件夹作为符号 */
+.fm-sheet__icon--folder {
+  background: none;
+  box-shadow: none;
+}
+
+.fm-sheet__icon--folder .fm-folder {
+  width: 48px;
+  height: 36px;
+  margin-top: 6px;
+}
+
+.fm-sheet__icon--folder .fm-folder__front {
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.fm-sheet__title {
+  margin: 0;
+  color: var(--aw-text-strong);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.fm-sheet__desc {
+  margin: 6px 0 12px;
+  color: var(--aw-text-2);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.fm-sheet__subject {
+  overflow: hidden;
+  margin: 6px 0 12px;
+  color: var(--aw-text-3);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+  text-align: left;
+}
+
+.fm-field > span {
+  color: var(--aw-text-2);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* macOS 文本框：--fill-4 底、6px 圆角、聚焦时 3px 强调色光环 */
+.fm-input,
+.fm-select {
+  width: 100%;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  outline: 0;
+  background: var(--fill-4);
+  box-shadow: inset 0 0 0 0.5px var(--aw-border-2);
+  padding: 0 8px;
+  color: var(--aw-text-strong);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  transition: box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.fm-input::placeholder {
+  color: var(--aw-text-4);
+}
+
+/* 弹出按钮：保留原生 <select>，右侧叠一个上下箭头 */
+.fm-select {
+  width: auto;
+  min-width: 0;
+  max-width: 220px;
+  appearance: none;
+  -webkit-appearance: none;
+  background-color: var(--fill-3);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23a1a1a6' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E");
+  background-position: right 7px center;
+  background-repeat: no-repeat;
+  box-shadow: none;
+  padding-right: 26px;
+  cursor: pointer;
+}
+
+.fm-field .fm-select {
+  width: 100%;
+  max-width: none;
+}
+
+.fm-input:focus,
+.fm-select:focus-visible {
+  box-shadow: 0 0 0 3px rgb(var(--blue-rgb) / 0.5);
+}
+
+.fm-sheet__error {
+  margin: 8px 0 0;
+  color: var(--aw-danger-text);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: left;
+}
+
+/* 提示框按钮：两个等宽的 macOS 按钮并排；废纸篓表单靠右 */
+.fm-sheet__actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.fm-sheet__actions > .set-btn {
+  min-width: 0;
+  flex: 1 1 0;
+  justify-content: center;
+}
+
+.fm-sheet--wide .fm-sheet__actions {
+  justify-content: flex-end;
+}
+
+.fm-sheet--wide .fm-sheet__actions > .set-btn {
+  flex: 0 0 auto;
+}
+
+/* 废纸篓 */
+.fm-trash__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.fm-trash__head .fm-sheet__icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  margin-bottom: 0;
+}
+
+.fm-trash__head .fm-sheet__icon svg {
+  width: 19px;
+  height: 19px;
+}
+
+.fm-trash__copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.fm-trash__copy span {
+  color: var(--aw-text-3);
+  font-size: 11.5px;
+}
+
+.fm-trash-list {
+  display: flex;
+  max-height: min(46dvh, 360px);
+  flex-direction: column;
+  overflow-y: auto;
+  border-radius: 8px;
+  background: var(--fill-4);
+  box-shadow: inset 0 0 0 0.5px var(--aw-border-2);
+  padding: 4px;
+  scrollbar-width: thin;
+}
+
+.fm-trash-row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  border-radius: 5px;
+  padding: 4px 6px;
+}
+
+.fm-trash-row:nth-child(even) {
+  background: var(--row-alt);
+}
+
+.fm-trash-row__icon {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  color: var(--aw-text-3);
+}
+
+.fm-trash-row__copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.fm-trash-row__copy strong {
+  overflow: hidden;
+  color: var(--aw-text);
+  font-size: 13px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fm-trash-row__copy span {
+  overflow: hidden;
+  color: var(--aw-text-3);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fm-trash-row__meta {
+  min-width: 40px;
+  color: var(--aw-text-3);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* 与 .set-btn 组合：window.css 的按钮基础规则在本文件之后导入，需要双类权重才能保留紧凑尺寸 */
+.set-btn.fm-trash-row__restore {
+  height: 24px;
+  padding: 0 9px;
+}
+
+.fm-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  color: var(--aw-warning-text);
+  font-size: 12px;
+}
+
+.fm-sheet-enter-active,
+.fm-sheet-leave-active {
+  transition: opacity var(--dur-base) var(--ease-out);
+}
+
+.fm-sheet-enter-active .fm-sheet,
+.fm-sheet-leave-active .fm-sheet {
+  transition: transform var(--dur-sheet) var(--ease-sheet), opacity var(--dur-base) var(--ease-out);
+}
+
+.fm-sheet-enter-from,
+.fm-sheet-leave-to {
+  opacity: 0;
+}
+
+.fm-sheet-enter-from .fm-sheet,
+.fm-sheet-leave-to .fm-sheet {
+  transform: scale(0.96);
+  opacity: 0;
+}
+
+/* ============================================================
+   文件窗口响应式（≤899px 的导航栏、范围行与 44px 工具栏外壳在 window.css）
+   ============================================================ */
+
+@media (max-width: 1100px) {
+  .fm-table__head,
+  .fm-table__row {
+    grid-template-columns: minmax(0, 1fr) 124px 76px 30px;
+  }
+}
+
+/* 移动 / 窄平板：范围行第一行 = 搜索框 + 废纸篓胶囊，第二行 = 位置胶囊 */
+@media (max-width: 899px) {
+  .fm-sidebar .fm-search {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .fm-sidebar .fm-side-other .window-sidebar__list {
+    grid-column: 2;
+    grid-row: 1;
+    overflow: visible;
+    margin: 0;
+    padding: 0;
+  }
+
+  .fm-side-note {
+    padding: 0;
+  }
+
+  .fm-toolbar__sep {
+    display: none;
+  }
+
+  .fm-toolbar .fm-upload-btn {
+    width: 36px;
+    padding: 0;
+  }
+
+  .fm-upload-btn span {
+    display: none;
+  }
+
+  .fm-canvas {
+    padding: 12px 16px 20px;
+  }
+
+  .fm-table__head {
+    top: -12px;
+  }
+
+  .fm-statusbar {
+    height: 32px;
+  }
+}
+
+@media (max-width: 639px) {
+  /* 手机：保留视图切换（图标 / 列表），收起新建，只留刷新 + 上传 */
+  .fm-toolbar .fm-icon-btn[aria-label="新建文件夹"] {
+    display: none;
+  }
+
+  .fm-grid {
+    grid-template-columns: repeat(auto-fill, minmax(86px, 1fr));
+    gap: 4px 2px;
+  }
+
+  .fm-tile__main {
+    padding: 8px 4px 6px;
+  }
+
+  .fm-tile__art {
+    height: 58px;
+  }
+
+  .fm-tile__art .fm-folder {
+    width: 56px;
+    height: 42px;
+  }
+
+  .fm-tile__file {
+    width: 42px;
+    height: 52px;
+  }
+
+  .fm-tile__more {
+    opacity: 1;
+  }
+
+  .fm-table__head,
+  .fm-table__row {
+    grid-template-columns: minmax(0, 1fr) auto 30px;
+  }
+
+  .fm-table__head > span:nth-child(2),
+  .fm-table__date {
+    display: none;
+  }
+
+  .fm-table__row {
+    min-height: 40px;
+  }
+
+  .fm-table__name {
+    height: 40px;
+  }
+
+  .fm-table__more {
+    width: 30px;
+    height: 30px;
+    opacity: 1;
+  }
+
+  .fm-statusbar__extra {
+    display: none;
+  }
+
+  .fm-scrim {
+    align-items: flex-end;
+    padding: 10px;
+  }
+
+  .fm-sheet,
+  .fm-sheet--wide,
+  .fm-sheet--confirm {
+    width: 100%;
+    max-height: calc(100dvh - 20px);
+    border-radius: 14px;
+  }
+}
+
+/* ============================================================
+   我的应用 — macOS 访达家族的应用管理窗口
+   窗口外壳（两栏网格、访达式侧栏、搜索框、52px 工具栏、分段控件、刷新图标按钮）在 window.css；
+   检查器里的分组列表（.set-group / .set-card / .set-row-item）在上方「共享：Inset Grouped」。
+   ============================================================ */
+
+.ia-canvas {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 16px 20px 22px;
+  scrollbar-width: thin;
+}
+
+.ia-alert {
+  margin-bottom: 12px;
+}
+
+/* 工具栏：分组标题 + 「n 个应用 · m 运行中」副标题上下排列 */
+.ia-toolbar__heading {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+/* ---------- 应用图标：与桌面主网格同一套色调规则 ---------- */
+
+.ia-icon {
+  position: relative;
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.3));
+}
+
+.ia-icon--muted > :first-child {
+  opacity: 0.5;
+  filter: saturate(0.3);
+}
+
+/* 异常角标：失败红点 / 部署中橙点 */
+.ia-icon__alert {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--aw-surface);
+  border-radius: 999px;
+  background: var(--red, #ff453a);
+}
+
+.ia-icon--warning .ia-icon__alert {
+  background: var(--orange, #ff9f0a);
+}
+
+.ia-icon--sm .ia-icon__alert {
+  width: 9px;
+  height: 9px;
+  border-width: 1.5px;
+}
+
+/* ---------- 卡片网格（参考 CasaOS：大图标 + 名称 + 状态，⋯ 菜单） ---------- */
+
+.ia-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(188px, 1fr));
+  gap: 12px;
+}
+
+.ia-tile {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--aw-border-3);
+  border-radius: 14px;
+  background: var(--aw-surface);
+  transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+
+.ia-tile:hover,
+.ia-tile.is-menu {
+  border-color: var(--aw-border-2);
+  background: var(--fill-4, rgba(255, 255, 255, 0.06));
+}
+
+.ia-tile__main {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  border-radius: 14px 14px 0 0;
+  background: transparent;
+  padding: 22px 10px 12px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.ia-tile__main:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(var(--blue-rgb) / 0.5);
+}
+
+.ia-tile__main:active .ia-tile__icon {
+  transform: scale(0.96);
+}
+
+.ia-tile__icon {
+  margin-bottom: 8px;
+  transition: transform 0.12s ease;
+}
+
+.ia-tile__busy {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 22%;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+}
+
+.ia-tile__name {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--aw-text-strong);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ia-tile__meta {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+  color: var(--aw-text-3);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+/* 底部操作栏：四个图标 + 文字的无边框按钮，与卡片之间一条细线 */
+.ia-tile__bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  border-top: 0.5px solid var(--aw-border-3, rgba(255, 255, 255, 0.08));
+  padding: 5px;
+}
+
+.ia-tile__act {
+  display: flex;
+  min-width: 0;
+  height: 40px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--aw-text-2, rgba(235, 235, 245, 0.75));
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.ia-tile__act span {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ia-tile__act:hover:not(:disabled) {
+  background: var(--fill-4, rgba(255, 255, 255, 0.08));
+  color: var(--aw-text-strong);
+}
+
+.ia-tile__act:active:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.ia-tile__act:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(var(--blue-rgb) / 0.5);
+}
+
+.ia-tile__act:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.ia-tile__act.is-start svg { color: #30d158; }
+.ia-tile__act.is-stop svg { color: #ff6961; }
+
+html[data-theme="white"] .ia-tile__act.is-start svg { color: #1f9d48; }
+html[data-theme="white"] .ia-tile__act.is-stop svg { color: #e5413a; }
+
+/* ⋯ 按钮：悬停或菜单打开时出现，触屏设备常显 */
+.ia-tile__more {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--aw-text-3);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.ia-tile:hover .ia-tile__more,
+.ia-tile:focus-within .ia-tile__more,
+.ia-tile.is-menu .ia-tile__more {
+  opacity: 1;
+}
+
+.ia-tile__more:hover,
+.ia-tile.is-menu .ia-tile__more {
+  background: var(--fill-4, rgba(255, 255, 255, 0.08));
+  color: var(--aw-text-strong);
+}
+
+.ia-tile__more:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(var(--blue-rgb) / 0.5);
+}
+
+@media (hover: none) {
+  .ia-tile__more {
+    opacity: 1;
+  }
+}
+
+.ia-tile__tag {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+}
+
+/* 有可用更新：图标左上角的蓝点 */
+.ia-tile__update {
+  position: absolute;
+  top: 16px;
+  left: calc(50% - 38px);
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--aw-surface);
+  border-radius: 50%;
+  background: var(--aw-accent, #0a84ff);
+}
+
+/* 卡片菜单底部：重启 / 启动·停止 两枚并排按钮 */
+.ia-menu {
+  width: 220px;
+}
+
+.ia-menu .fm-menu__item:disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.ia-menu__power {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 1px 0 0;
+}
+
+.ia-menu__power button {
+  display: flex;
+  height: 46px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--aw-text-strong);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.ia-menu__power button:hover:not(:disabled),
+.ia-menu__power button:focus-visible {
+  outline: none;
+  background: var(--aw-accent, #0a84ff);
+  color: #fff;
+}
+
+.ia-menu__power button.is-stop svg { color: #ff6961; }
+.ia-menu__power button.is-start svg { color: #30d158; }
+.ia-menu__power button:hover:not(:disabled) svg { color: #fff; }
+
+.ia-menu__power button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+html[data-theme="white"] .ia-menu__power button {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+/* 「自定义」小标签 */
+.ia-tag {
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: rgb(var(--purple-rgb, 191 90 242) / 0.18);
+  padding: 0 6px;
+  color: #d48cff;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+html[data-theme="white"] .ia-tag {
+  color: #8944ab;
+}
+
+/* App Store 式胶囊按钮：28px、--fill-3 底、蓝色粗体文字 */
+.ia-capsule {
+  display: inline-flex;
+  height: 28px;
+  min-width: 64px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 999px;
+  background: var(--fill-3);
+  padding: 0 14px;
+  color: #409cff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+}
+
+html[data-theme="white"] .ia-capsule {
+  color: #007aff;
+}
+
+.ia-capsule:hover:not(:disabled) {
+  background: var(--fill-2);
+}
+
+.ia-capsule:active:not(:disabled) {
+  background: var(--fill-1);
+}
+
+.ia-capsule:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(var(--blue-rgb) / 0.5);
+}
+
+.ia-capsule:disabled {
+  cursor: default;
+  color: var(--aw-text-3);
+  opacity: 0.6;
+}
+
+.ia-capsule--sm {
+  height: 24px;
+  min-width: 52px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+/* ---------- 列表视图：macOS 表格 ---------- */
+
+/* overflow: clip 不会创建滚动容器，表头的 sticky 仍然相对 .ia-canvas 生效 */
+.ia-table {
+  overflow: clip;
+  border: 1px solid var(--aw-border-3);
+  border-radius: 10px;
+  background: var(--aw-surface);
+}
+
+.ia-table__head,
+.ia-table__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px 64px 54px 104px;
+  align-items: center;
+  padding: 0 10px;
+}
+
+.ia-table__head {
+  position: sticky;
+  z-index: 1;
+  top: -16px;
+  height: 28px;
+  border-bottom: 1px solid var(--list-separator);
+  background: var(--aw-surface);
+  color: var(--aw-text-3);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ia-table__head > span {
+  position: relative;
+  padding: 0 8px;
+}
+
+/* 细列分隔线：表头单元格之间的 1px 竖线 */
+.ia-table__head > span + span:not(.ia-table__end)::before {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 1px;
+  height: 14px;
+  background: var(--list-separator);
+  content: "";
+  transform: translateY(-50%);
+}
+
+.ia-table__row {
+  min-height: 40px;
+  cursor: pointer;
+  transition: background-color var(--dur-micro) var(--ease-out);
+}
+
+.ia-table__row > * {
+  padding: 0 8px;
+}
+
+/* 斑马纹：第 2、4、6… 行（表头是第 1 个子元素） */
+.ia-table__row:nth-child(odd) {
+  background: var(--row-alt);
+}
+
+.ia-table__row:hover {
+  background: var(--fill-4);
+}
+
+.ia-table__app {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
+}
+
+.ia-table__copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.ia-table__copy strong {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  color: var(--aw-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.ia-table__copy strong > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ia-table__copy > span {
+  overflow: hidden;
+  color: var(--aw-text-3);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ia-status-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--aw-text-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.ia-status-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: var(--aw-text-4);
+}
+
+.ia-status-dot.is-good { background: #30d158; }
+.ia-status-dot.is-warn { background: #ff9f0a; }
+.ia-status-dot.is-bad { background: #ff453a; }
+
+.ia-table__muted {
+  color: var(--aw-text-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ia-table__acts {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+/* ---------- 空态 / 加载 ---------- */
+
+.ia-empty {
+  display: flex;
+  min-height: 360px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--aw-text-3);
+  text-align: center;
+}
+
+.ia-empty__glyph {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  margin-bottom: 4px;
+  color: var(--aw-text-4);
+}
+
+.ia-empty__icon {
+  margin-bottom: 6px;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.3));
+}
+
+.ia-empty strong {
+  color: var(--aw-text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.ia-empty > span {
+  max-width: 340px;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.ia-empty .set-btn {
+  margin-top: 10px;
+}
+
+/* ---------- 详情窗口：居中的 macOS 面板（NModal） ---------- */
+
+.ia-sheet {
+  position: relative;
+  display: flex;
+  width: 640px;
+  max-width: calc(100vw - 32px);
+  max-height: min(780px, calc(100vh - 48px));
+  flex-direction: column;
+  overflow: hidden;
+  border: 0.5px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: rgba(40, 40, 44, 0.92);
+  box-shadow: var(--bevel-top-strong), var(--elevation-4);
+  backdrop-filter: blur(var(--blur-window)) saturate(var(--saturate-glass));
+  -webkit-backdrop-filter: blur(var(--blur-window)) saturate(var(--saturate-glass));
+  animation: enter-rise 320ms var(--ease-sheet) both;
+  transition: width 260ms var(--ease-sheet);
+}
+
+/* 日志标签页：窗口变宽、固定高度，日志区填满 */
+.ia-sheet.is-logs {
+  width: 860px;
+  height: min(640px, calc(100vh - 48px));
+}
+
+/* 统一工具栏：左交通灯 + 标题，中间分段控件，右侧无边框工具按钮 */
+.ia-sheet__toolbar {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  height: 46px;
+  border-bottom: 0.5px solid rgba(0, 0, 0, 0.55);
+  background: rgba(255, 255, 255, 0.035);
+  box-shadow: 0 0.5px 0 rgba(255, 255, 255, 0.05);
+  padding: 0 10px 0 14px;
+}
+
+.ia-sheet__lead {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 14px;
+}
+
+.ia-sheet__title {
+  overflow: hidden;
+  color: var(--aw-text-strong);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mi-lights { display: flex; flex: none; align-items: center; gap: 8px; }
+.mi-light { position: relative; display: grid; width: 12px; height: 12px; place-items: center; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.16); box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.25); padding: 0; }
+.mi-light--close { background: #ff5f57; color: rgba(0, 0, 0, 0.6); cursor: default; }
+.mi-light--close::before { position: absolute; inset: -4px; content: ""; }
+.mi-light--close svg { width: 8px; height: 8px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-width: 1.3; opacity: 0; transition: opacity 0.12s ease; }
+.mi-lights:hover .mi-light--close svg, .mi-light--close:focus-visible svg { opacity: 1; }
+.mi-light--close:active { filter: brightness(0.82); }
+.mi-light--close:focus-visible { outline: 2px solid rgb(10 132 255 / 0.8); outline-offset: 2px; }
+
+/* 分段控件（NSSegmentedControl） */
+.mi-tabs { display: inline-flex; border-radius: 6px; background: rgba(0, 0, 0, 0.25); box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.06); padding: 1px; }
+.mi-tabs button { min-width: 56px; height: 22px; border: 0; border-radius: 5px; background: transparent; padding: 0 12px; color: rgba(235, 235, 245, 0.7); font: inherit; font-size: 12px; cursor: pointer; }
+.mi-tabs button.is-on { background: rgba(255, 255, 255, 0.2); box-shadow: 0 0.5px 1.5px rgba(0, 0, 0, 0.4), inset 0 0.5px 0 rgba(255, 255, 255, 0.08); color: #fff; }
+.mi-tabs button:disabled { opacity: 0.4; cursor: default; }
+.mi-tabs button:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(10 132 255 / 0.5); }
+
+/* 工具栏按钮：静止只显示图标，悬停出现浅底（macOS 11+ 工具栏样式） */
+.mi-tools { display: flex; justify-content: flex-end; gap: 2px; }
+.mi-tool { display: grid; width: 30px; height: 26px; place-items: center; border: 0; border-radius: 6px; background: transparent; color: rgba(235, 235, 245, 0.75); cursor: pointer; }
+.mi-tool:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); color: #f5f5f7; }
+.mi-tool:active:not(:disabled) { background: rgba(255, 255, 255, 0.14); }
+.mi-tool:disabled { opacity: 0.3; cursor: default; }
+.mi-tool:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(10 132 255 / 0.5); }
+
+.ia-sheet__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 20px 16px;
+}
+
+.ia-sheet__footer {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 0.5px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.025);
+  padding: 10px 14px;
+}
+
+.ia-sheet__note {
+  flex: 1;
+  min-width: 0;
+  margin: 0 4px;
+  color: rgba(235, 235, 245, 0.5);
+  font-size: 11.5px;
+  text-align: right;
+}
+
+.ia-sheet__note.is-warn {
+  color: #ffb340;
+}
+
+.ia-sheet__loading {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+
+/* ---------- 详情窗口内容：macOS「显示简介」+ 系统设置分组 ---------- */
+.ia-sheet { color: #f5f5f7; font-size: 13px; }
+.mi-head { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+.mi-head__icon { display: grid; flex: none; width: 56px; height: 56px; place-items: center; border-radius: 13px; overflow: hidden; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); }
+.mi-head__icon img { width: 100%; height: 100%; }
+.mi-head__text { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.mi-head__text strong { overflow: hidden; font-size: 17px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.mi-head__text > span:not(.mi-status) { color: rgba(235, 235, 245, 0.55); font-size: 12px; }
+.mi-status { display: inline-flex; width: fit-content; align-items: center; gap: 5px; margin-top: 3px; color: rgba(235, 235, 245, 0.7); font-size: 12px; }
+.mi-status i { width: 7px; height: 7px; border-radius: 50%; background: #8e8e93; }
+.mi-status.is-running i { background: #30d158; box-shadow: 0 0 0 2px rgba(48, 209, 88, 0.2); }
+.mi-status.is-stopped i { background: #8e8e93; }
+.mi-status.is-failed i { background: #ff453a; }
+.mi-status.is-deploying i, .mi-status.is-pending i { background: #ff9f0a; }
+
+
+/* macOS 推按钮 */
+.mi-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 24px;
+  border: 0.5px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.35), inset 0 0.5px 0 rgba(255, 255, 255, 0.08);
+  padding: 0 11px;
+  color: #f5f5f7;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+.mi-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.19); }
+.mi-btn:active:not(:disabled) { background: rgba(255, 255, 255, 0.25); }
+.mi-btn:disabled { opacity: 0.4; cursor: default; }
+.mi-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(10 132 255 / 0.5); }
+.mi-btn svg { color: rgba(245, 245, 247, 0.85); }
+.mi-btn--primary { border-color: transparent; background: linear-gradient(180deg, #2f8cff, #0a6fff); box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.35), inset 0 0.5px 0 rgba(255, 255, 255, 0.25); }
+.mi-btn--primary:hover:not(:disabled) { background: linear-gradient(180deg, #4598ff, #1d7cff); }
+.mi-btn--danger { border-color: transparent; background: #e5413a; }
+.mi-btn--danger:hover:not(:disabled) { background: #f0504a; }
+.mi-btn--danger-ghost { background: rgba(255, 255, 255, 0.08); color: #ff6961; }
+.mi-btn--danger-ghost svg { color: #ff6961; }
+.mi-btn--small { height: 22px; padding: 0 8px; font-size: 12px; }
+
+.mi-update { display: flex; width: 100%; align-items: center; gap: 8px; margin: -4px 0 16px; border: 0.5px solid rgb(10 132 255 / 0.35); border-radius: 8px; background: rgb(10 132 255 / 0.12); padding: 7px 10px; color: rgba(245, 245, 247, 0.85); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+.mi-update svg { color: #409cff; }
+.mi-update em { margin-left: auto; color: #409cff; font-style: normal; }
+
+/* 分组 */
+.mi-title { margin: 0 0 5px 8px; color: rgba(235, 235, 245, 0.6); font-size: 11.5px; font-weight: 600; }
+.mi-group { margin-bottom: 16px; border: 0.5px solid rgba(255, 255, 255, 0.07); border-radius: 8px; background: rgba(255, 255, 255, 0.045); overflow: hidden; }
+.mi-row { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 10px; }
+.mi-row + .mi-row { border-top: 0.5px solid rgba(255, 255, 255, 0.06); }
+.mi-row__label { display: flex; flex: none; align-items: baseline; gap: 6px; color: rgba(245, 245, 247, 0.92); }
+.mi-row__label small { color: rgba(235, 235, 245, 0.42); font-size: 11.5px; }
+.mi-row__ico { align-self: center; color: #409cff; }
+.mi-row__value { flex: 1; min-width: 0; overflow: hidden; color: rgba(235, 235, 245, 0.6); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.mi-row__value.is-mono { font-family: var(--font-mono); font-size: 11.5px; }
+.mi-empty { padding: 9px 10px; color: rgba(235, 235, 245, 0.42); font-size: 12px; }
+.mi-foot { margin: -10px 8px 14px; color: rgba(235, 235, 245, 0.45); font-size: 11px; }
+.mi-foot.is-warn { color: #ffb340; }
+.mi-loading { display: flex; align-items: center; gap: 5px; margin-top: 4px; }
+
+/* 无边框小图标按钮（复制、编辑） */
+.mi-icon-btn { display: grid; flex: none; width: 22px; height: 22px; place-items: center; border: 0; border-radius: 5px; background: transparent; color: rgba(235, 235, 245, 0.45); cursor: pointer; }
+.mi-icon-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); color: #f5f5f7; }
+.mi-icon-btn:disabled { opacity: 0.35; cursor: default; }
+.mi-icon-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(10 132 255 / 0.5); }
+.mi-icon-btn--danger:hover:not(:disabled) { color: #ff6961; }
+
+/* 编辑控件 */
+.mi-field { height: 22px; box-sizing: border-box; border: 0.5px solid rgba(255, 255, 255, 0.14); border-radius: 5px; background: rgba(0, 0, 0, 0.22); box-shadow: inset 0 0.5px 1px rgba(0, 0, 0, 0.3); padding: 0 7px; color: #f5f5f7; font: inherit; font-size: 12.5px; outline: none; transition: border-color 0.12s ease, box-shadow 0.12s ease; }
+.mi-field:focus { border-color: rgb(10 132 255 / 0.9); box-shadow: 0 0 0 3px rgb(10 132 255 / 0.4); }
+.mi-field[readonly] { background: transparent; box-shadow: none; border-color: transparent; color: rgba(235, 235, 245, 0.6); }
+.mi-field--path { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: 11.5px; }
+.mi-field.is-changed { color: #409cff; }
+.mi-field--num { width: 100%; min-width: 0; font-variant-numeric: tabular-nums; }
+
+/* 可编辑表格（端口 / 挂载目录）：表头 + 行，列宽由 .mi-grid--* 决定 */
+.mi-thead, .mi-trow { display: grid; align-items: center; column-gap: 8px; padding: 0 8px 0 10px; }
+.mi-thead { min-height: 26px; border-bottom: 0.5px solid rgba(255, 255, 255, 0.06); color: rgba(235, 235, 245, 0.45); font-size: 11px; }
+.mi-trow { min-height: 36px; }
+.mi-trow + .mi-trow { border-top: 0.5px solid rgba(255, 255, 255, 0.06); }
+.mi-grid--ports { grid-template-columns: 88px 12px minmax(0, 1fr) 96px 22px; }
+.mi-grid--ports > .mi-field--num { max-width: 88px; }
+.mi-grid--mounts { grid-template-columns: minmax(0, 1.3fr) 12px minmax(0, 1fr) auto 22px; }
+.mi-arrow { color: rgba(235, 235, 245, 0.3); }
+.mi-cell { display: flex; min-width: 0; align-items: baseline; gap: 6px; overflow: hidden; color: rgba(245, 245, 247, 0.9); font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.mi-cell small { overflow: hidden; color: rgba(235, 235, 245, 0.42); font-size: 11px; text-overflow: ellipsis; }
+.mi-cell--muted { color: rgba(235, 235, 245, 0.5); font-size: 12px; }
+.mi-cell--mono { display: block; color: rgba(235, 235, 245, 0.65); font-family: var(--font-mono); font-size: 11.5px; }
+.mi-path { display: flex; min-width: 0; align-items: center; gap: 2px; }
+.mi-path .mi-field { flex: 1; }
+
+/* 卸载提示框：直接用应用图标作为符号 */
+.ia-alert-icon { background: none; box-shadow: none; }
+
+.mi-seg { display: inline-flex; border-radius: 6px; background: rgba(0, 0, 0, 0.25); padding: 1px; }
+.mi-seg button { height: 18px; border: 0; border-radius: 5px; background: transparent; padding: 0 8px; color: rgba(235, 235, 245, 0.65); font: inherit; font-size: 11px; cursor: pointer; }
+.mi-seg button.is-on { background: rgba(255, 255, 255, 0.18); box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.3); color: #fff; }
+.mi-add { display: flex; width: 100%; align-items: center; gap: 6px; min-height: 30px; border: 0; border-top: 0.5px solid rgba(255, 255, 255, 0.06); background: transparent; padding: 0 10px; color: #409cff; font: inherit; font-size: 12.5px; cursor: pointer; }
+.mi-add:hover { background: rgba(255, 255, 255, 0.04); }
+
+
+/* 检查器内部：单列 Inset Grouped。.set-panel--split 只为继承 --set-* 内容变量 */
+.ia-inspector {
+  display: flex;
+  height: auto;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* 概览：居中图标 + 名称 + 副标题 + 胶囊 */
+.ia-hero {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding-top: 4px;
+  text-align: center;
+}
+
+.ia-icon--hero {
+  margin-bottom: 6px;
+}
+
+.ia-hero__name {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--aw-text-strong);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ia-hero__sub {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--aw-text-3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ia-hero__chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+/* 应用更新：检查器顶部的更新横幅与确认面板 */
+.ia-update-banner {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: rgb(var(--blue-rgb) / 0.16);
+  color: var(--aw-accent);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ia-update-banner:hover {
+  background: rgb(var(--blue-rgb) / 0.24);
+}
+
+.ia-update-banner__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ia-update-banner__copy strong {
+  color: var(--aw-text-strong);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ia-update-banner__copy span {
+  color: var(--aw-text-2);
+  font-size: 11.5px;
+}
+
+.ia-update-modal {
+  width: min(560px, calc(100vw - 32px));
+}
+
+.ia-update-modal .set-group {
+  margin-top: 14px;
+}
+
+.ia-update-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 24px 4px;
+  color: var(--aw-text-2);
+  font-size: 13px;
+}
+
+.ia-update-diff s {
+  color: var(--aw-text-3);
+}
+
+.ia-update-diff b {
+  color: var(--aw-text-strong);
+  font-weight: 600;
+}
+
+.ia-update-accept {
+  cursor: pointer;
+  gap: 10px;
+}
+
+.ia-update-accept input {
+  accent-color: var(--aw-accent);
+}
+
+/* 快捷操作：iOS 通讯录式圆形按钮（44px --fill-3 圆 + 强调色图标 + 11px 标签） */
+.ia-quickbar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ia-quickbar__item {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  padding: 4px 0;
+  color: var(--aw-accent);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ia-quickbar__disc {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--fill-3);
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.ia-quickbar__item:hover:not(:disabled) .ia-quickbar__disc {
+  background: var(--fill-2);
+}
+
+.ia-quickbar__item:active:not(:disabled) .ia-quickbar__disc {
+  background: var(--fill-1);
+}
+
+.ia-quickbar__item:focus-visible {
+  outline: none;
+}
+
+.ia-quickbar__item:focus-visible .ia-quickbar__disc {
+  box-shadow: 0 0 0 3px rgb(var(--blue-rgb) / 0.5);
+}
+
+.ia-quickbar__item:disabled {
+  cursor: default;
+  color: var(--aw-text-4);
+}
+
+.ia-quickbar__item:disabled .ia-quickbar__disc {
+  opacity: 0.6;
+}
+
+/* 分组行的特化：长取值在自身范围内省略 */
+.ia-inspector .set-row-item__value {
+  max-width: 56%;
+}
+
+.ia-port {
+  flex: 0 0 auto;
+  color: var(--aw-text-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ia-inspector .ia-mount-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 26px;
+  gap: 2px 8px;
+}
+
+.ia-inspector .ia-mount-row .set-row-item__label {
+  grid-column: 1;
+  grid-row: 1;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 6px;
+}
+
+.ia-inspector .ia-mount-row .set-row-item__label small {
+  flex-basis: 100%;
+}
+
+.ia-mount-row__ico {
+  flex: 0 0 auto;
+  color: var(--aw-accent);
+}
+
+.ia-inspector .ia-mount-row__path {
+  grid-column: 1;
+  grid-row: 2;
+  max-width: 100%;
+  text-align: left;
+}
+
+.ia-inspector .ia-mount-row .set-copy {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+
+.set-value-quiet {
+  color: var(--aw-text-3);
+  font-size: 12px;
+}
+
+.ia-definition {
+  border: 1px solid var(--aw-border-3);
+  border-radius: 10px;
+  background: var(--aw-surface);
+  padding: 9px 12px;
+}
+
+.ia-definition summary {
+  color: var(--aw-accent);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ia-definition pre {
+  overflow: auto;
+  max-height: 220px;
+  margin: 8px 0 0;
+  color: var(--aw-text-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.65;
+  white-space: pre;
+}
+
+/* 危险操作：分组里的一行红字「卸载应用…」，点击后在同一行内确认 */
+.ia-danger__row .set-row-item__label,
+.ia-danger__row .set-row-item__label--icon > svg {
+  color: var(--aw-danger-text);
+}
+
+.ia-danger__row:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.ia-danger-confirm {
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+
+.ia-danger-confirm__text {
+  min-width: 0;
+  flex: 1 1 160px;
+  color: var(--aw-danger-text);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.ia-danger-confirm__actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+
+.ia-task-modal .wizard-head__eyebrow,
+.ia-task-modal .wizard-foot__note {
+  text-transform: none;
+}
+
+/* ---------- 我的应用响应式 ---------- */
+
+@media (max-width: 1100px) {
+  .ia-table__head,
+  .ia-table__row {
+    grid-template-columns: minmax(0, 1fr) 92px 60px 104px;
+  }
+
+  .ia-table__head > span:nth-child(4),
+  .ia-table__row > .ia-table__muted:nth-of-type(2) {
+    display: none;
+  }
+}
+
+/* 移动 / 窄平板：范围行第一行 = 搜索框 + 「应用商城」链接胶囊，第二行 = 分组胶囊 */
+@media (max-width: 899px) {
+  .ia-sidebar .ia-search {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .ia-sidebar .window-sidebar__section--links .window-sidebar__list {
+    grid-column: 2;
+    grid-row: 1;
+    overflow: visible;
+    margin: 0;
+    padding: 0;
+  }
+
+  .ia-canvas {
+    padding: 12px 16px 20px;
+  }
+
+  .ia-table__head {
+    top: -12px;
+  }
+}
+
+@media (max-width: 639px) {
+  .ia-grid {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 10px;
+  }
+
+  .mi-grid--mounts {
+    grid-template-columns: minmax(0, 1fr) 12px minmax(0, 0.8fr) auto 22px;
+  }
+
+  .ia-table__head {
+    display: none;
+  }
+
+  .ia-table__row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    min-height: 48px;
+  }
+
+  .ia-table__row > .ia-table__muted {
+    display: none;
+  }
+
+  .ia-sheet__body {
+    padding: 18px 16px;
+  }
+
+  .ia-quickbar {
+    gap: 4px;
+  }
+}
+
+/* ============================================================
+   备份 — macOS 时间机器（Time Machine）窗口
+   窗口外壳（两栏网格、系统设置式侧栏、52px 工具栏、按钮）在 window.css；
+   分组列表、状态胶囊、分段控件与内联通知和「设置」共用（见上方「共享：Inset Grouped」），
+   画布沿用 .set-canvas / .set-canvas__inner / .set-section。
+   ============================================================ */
+
+/* 侧栏分组的 Squircle 渐变（尺寸与选中态在 window.css 的 .set-nav__icon / .set-nav__item） */
+.tm-nav-icon--teal {
+  background: linear-gradient(180deg, #42dbe3 0%, #0e93b5 100%);
+}
+
+.tm-nav-icon--apps {
+  background: linear-gradient(180deg, #b79bff 0%, #7051e8 100%);
+}
+
+.tm-nav-icon--plan {
+  background: linear-gradient(180deg, #ffb45c 0%, #ef7a12 100%);
+}
+
+.tm-nav-icon--settings {
+  background: linear-gradient(180deg, #98989d 0%, #6e6e73 100%);
+}
+
+/* ---------- 概览：时间机器头部（64px 青绿 Squircle + 白色时钟箭头 + 状态行） ---------- */
+
+.tm-head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 16px;
+  padding: 4px 4px 0;
+}
+
+.tm-head__mark {
+  display: grid;
+  width: 64px;
+  height: 64px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 22.5%;
+  background: linear-gradient(180deg, #3fd8c8 0%, #22b573 100%);
+  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.2), 0 1px 2px rgb(0 0 0 / 0.3);
+  color: #fff;
+}
+
+.tm-head__copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tm-head__title {
+  color: var(--aw-text-strong);
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.tm-head__status {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 0;
+  color: var(--aw-text);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* 圆点与第一行文字垂直居中（13px × 1.4 行高） */
+.tm-head__status i {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: var(--set-green);
+  margin-top: 5.5px;
+}
+
+.tm-head__status.is-off i {
+  background: var(--gray);
+}
+
+.tm-head__sub {
+  margin: 0;
+  color: var(--aw-text-3);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* ---------- 保留份数：数值 + 「− | +」步进器（份数上下限 1..100 在 BackupsPage 里钳制） ---------- */
+
+.tm-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tm-stepper__value {
+  min-width: 40px;
+  color: var(--aw-text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.tm-stepper.is-disabled .tm-stepper__value {
+  color: var(--aw-text-3);
+}
+
+.tm-stepper__buttons {
+  display: inline-flex;
+  height: 24px;
+  flex: 0 0 auto;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--fill-2);
+}
+
+.tm-stepper__btn {
+  position: relative;
+  display: grid;
+  width: 30px;
+  height: 100%;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--aw-text-strong);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+/* 两个按钮之间的细分隔线 */
+.tm-stepper__btn + .tm-stepper__btn::before {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 0;
+  width: 1px;
+  background: var(--aw-border-2);
+  content: "";
+}
+
+.tm-stepper__btn:hover:not(:disabled) {
+  background: var(--fill-4);
+}
+
+.tm-stepper__btn:active:not(:disabled) {
+  background: var(--fill-3);
+}
+
+.tm-stepper__btn:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px rgb(var(--blue-rgb) / 0.7);
+}
+
+.tm-stepper__btn:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
+/* ---------- 受保护应用：一个分组盒子（.set-card.tm-apps），每行（.set-row-item.tm-app）一个实例 ---------- */
+
+/* 分隔线从名称开始（12 + 32 + 12） */
+.tm-app {
+  --row-inset: 56px;
+}
+
+.tm-app__icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  place-items: center;
+}
+
+/* App 图标规范的 1px 2px 投影（AppIcon 的 scoped 规则自带 4px 12px，需要更高权重） */
+.tm-app .tm-app__icon .casa-app-icon,
+.tm-empty .tm-empty__icon .casa-app-icon {
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.3));
+}
+
+.tm-app__copy {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tm-app__name {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.tm-app__title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--aw-text-strong);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm-app__meta {
+  overflow: hidden;
+  color: var(--aw-text-2);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm-app__paths {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+/* 路径胶囊：11px 等宽、--fill-4 底，角色名加粗 */
+.tm-path-chip {
+  display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
+  height: 20px;
+  align-items: center;
+  gap: 5px;
+  border-radius: 5px;
+  background: var(--fill-4);
+  padding: 0 6px;
+  color: var(--aw-text-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.tm-path-chip strong {
+  flex: 0 0 auto;
+  color: var(--aw-text);
+  font-weight: 600;
+}
+
+.tm-path-chip span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm-app__count {
+  flex: 0 0 auto;
+  color: var(--aw-text-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tm-app__hint {
+  color: var(--aw-text-3);
+  font-size: 11.5px;
+}
+
+.tm-app__meta.is-warn {
+  color: var(--orange, #ff9f0a);
+}
+
+.tm-app__action {
+  flex: 0 0 auto;
+}
+
+/* 快照行：时间 + 来源胶囊 / 版本·文件数·大小 / 恢复·下载·删除，左侧与应用名对齐 */
+.tm-snap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 38px;
+  border: 0;
+  border-top: 0.5px solid var(--hairline, rgba(255, 255, 255, 0.07));
+  background: transparent;
+  padding: 4px 10px 4px 56px;
+  color: var(--aw-text);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+}
+
+.tm-snap.is-busy {
+  background: rgb(var(--blue-rgb) / 0.08);
+}
+
+.tm-snap--empty {
+  display: block;
+  min-height: 34px;
+  padding-top: 9px;
+  color: var(--aw-text-3);
+  font-size: 12px;
+}
+
+.tm-snap--more {
+  display: flex;
+  min-height: 32px;
+  gap: 5px;
+  color: var(--aw-accent);
+  cursor: pointer;
+}
+
+.tm-snap--more:hover {
+  background: var(--fill-4);
+}
+
+.tm-snap--more svg {
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.tm-snap--more svg.is-open {
+  transform: rotate(180deg);
+}
+
+.tm-snap__when {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+}
+
+.tm-snap__when strong {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tm-snap__reason {
+  flex: 0 0 auto;
+  border-radius: 4px;
+  background: var(--fill-4);
+  padding: 1px 6px;
+  color: var(--aw-text-2);
+  font-size: 11px;
+  font-style: normal;
+}
+
+.tm-snap__reason.is-manual { background: rgb(var(--blue-rgb) / 0.18); color: var(--aw-accent); }
+.tm-snap__reason.is-scheduled { background: rgb(48 209 88 / 0.16); color: #30d158; }
+.tm-snap__reason.is-pre-restore { background: rgb(255 159 10 / 0.16); color: #ff9f0a; }
+
+.tm-snap__meta {
+  color: var(--aw-text-3);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tm-snap__actions {
+  display: flex;
+  gap: 2px;
+}
+
+.tm-snap__busy {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--aw-accent);
+  font-size: 12px;
+}
+
+.tm-snap__delete:hover:not(:disabled) {
+  color: #ff6961;
+}
+
+.tm-snap__actions a.fm-icon-btn {
+  text-decoration: none;
+}
+
+.fm-sheet__icon--amber {
+  background: linear-gradient(180deg, #ffc15c 0%, #ef7a12 100%);
+}
+
+.tm-confirm .fm-sheet__desc strong {
+  color: var(--aw-text-strong);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+@media (max-width: 639px) {
+  .tm-snap {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-left: 12px;
+  }
+
+  .tm-snap__meta {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .tm-snap__actions,
+  .tm-snap__busy {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+
+/* 还没有部署应用：盒子里的空态（.set-card.set-empty）上方放 40px 应用商城图标 */
+.tm-empty__icon {
+  margin-bottom: 6px;
+}
+
+/* ---------- 计划能力：24px 彩色 Squircle + 说明 + 灰色「接入中」胶囊（.set-badge） ---------- */
+
+/* 分隔线从说明文字开始（12 + 24 + 10） */
+.tm-cap {
+  --row-inset: 46px;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.tm-cap__icon {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 6px;
+  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.3), 0 0.5px 1px rgb(0 0 0 / 0.24);
+  color: #fff;
+}
+
+.tm-cap__icon--teal { background: linear-gradient(180deg, #42dbe3 0%, #0e93b5 100%); }
+.tm-cap__icon--violet { background: linear-gradient(180deg, #b79bff 0%, #7051e8 100%); }
+.tm-cap__icon--amber { background: linear-gradient(180deg, #ffc15c 0%, #ef7a12 100%); }
+.tm-cap__icon--gray { background: linear-gradient(180deg, #98989d 0%, #6e6e73 100%); }
+
+/* 说明列以 0 为基准伸缩：长说明在列内折行，胶囊始终留在右上角 */
+.tm-cap__copy {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.tm-cap__copy strong {
+  color: var(--aw-text);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.tm-cap__copy span {
+  color: var(--aw-text-2);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.tm-cap > .set-badge {
+  margin-top: 2px;
+}
+
+/* ---------- 备份窗口响应式（≤899px 的导航栏、范围行与工具栏外壳在 window.css） ---------- */
+
+/* 移动 / 窄平板：范围行只有分组胶囊；「前往系统设置」收起（返回桌面即可打开设置） */
+@media (max-width: 899px) {
+  .tm-sidebar .window-sidebar__section--links {
+    display: none;
+  }
+
+  .tm-stepper__buttons {
+    height: 32px;
+  }
+
+  .tm-stepper__btn {
+    width: 40px;
+  }
+}
+
+@media (max-width: 639px) {
+  .tm-head {
+    align-items: flex-start;
+    gap: 14px;
+  }
+
+  .tm-head__mark {
+    width: 56px;
+    height: 56px;
+  }
+
+  .tm-head__mark svg {
+    width: 30px;
+    height: 30px;
+  }
+
+  .tm-head__title {
+    font-size: 18px;
+  }
+
+  .tm-app {
+    align-items: flex-start;
+  }
+
+  .tm-app__count {
+    display: none;
+  }
+}
+
+/* 备份窗口：≤760px 时一行放不下就让右侧取值（路径行则是路径）整块落到下一行；
+   标签按内容宽度保留、不会被挤成逐字竖排，放得下的行仍是「标签 … 取值」一行。
+   应用行与计划能力行有自己的列布局，不参与换行 */
+@media (max-width: 760px) {
+  .tm-canvas .set-row-item:not(.tm-app):not(.tm-cap) {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+
+  .tm-canvas .set-row-item:not(.tm-app):not(.tm-cap) > .set-row-item__label {
+    max-width: 100%;
+    flex: 1 0 auto;
+  }
+
+  .tm-canvas .set-row-item__value,
+  .tm-canvas .set-row-item__value.is-mono {
+    max-width: 100%;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

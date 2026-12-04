@@ -1,0 +1,131 @@
+import { reactive } from "vue";
+import {
+  ApiError,
+  apiErrorMessage,
+  apiRequest,
+  listInstances,
+  type DoctorReport,
+  type HostCapabilities,
+  type InstanceDetail,
+  type InstanceListResponse,
+} from "@/api/client";
+
+export interface NetworkPoint {
+  rx: number;
+  tx: number;
+  /** 采样时间（ms）；未知时省略，UI 按均匀间隔绘制。 */
+  at?: number;
+}
+
+export const NETWORK_HISTORY_LIMIT = 20;
+
+/** 实例列表的读取状态：区分「尚未读取 / 读取成功 / 读取失败 / 面板不支持」，避免把未知当成「没有应用」。 */
+export type InstancesStatus = "idle" | "ready" | "error" | "unsupported";
+
+export const hostState = reactive({
+  host: null as HostCapabilities | null,
+  instances: [] as InstanceDetail[],
+  doctor: null as DoctorReport | null,
+  networkHistory: [] as NetworkPoint[],
+  networkHistoryLimit: NETWORK_HISTORY_LIMIT,
+  loading: false,
+  error: "",
+  instancesAvailable: true,
+  instancesStatus: "idle" as InstancesStatus,
+  lastUpdated: "",
+});
+
+function pushNetworkSample(host: HostCapabilities | null) {
+  const net = host?.network;
+  if (!net || !net.available) return;
+  const rx = Number.isFinite(net.rxBytesPerSec) && net.rxBytesPerSec > 0 ? net.rxBytesPerSec : 0;
+  const tx = Number.isFinite(net.txBytesPerSec) && net.txBytesPerSec > 0 ? net.txBytesPerSec : 0;
+  hostState.networkHistory.push({ rx, tx, at: Date.now() });
+  if (hostState.networkHistory.length > NETWORK_HISTORY_LIMIT) {
+    hostState.networkHistory.splice(0, hostState.networkHistory.length - NETWORK_HISTORY_LIMIT);
+  }
+}
+
+let metricsInFlight = false;
+
+/** 轻量实时轮询：只刷新 /host 获取最新 CPU%、内存、Docker 状态与实时网速。 */
+export async function refreshHostMetrics(): Promise<void> {
+  if (metricsInFlight || hostState.loading) return;
+  metricsInFlight = true;
+  try {
+    const snapshot = await apiRequest<HostCapabilities>("/host");
+    hostState.host = snapshot;
+    hostState.error = "";
+    pushNetworkSample(snapshot);
+    hostState.lastUpdated = new Date().toISOString();
+  } catch {
+    // 后台轻量轮询失败不覆盖页面主状态，等待完整刷新处理。
+  } finally {
+    metricsInFlight = false;
+  }
+}
+
+export async function refreshInstances(): Promise<void> {
+  try {
+    const response = await listInstances();
+    hostState.instances = response.instances ?? [];
+    hostState.instancesAvailable = true;
+    hostState.instancesStatus = "ready";
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      hostState.instances = [];
+      hostState.instancesAvailable = false;
+      hostState.instancesStatus = "unsupported";
+      return;
+    }
+    hostState.instancesStatus = "error";
+    throw error;
+  }
+}
+
+export async function refreshHostData(): Promise<void> {
+  if (hostState.loading) return;
+  hostState.loading = true;
+  hostState.error = "";
+  const [hostResult, instancesResult, doctorResult] = await Promise.allSettled([
+    apiRequest<HostCapabilities>("/host"),
+    apiRequest<InstanceListResponse>("/instances"),
+    apiRequest<DoctorReport>("/doctor/checks"),
+  ]);
+  if (hostResult.status === "fulfilled") {
+    hostState.host = hostResult.value;
+    pushNetworkSample(hostResult.value);
+  } else {
+    hostState.error = apiErrorMessage(hostResult.reason);
+  }
+  if (instancesResult.status === "fulfilled") {
+    hostState.instances = instancesResult.value.instances ?? [];
+    hostState.instancesAvailable = true;
+    hostState.instancesStatus = "ready";
+  } else if (instancesResult.reason instanceof ApiError && instancesResult.reason.status === 404) {
+    // Older panel builds may not expose the instances API yet; keep the empty
+    // state honest instead of surfacing a scary runtime error.
+    hostState.instances = [];
+    hostState.instancesAvailable = false;
+    hostState.instancesStatus = "unsupported";
+  } else {
+    hostState.instancesStatus = "error";
+    if (!hostState.error) hostState.error = apiErrorMessage(instancesResult.reason);
+  }
+  if (doctorResult.status === "fulfilled") {
+    hostState.doctor = doctorResult.value;
+  }
+  hostState.lastUpdated = new Date().toISOString();
+  hostState.loading = false;
+}
+
+export function resetHostState(): void {
+  hostState.host = null;
+  hostState.instances = [];
+  hostState.doctor = null;
+  hostState.networkHistory = [];
+  hostState.error = "";
+  hostState.instancesAvailable = true;
+  hostState.instancesStatus = "idle";
+  hostState.lastUpdated = "";
+}

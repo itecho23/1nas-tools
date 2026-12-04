@@ -1,0 +1,32 @@
+[Unit]
+Description=1NAS-TOOLS panel
+Documentation=https://github.com/itecho23/1nas-tools
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=PANEL_INSTALL_MODE=native
+Environment=PANEL_HOST_ROOT=/
+Environment=PANEL_DATA_DIR=@DATA_DIR@
+EnvironmentFile=-/etc/1nas-tools/panel.env
+ExecStart=@INSTALL_DIR@/bin/1nas-tools
+User=root
+KillSignal=SIGTERM
+TimeoutStopSec=20
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65536
+
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

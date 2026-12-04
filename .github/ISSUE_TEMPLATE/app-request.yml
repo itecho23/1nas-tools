@@ -1,0 +1,54 @@
+name: 申请新应用
+description: 建议把一个 Docker 应用加入 1NAS-TOOLS 应用商城
+title: "[应用申请] "
+labels: ["catalog", "app-request"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢建议！商城只收录有官方或可信预构建镜像、仍在维护的自托管应用。
+        如果你愿意直接提交，请看 docs/dev/catalog-contributing.md。
+  - type: input
+    id: name
+    attributes:
+      label: 应用名称
+      placeholder: 例如 Immich
+    validations:
+      required: true
+  - type: input
+    id: homepage
+    attributes:
+      label: 项目主页或源码地址
+      placeholder: https://github.com/...
+    validations:
+      required: true
+  - type: input
+    id: image
+    attributes:
+      label: 官方 Docker 镜像
+      placeholder: 例如 ghcr.io/immich-app/immich-server:v1.120.0
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: 分类
+      options: [影音 media, 下载 downloads, 网络 network, 存储 storage, 效率 productivity, 监控 monitoring, 自动化 automation, 家庭 home, 安全 security, 工具 tools]
+    validations:
+      required: true
+  - type: checkboxes
+    id: arch
+    attributes:
+      label: 镜像支持的架构
+      options:
+        - label: amd64
+        - label: arm64
+  - type: textarea
+    id: needs
+    attributes:
+      label: 需要的端口、目录和特殊权限
+      description: 例如 Web 端口 2283；需要挂载照片目录；需要 GPU / 宿主网络 / Docker socket 等
+  - type: textarea
+    id: why
+    attributes:
+      label: 为什么推荐

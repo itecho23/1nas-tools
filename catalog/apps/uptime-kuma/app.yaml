@@ -1,0 +1,54 @@
+id: uptime-kuma
+name: Uptime Kuma
+version: "1.23.16"
+category: monitoring
+description: 自托管的可用性监控面板，支持 HTTP、TCP、Ping、DNS 与推送式心跳告警。
+tags: [monitoring, uptime, alerts]
+source: https://github.com/louislam/uptime-kuma
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+  platforms: [linux, debian, ubuntu, raspbian, alpine]
+
+ports:
+  web:
+    container: 3001
+    prefer: 3001
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /app/data
+    type: bind
+    default: "${APPDATA}/uptime-kuma"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+  UPTIME_KUMA_PORT:
+    type: int
+    default: 3001
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

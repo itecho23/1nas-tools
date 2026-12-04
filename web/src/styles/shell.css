@@ -1,0 +1,437 @@
+/* ============================================================
+   Shell — macOS 菜单栏（毛玻璃）悬浮在壁纸之上
+   ============================================================ */
+
+/* OS 外壳锁死一屏视口：桌面态与窗口态都不允许 html/body 出现外层纵向滚动，
+   所有滚动只发生在应用窗口 / 页面内部的滚动容器里。 */
+.casa-shell {
+  display: flex;
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100vh;
+  max-height: 100dvh;
+  flex-direction: column;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* macOS 菜单栏：高度由 --menubar-h 统一控制，所有让位都引用该变量。 */
+.casa-topbar {
+  position: fixed;
+  z-index: 300;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: flex;
+  height: var(--menubar-h);
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--hairline-soft);
+  background: var(--material-thick);
+  backdrop-filter: var(--material-blur);
+  -webkit-backdrop-filter: var(--material-blur);
+  padding: 0 10px;
+  color: var(--topbar-text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1;
+}
+
+.topbar-left {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 2px;
+}
+
+.casa-brand {
+  display: flex;
+  height: 24px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7px;
+  border-radius: 6px;
+  padding: 0 8px;
+  color: var(--topbar-text);
+  outline-offset: -2px;
+}
+
+.casa-brand:hover {
+  background: var(--topbar-hover);
+}
+
+/* 图形标自带超椭圆底板，这里只定尺寸 */
+.casa-brand__mark {
+  display: block;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+}
+
+.casa-brand__mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 菜单栏内的品牌图形缩小到 16px，接近 Apple 菜单 glyph 的体量 */
+.casa-topbar .casa-brand__mark {
+  width: 16px;
+  height: 16px;
+}
+
+.casa-brand__name {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.topbar-right {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+}
+
+/* 状态项（menu extra）：纯文字 / 图标，悬停时 6px 圆角胶囊 */
+.topbar-clock {
+  display: inline-flex;
+  height: 24px;
+  align-items: center;
+  gap: 6px;
+  border-radius: 6px;
+  padding: 0 8px;
+  color: var(--topbar-text);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.topbar-clock:hover {
+  background: var(--topbar-hover);
+}
+
+.topbar-icon {
+  position: relative;
+  display: grid;
+  width: 30px;
+  height: 24px;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--topbar-text);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.topbar-icon:hover {
+  background: var(--topbar-hover);
+}
+
+.topbar-icon:focus-visible,
+.topbar-avatar:focus-visible,
+.casa-brand:focus-visible {
+  outline: 2px solid rgb(var(--blue-rgb) / 0.6);
+  outline-offset: -2px;
+}
+
+.topbar-icon__dot {
+  position: absolute;
+  top: 3px;
+  right: 7px;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--red);
+  box-shadow: 0 0 0 1.5px var(--material-thick);
+}
+
+.topbar-avatar {
+  display: flex;
+  height: 24px;
+  align-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  padding: 0 5px;
+  color: var(--topbar-text);
+  cursor: pointer;
+}
+
+.topbar-avatar > span {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #8e8e93 0%, #636366 100%);
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.25);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.topbar-avatar:hover {
+  background: var(--topbar-hover);
+}
+
+.mobile-menu-btn {
+  display: none;
+  width: 30px;
+  height: 24px;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--topbar-text);
+  cursor: pointer;
+}
+
+/* 应用窗口路由：品牌符号后用粗体显示前台应用名（macOS 菜单栏里的 App 名）；≤639px 交给 iOS 导航栏 */
+.topbar-page-title {
+  display: inline-flex;
+  height: 24px;
+  align-items: center;
+  border-radius: 6px;
+  padding: 0 8px 0 2px;
+  color: var(--topbar-text);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.topbar-mobile-title {
+  display: none;
+  color: var(--topbar-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* main desktop surface */
+/* 顶部菜单栏固定在视口顶端，主区域按 --menubar-h 让位并吃掉剩余高度。 */
+.casa-main {
+  position: relative;
+  z-index: 2;
+  min-height: 0;
+  height: 100%;
+  flex: 1 1 auto;
+  overflow: hidden;
+  padding: calc(var(--menubar-h) + 16px) 22px 20px;
+}
+
+.casa-page {
+  width: 100%;
+  max-width: 1540px;
+  margin: 0 auto;
+}
+
+/* notifications */
+.notification-panel {
+  width: 340px;
+  max-width: calc(100vw - 24px);
+  padding: 4px;
+}
+
+.notification-list {
+  overscroll-behavior: contain;
+}
+
+.notification-panel__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid rgb(var(--overlay-rgb) / 0.08);
+  padding: 10px 12px 8px;
+}
+
+.notification-panel__head strong {
+  color: var(--on-glass);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.notification-panel__head span {
+  color: var(--on-glass-3);
+  font-size: 12px;
+}
+
+.notification-item {
+  display: flex;
+  width: 100%;
+  align-items: flex-start;
+  gap: 9px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  padding: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.notification-item:hover {
+  background: rgb(var(--overlay-rgb) / 0.08);
+}
+
+.notification-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  margin-top: 5px;
+  border-radius: 999px;
+}
+
+.notification-dot--warning { background: var(--amber); }
+.notification-dot--success { background: var(--green); }
+.notification-dot--info { background: var(--blue); }
+
+.notification-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.notification-copy strong {
+  color: var(--on-glass);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.notification-copy span {
+  color: var(--on-glass-3);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.notification-more {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-top: 1px solid rgb(var(--overlay-rgb) / 0.1);
+  background: transparent;
+  padding: 10px;
+  color: var(--accent-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.notification-more:hover {
+  background: rgb(var(--overlay-rgb) / 0.06);
+}
+
+.notification-more svg {
+  transition: transform var(--dur-slow) var(--ease-apple);
+}
+
+.notification-more:hover svg {
+  transform: rotate(90deg);
+}
+
+/* mobile drawer */
+.casa-mobile-drawer .n-drawer-content {
+  background: var(--modal-bg);
+}
+
+.casa-mobile-drawer .n-drawer-body-content-wrapper {
+  padding: 0;
+}
+
+.mobile-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px 14px;
+}
+
+.mobile-drawer__head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-bottom: 1px solid rgb(var(--overlay-rgb) / 0.1);
+  margin-bottom: 8px;
+  padding: 2px 6px 14px;
+  color: var(--on-glass);
+}
+
+.mobile-drawer__head strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.mobile-nav-item {
+  display: flex;
+  width: 100%;
+  height: 42px;
+  align-items: center;
+  gap: 11px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  padding: 0 12px;
+  color: var(--on-glass-2);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mobile-nav-item:hover {
+  background: rgb(var(--overlay-rgb) / 0.08);
+  color: var(--on-glass);
+}
+
+.mobile-nav-item.is-active {
+  background: var(--blue-soft);
+  color: var(--accent-text-strong);
+}
+
+.mobile-nav-search {
+  display: flex;
+  height: 38px;
+  align-items: center;
+  border: 1px solid var(--glass-border);
+  border-radius: 9px;
+  background: var(--surface-inset);
+  margin-top: 8px;
+  padding: 0 12px;
+  color: var(--on-glass-3);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* CasaOS refinements */
+.casa-brand__copy {
+  display: flex;
+  align-items: center;
+  line-height: 1;
+}
+
+.visually-hidden,
+.sr-only {
+  position: absolute !important;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.mobile-widgets-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 14px;
+}
+
+.mobile-widgets-body .widget-column {
+  display: flex;
+  height: auto;
+  overflow: visible;
+}

@@ -1,0 +1,232 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: Go checks (fmt / vet / race / build)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: gofmt check
+        run: |
+          unformatted="$(gofmt -l ./cmd ./internal)"
+          if [ -n "$unformatted" ]; then
+            echo "::error::gofmt required for:"
+            echo "$unformatted"
+            exit 1
+          fi
+      - name: go vet
+        run: go vet ./...
+      - name: go test -race
+        run: go test -race ./... -count=1
+      - name: go build
+        run: go build ./cmd/panel
+      - name: OpenSSL 3 signing cross-check (Property 5 sample)
+        run: |
+          export SAMPLE_DIR="$RUNNER_TEMP/signing-sample"
+          go test ./internal/release -run TestExportOpenSSLSample -count=1
+          openssl version
+          openssl pkeyutl -verify -pubin -inkey "$SAMPLE_DIR/pub.pem" -rawin \
+            -in "$SAMPLE_DIR/SHA256SUMS" -sigfile "$SAMPLE_DIR/SHA256SUMS.sig.bin"
+          if openssl pkeyutl -verify -pubin -inkey "$SAMPLE_DIR/pub.pem" -rawin \
+              -in "$SAMPLE_DIR/SHA256SUMS.modified" -sigfile "$SAMPLE_DIR/SHA256SUMS.sig.bin" 2>/dev/null; then
+            echo "::error::OpenSSL accepted a modified SHA256SUMS"
+            exit 1
+          fi
+
+  compose-config:
+    name: Docker compose config
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Validate deploy/test/compose.yaml
+        run: docker compose -f deploy/test/compose.yaml config --quiet
+      - name: Validate deploy/docker-compose.yml with .env.example
+        run: |
+          cp deploy/.env.example deploy/.env
+          docker compose -f deploy/docker-compose.yml config --quiet
+
+  release-archive:
+    name: Release archive smoke test
+    runs-on: ubuntu-latest
+    env:
+      VERSION: 0.0.0-ci
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Build frontend
+        run: |
+          cd web
+          pnpm install --frozen-lockfile
+          pnpm build
+      - name: Build Release_Archive
+        run: ./build.sh --skip-web --arch amd64 --archive
+      - name: Check archive contents
+        run: |
+          archive="release/1nas-tools_${VERSION}_linux_amd64.tar.gz"
+          entries="$(tar -tzf "$archive")"
+          for name in 1nas-tools 1nas-tools.service LICENSE NOTICE README.md; do
+            if ! printf '%s\n' "$entries" | grep -qx "1nas-tools_${VERSION}_linux_amd64/$name"; then
+              echo "::error::压缩包缺少 $name"
+              exit 1
+            fi
+          done
+      - name: Run extracted binary without PANEL_WEB_DIR / PANEL_CATALOG_DIR
+        run: |
+          archive="release/1nas-tools_${VERSION}_linux_amd64.tar.gz"
+          root="$(mktemp -d)"
+          data="$(mktemp -d)"
+          tar -xzf "$archive" -C "$root"
+          dir="$root/1nas-tools_${VERSION}_linux_amd64"
+          pid=
+          cleanup() { [ -n "$pid" ] && kill "$pid" 2>/dev/null || true; }
+          trap cleanup EXIT
+          (
+            cd "$dir"
+            unset PANEL_WEB_DIR PANEL_CATALOG_DIR
+            PANEL_INSTALL_MODE=native PANEL_DATA_DIR="$data" PANEL_PORT=19080 ./1nas-tools &
+            echo $! > "$root/pid"
+          )
+          pid="$(cat "$root/pid")"
+          ready=0
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:19080/healthz >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then
+            echo "::error::/healthz 30 秒内未返回 200"
+            exit 1
+          fi
+          curl -fsS http://127.0.0.1:19080/healthz
+          page="$(curl -fsS http://127.0.0.1:19080/)"
+          if printf '%s' "$page" | grep -q "1nas-placeholder"; then
+            echo "::error::首页仍是占位页，内嵌前端缺失"
+            exit 1
+          fi
+      - name: Compare make release with ./build.sh
+        run: |
+          cp release/SHA256SUMS "$RUNNER_TEMP/SHA256SUMS.build.sh"
+          make release BUILD_FLAGS="--skip-web --arch amd64 --archive"
+          diff -u "$RUNNER_TEMP/SHA256SUMS.build.sh" release/SHA256SUMS
+
+  installer:
+    name: Installer (shellcheck / dash tests / version compare)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Install shellcheck and dash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends shellcheck dash
+      - name: shellcheck (POSIX sh)
+        run: shellcheck -s sh deploy/install.sh build.sh
+      - name: Installer tests under dash
+        run: dash deploy/test/installer/run.sh
+      - name: Property 8 (sh version_cmp vs version.CompareSemver)
+        run: go test ./deploy/test/installer/... -count=1
+
+  pubkey-consistency:
+    name: Installer public key consistency
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Compare install.sh embedded key with internal/catalog/signing/keys/*.pub
+        run: sh deploy/test/installer/pubkey_check.sh
+
+  frontend:
+    name: Web frontend build (web/)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Type check and build
+        run: pnpm build
+
+  catalog:
+    name: Catalog validate (templates / icons / versions / images)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Extract base catalog (pull requests)
+        if: github.event_name == 'pull_request'
+        run: |
+          mkdir -p "$RUNNER_TEMP/base"
+          if git cat-file -e "origin/${{ github.base_ref }}:catalog/index.yaml" 2>/dev/null; then
+            git archive "origin/${{ github.base_ref }}" catalog | tar -x -C "$RUNNER_TEMP/base"
+            echo "CATALOG_BASE=$RUNNER_TEMP/base/catalog" >> "$GITHUB_ENV"
+          fi
+      - name: Validate catalog
+        run: |
+          args=(validate --dir catalog)
+          if [ -n "${CATALOG_BASE:-}" ]; then
+            # Pull requests: require version bumps and check images of changed apps only.
+            args+=(--base "$CATALOG_BASE" --check-images --changed-only)
+          fi
+          go run ./cmd/catalogctl "${args[@]}"

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "enabledManagers": ["custom.regex"],
+  "labels": ["catalog", "dependencies"],
+  "prHourlyLimit": 4,
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "应用商城模板里的镜像 tag。合并前需要同步递增 app.yaml 的 version（CI 会检查）。",
+      "fileMatch": ["^catalog/apps/[^/]+/compose\\.yaml\\.tmpl$"],
+      "matchStrings": ["image:\\s*\"?(?<depName>[a-z0-9][a-z0-9._/-]*):(?<currentValue>[A-Za-z0-9._-]+)\"?"],
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "matchManagers": ["custom.regex"],
+      "commitMessageTopic": "镜像 {{depName}}",
+      "prBodyNotes": ["⚠️ 合并前请把对应 `app.yaml` 的 `version` 改成新的上游版本号，否则 catalogctl 版本检查不会通过。"]
+    },
+    {
+      "matchManagers": ["custom.regex"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    }
+  ]
+}

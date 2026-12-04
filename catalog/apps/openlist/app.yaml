@@ -1,0 +1,59 @@
+id: openlist
+name: OpenList
+version: "4.0.0"
+category: storage
+description: 支持多种存储驱动的文件列表与 WebDAV 网关，用于聚合网盘和本地目录。
+tags: [storage, webdav, filelist]
+source: https://github.com/OpenListTeam/OpenList
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64, arm]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 5244
+    prefer: 5244
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /opt/openlist/data
+    type: bind
+    default: "${APPDATA}/openlist"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+  TZ:
+    type: string
+    default: Asia/Shanghai
+  MODE:
+    type: string
+    default: "022"
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /ping
+  timeout: 90s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

@@ -1,0 +1,31 @@
+# metube 部署模板（alexta69/metube:2024.11.6）。
+# 仅允许 docs/product/v1-solution-design.md §4.1 中的白名单变量：
+# INSTANCE_ID / INSTANCE_NAME / APP_ID / APP_VERSION / APPDATA / DATA_ROOT
+# STORAGE / HOST_UID / HOST_GID / TZ / PORT:<name> / MOUNT:<name> /
+# SECRET:<name> / HOST_IP / LAN_IP（渲染时以花括号包裹）。
+services:
+  metube:
+    image: alexta69/metube:2024.11.6
+    container_name: ${INSTANCE_NAME}
+    restart: unless-stopped
+    environment:
+      - TZ=${ENV:TZ}
+      - DOWNLOAD_DIR=${ENV:DOWNLOAD_DIR}
+    ports:
+      - "${HOST_IP}:${PORT:web}:8081/tcp"
+    volumes:
+      - "${MOUNT:downloads}:/downloads:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "8081"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s

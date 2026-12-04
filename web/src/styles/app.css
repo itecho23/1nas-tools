@@ -1,0 +1,181 @@
+/* ============================================================
+   1NAS-TOOLS production app — additions on top of CasaOS base
+   ============================================================ */
+
+.placeholder-copy > .status-pill {
+  align-self: flex-start;
+}
+
+/* notification list (real data) */
+.notification-list {
+  display: flex;
+  max-height: 300px;
+  flex-direction: column;
+  overflow: auto;
+  padding: 2px;
+}
+
+.notification-item--static {
+  cursor: default;
+}
+
+.notification-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.notification-more:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+/* placeholder app windows */
+.placeholder-page {
+  max-width: 1120px;
+  margin: 0 auto;
+}
+
+.placeholder-body {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+  padding-top: 30px;
+  padding-bottom: 34px;
+}
+
+.placeholder-icon {
+  display: grid;
+  place-items: center;
+  padding-top: 5px;
+}
+
+.placeholder-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.placeholder-copy h2 {
+  color: var(--on-glass);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.placeholder-copy > p {
+  max-width: 720px;
+  color: var(--on-glass-2);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.placeholder-planned {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid rgb(var(--overlay-rgb) / 0.09);
+  border-radius: 12px;
+  background: rgb(var(--overlay-rgb) / 0.035);
+  overflow: hidden;
+  margin-top: 4px;
+}
+
+.placeholder-plan-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid rgb(var(--overlay-rgb) / 0.07);
+  padding: 10px 14px;
+}
+
+.placeholder-plan-row:last-child {
+  border-bottom: 0;
+}
+
+.placeholder-plan-row > span {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: 6px;
+  background: rgb(var(--green-rgb) / 0.14);
+  color: var(--green);
+}
+
+.placeholder-plan-row strong {
+  flex: 1;
+  color: var(--on-glass-2);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.placeholder-plan-row em {
+  color: var(--on-glass-3);
+  font-size: 10.5px;
+  font-style: normal;
+}
+
+.placeholder-footnote {
+  color: var(--on-glass-3) !important;
+  font-size: 11px !important;
+}
+
+.settings-account {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  border: 1px solid rgb(var(--overlay-rgb) / 0.09);
+  border-radius: 12px;
+  background: rgb(var(--overlay-rgb) / 0.04);
+  overflow: hidden;
+}
+
+.settings-account > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+  background: var(--surface-inset);
+  padding: 11px 14px;
+}
+
+.settings-account span {
+  color: var(--on-glass-3);
+  font-size: 10.5px;
+}
+
+.settings-account strong {
+  overflow: hidden;
+  color: var(--on-glass);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 899px) {
+  .placeholder-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .placeholder-icon {
+    justify-content: flex-start;
+    padding-top: 0;
+  }
+
+  .placeholder-icon img {
+    width: 64px !important;
+    height: 64px !important;
+  }
+}
+
+@media (max-width: 639px) {
+  .settings-account {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

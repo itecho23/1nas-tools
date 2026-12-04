@@ -1,0 +1,78 @@
+id: syncthing
+name: "Syncthing"
+version: "1.28.1"
+category: storage
+description: 开源多端 P2P 文件同步工具，数据端到端加密、不经过第三方服务器，适合多台 NAS 与电脑互同步。
+tags: [sync, p2p, backup]
+source: https://github.com/syncthing/syncthing
+license: MPL-2.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config, data]
+
+ports:
+  web:
+    container: 8384
+    prefer: 8384
+    protocol: http
+    bind: lan
+    show: true
+  sync:
+    container: 22000
+    prefer: 22000
+    protocol: tcp
+    bind: any
+    show: true
+  syncUdp:
+    container: 22000
+    prefer: 22001
+    protocol: udp
+    bind: any
+    show: true
+
+mounts:
+  config:
+    target: /config
+    type: bind
+    default: "${APPDATA}/syncthing"
+    mode: rw
+    required: true
+    create: true
+  data:
+    target: /data1
+    type: bind
+    default: "${STORAGE}/syncthing"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+  TZ:
+    type: string
+    default: Asia/Shanghai
+  HOME:
+    type: string
+    default: /config
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [config]
+
+compose: compose.yaml.tmpl

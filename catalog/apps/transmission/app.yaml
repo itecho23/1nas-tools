@@ -1,0 +1,89 @@
+id: transmission
+name: "Transmission"
+version: "4.0.6"
+category: downloads
+description: 轻量稳定的 BitTorrent 客户端，内置 Web UI，适合长期挂机做种与 RSS 自动下载。
+tags: [torrent, downloads, p2p]
+source: https://github.com/transmission/transmission
+license: GPL-2.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 128
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config, downloads]
+
+ports:
+  web:
+    container: 9091
+    prefer: 9091
+    protocol: http
+    bind: lan
+    show: true
+  peer:
+    container: 51413
+    prefer: 51413
+    protocol: tcp
+    bind: any
+    show: true
+  peerUdp:
+    container: 51413
+    prefer: 51414
+    protocol: udp
+    bind: any
+    show: true
+
+mounts:
+  config:
+    target: /config
+    type: bind
+    default: "${APPDATA}/transmission"
+    mode: rw
+    required: true
+    create: true
+  downloads:
+    target: /downloads
+    type: bind
+    default: "${STORAGE}/downloads"
+    mode: rw
+    required: true
+    create: true
+    hardlink_group: media
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+  TZ:
+    type: string
+    default: Asia/Shanghai
+  TRANSMISSION_USER:
+    type: string
+    secret: true
+    generator: username
+    description: Web UI 登录用户名
+  TRANSMISSION_PASS:
+    type: password
+    secret: true
+    generator: password
+    description: Web UI 登录密码
+  TRANSMISSION_WEB_HOME:
+    type: string
+    default: /transmission-web-control/
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /transmission/web/
+  timeout: 120s
+
+backup:
+  paths: [config]
+
+compose: compose.yaml.tmpl

@@ -1,0 +1,14 @@
+Required Notice: Copyright (c) 2026 The 1NAS-TOOLS Authors (https://github.com/itecho23/1nas-tools)
+
+1NAS-TOOLS 以 PolyForm Noncommercial License 1.0.0 授权（见 LICENSE）：
+源码公开，允许个人与非商业用途的使用、修改和再分发，禁止任何商业用途，包括出售本软件或基于本软件的服务。
+商业授权请通过仓库 Issue 联系作者。
+
+第三方内容不受上述许可约束，沿用各自的许可：
+
+- catalog/apps/*/icon.svg 与 web/public/apps/ 中的应用图标：各项目的商标与图形，来源、许可与改动逐项记录在
+  catalog/README.md 的「图标来源」一节。仅用于标识对应应用。
+- catalog/apps/*/compose.yaml.tmpl 引用的 Docker 镜像：由各上游项目发布，按其各自的许可证分发与使用。
+  1NAS-TOOLS 不分发这些镜像，只在用户主机上按模板拉取。
+- Go 与前端依赖库：许可见各自模块（go.mod / web/package.json），均为 MIT、BSD、ISC、Apache-2.0 等宽松许可。
+- web/public/fonts 中的字体（Inter、Manrope、IBM Plex Sans / Mono）：SIL Open Font License 1.1。

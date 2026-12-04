@@ -1,0 +1,17 @@
+id: fnos
+name: 飞牛 fnOS
+tier: 1
+detect:
+  files: [/host/etc/fnos-release, /host/etc/fnos_release]
+paths:
+  storage: [/vol1]
+  appdata: /vol1/docker/app-panel/appdata
+reserved_ports: [80, 443]
+docker:
+  socket: /var/run/docker.sock
+  data_root_warning: "Docker 29 containerd 存储可能在 /var/lib/containerd 系统盘"
+firewall: fnos
+doctor:
+  - check_containerd_space
+  - check_vol1_space
+  - check_docker_version

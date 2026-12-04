@@ -1,0 +1,80 @@
+id: jellyfin
+name: Jellyfin
+version: "10.10.3"
+category: media
+description: 开源媒体服务器，为电影、剧集与音乐提供统一的浏览、转码和播放体验。
+tags: [media, streaming, transcoding]
+source: https://github.com/jellyfin/jellyfin
+license: GPL-2.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 1024
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config, media]
+  devices: [/dev/dri]
+  platforms: [linux, debian, ubuntu, raspbian, alpine]
+
+ports:
+  web:
+    container: 8096
+    prefer: 8096
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /config
+    type: bind
+    default: "${APPDATA}/jellyfin"
+    mode: rw
+    required: true
+    create: true
+  cache:
+    target: /cache
+    type: bind
+    default: "${APPDATA}/jellyfin/cache"
+    mode: rw
+    required: false
+    create: true
+  media:
+    target: /media
+    type: bind
+    default: "${STORAGE}/media"
+    mode: ro
+    required: true
+    hardlink_group: media
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+  TZ:
+    type: string
+    default: Asia/Shanghai
+  JELLYFIN_PublishedServerUrl:
+    type: string
+    default: ""
+    required: false
+
+risks:
+  - id: devices
+    level: warning
+    message: 预留 Intel / AMD 核显转码直通（/dev/dri）；当前模板默认不直通设备，硬件转码需在宿主机手动开启
+
+
+health:
+  type: http
+  port: web
+  path: /health
+  timeout: 120s
+
+backup:
+  paths: [config]
+
+compose: compose.yaml.tmpl

@@ -1,0 +1,35 @@
+# 已改名为 deploy/docker-compose.yml 与 deploy/.env.example。
+# 本文件仅保留一个版本，供旧部署升级时参考；新部署请使用新文件，
+# 旧格式的 `./data:/data` 挂载不再推荐（面板会在「设置 › 关于本机」提示迁移）。
+#
+# 1NAS-TOOLS 部署示例。下载为 compose.yaml 后执行 `docker compose up -d`。
+# 升级：`docker compose pull && docker compose up -d`（面板会在「设置 › 软件更新」提示新版本）。
+#
+# 可用环境变量（写在同目录的 .env 文件里即可）：
+#   PANEL_IMAGE          镜像，默认 Docker Hub；国内可换成 ghcr.io/itecho23/1nas-tools 或镜像加速地址
+#   PANEL_BIND_IP        监听地址，默认只监听本机；局域网访问改成 0.0.0.0 或本机局域网 IP
+#   PANEL_PORT           端口，默认 9080
+#   PANEL_HOST_DATA_DIR  面板数据目录（数据库、应用配置、备份），默认 ./data
+services:
+  app-panel:
+    image: "${PANEL_IMAGE:-echo2341/1nas-tools:latest}"
+    container_name: 1nas-tools
+    restart: unless-stopped
+    ports:
+      - "${PANEL_BIND_IP:-127.0.0.1}:${PANEL_PORT:-9080}:9080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /:/host:ro
+      - "${PANEL_HOST_DATA_DIR:-./data}:/data"
+    environment:
+      PANEL_PORT: "9080"
+      PANEL_DATA_DIR: /data
+      PANEL_HOST_ROOT: /host
+      PANEL_DOCKER_HOST: unix:///var/run/docker.sock
+      # 镜像内自带应用目录、前端与 docker compose 插件。
+      PANEL_CATALOG_DIR: /app/catalog
+      PANEL_WEB_DIR: /app/web
+      PANEL_COMPOSE_BIN: "docker compose"
+      TZ: "${TZ:-Asia/Shanghai}"
+    security_opt:
+      - no-new-privileges:true

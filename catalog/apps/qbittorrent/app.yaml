@@ -1,0 +1,66 @@
+id: qbittorrent
+name: qBittorrent
+version: "4.6.7"
+category: downloads
+description: 轻量级 BitTorrent 客户端，提供 Web UI、队列、限速与 RSS 管理，适合家庭下载机。
+tags: [torrent, downloads, p2p]
+source: https://github.com/qbittorrent/qBittorrent
+license: GPL-2.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config, downloads]
+
+ports:
+  web:
+    container: 8080
+    prefer: 8080
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /config
+    type: bind
+    default: "${APPDATA}/qbittorrent"
+    mode: rw
+    required: true
+    create: true
+  downloads:
+    target: /downloads
+    type: bind
+    default: "${STORAGE}/downloads"
+    mode: rw
+    required: true
+    hardlink_group: media
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+  TZ:
+    type: string
+    default: Asia/Shanghai
+  WEBUI_PORT:
+    type: int
+    default: 8080
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [config]
+
+compose: compose.yaml.tmpl

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-41.7 -41.7 595.3 595.3" role="img" aria-label="Homepage">
+<!--
+  Homepage 图标：蓝色渐变书签。
+  来源（社区矢量）：https://raw.githubusercontent.com/selfhst/icons/b7abf9bc98f22bd2b29993b6260a4e73fcd32a58/svg/homepage.svg
+  参考（官方位图）：https://raw.githubusercontent.com/gethomepage/homepage/a0cbe92a505f8bccc50a4f1ab8e7d3c94664cea0/public/android-chrome-512x512.png
+  许可：矢量 CC BY 4.0（selfh.st icons（selfhst/icons，CC BY 4.0））；项目 GPL-3.0。logo 是 Homepage 项目的商标，这里只用来标识该应用。
+  处理：
+    · 项目仓库只有 PNG/ICO，没有彩色 SVG；用 selfh.st 矢量，已与官方 android-chrome-512x512.png 并排核对形状与颜色
+    · 根节点去掉 data-selfhst，设 role="img" 与 aria-label
+    · viewBox 改为 -41.7 -41.7 595.3 595.3：以可见图形为中心的正方形，图形长边占画布 0.86
+    · 图形本身（路径、渐变、颜色、变换）未改动
+-->
+<path d="m463 0c22.1 0 40 21.2 40 47.3v148.8l-80 .2v-149C423 21.2 440.9 0 463 0" fill="#1a6da8"/><linearGradient id="homepage-a" x1="7.159" y1="486.848" x2="457.488" y2="36.519" gradientUnits="userSpaceOnUse" gradientTransform="matrix(1 0 0 -1 0 514)"><stop offset="0" stop-color="#cce0f4"/><stop offset=".064" stop-color="#c3dcf2"/><stop offset=".171" stop-color="#a9d2ee"/><stop offset=".307" stop-color="#80c2e7"/><stop offset=".465" stop-color="#47acde"/><stop offset=".567" stop-color="#1e9cd7"/><stop offset=".865" stop-color="#0075be"/><stop offset=".994" stop-color="#005b97"/></linearGradient><path d="m423 47.3C423 21.2 440.9 0 463 0H49C26.9 0 9 21.2 9 47.3V512l72-60.4-.1-104h65.4v49.3l70.2-58.9L423 511.9V47.6" fill="url(#homepage-a)"/></svg>

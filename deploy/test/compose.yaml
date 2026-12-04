@@ -1,0 +1,81 @@
+name: app-panel-test
+
+# Isolated integration test environment. There are no host bind mounts: all
+# state lives in named volumes and Docker runs in the dedicated dind service.
+services:
+  dind:
+    image: docker:29-dind
+    privileged: true
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+    command: ["dockerd", "--host=tcp://0.0.0.0:2375", "--tls=false"]
+    volumes:
+      - dind-data:/var/lib/docker
+    healthcheck:
+      test: ["CMD", "docker", "info"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+    networks:
+      - panel-test
+
+  panel-test:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+      target: runtime
+    image: app-panel:test
+    environment:
+      PANEL_PORT: "9080"
+      # PANEL_DATA_DIR must be an absolute path in docker mode (Requirement 4.7);
+      # the image embeds the frontend and catalog, so no PANEL_WEB_DIR /
+      # PANEL_CATALOG_DIR is needed here.
+      PANEL_DATA_DIR: /data
+      PANEL_HOST_ROOT: /host
+      PANEL_DOCKER_HOST: tcp://dind:2375
+      PANEL_COMPOSE_BIN: "docker compose"
+      PANEL_LOG_FORMAT: text
+      PANEL_LOG_LEVEL: info
+    volumes:
+      - panel-test-appdata:/data
+      - panel-test-backups:/backups
+      - panel-test-media:/media
+    ports:
+      - "127.0.0.1:19080:9080"
+    depends_on:
+      dind:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9080/readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    networks:
+      - panel-test
+
+  test-runner:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+      target: test
+    image: app-panel:test-runner
+    command: ["go", "test", "./...", "-count=1"]
+    environment:
+      PANEL_TEST_BASE_URL: http://panel-test:9080
+    depends_on:
+      panel-test:
+        condition: service_healthy
+    networks:
+      - panel-test
+
+volumes:
+  dind-data:
+  panel-test-appdata:
+  panel-test-backups:
+  panel-test-media:
+
+networks:
+  panel-test:
+    driver: bridge

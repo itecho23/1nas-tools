@@ -1,0 +1,53 @@
+id: metube
+name: "MeTube"
+version: "2024.11.6"
+category: downloads
+description: 基于 yt-dlp 的网页版视频下载器，粘贴链接即可下载 B 站、YouTube 等站点视频到本地目录。
+tags: [youtube, video, yt-dlp]
+source: https://github.com/alexta69/metube
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [downloads]
+
+ports:
+  web:
+    container: 8081
+    prefer: 8081
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  downloads:
+    target: /downloads
+    type: bind
+    default: "${STORAGE}/downloads"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+  DOWNLOAD_DIR:
+    type: string
+    default: /downloads
+
+risks: []
+
+health:
+  type: tcp
+  port: web
+  path: None
+  timeout: 120s
+
+backup:
+  paths: [downloads]
+
+compose: compose.yaml.tmpl

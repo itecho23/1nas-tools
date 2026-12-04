@@ -1,0 +1,1300 @@
+/* ============================================================
+   主页：iPadOS / macOS 风格桌面
+   左侧 iOS 小组件列 + 右侧 Spotlight 搜索 / 无框图标网格 / 底部 Dock。
+   本文件最后导入，桌面相关样式只在这里维护。
+   ============================================================ */
+
+/* 桌面页整体高度受限于 .casa-main（100vh - 菜单栏），不允许撑出外层滚动。 */
+.casa-page--overview {
+  display: grid;
+  height: 100%;
+  min-height: 0;
+  grid-template-columns: 272px minmax(0, 1fr);
+  gap: 28px;
+  align-items: stretch;
+  overflow: hidden;
+}
+
+/* ---------- 小组件列 ---------- */
+
+.widget-column {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  flex-direction: column;
+  gap: 14px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.widget-column::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+/* iOS 小组件：22px 圆角 + regular 材质 + 发丝边，没有顶部高光 */
+.widget-card {
+  position: relative;
+  flex: 0 0 auto;
+  overflow: hidden;
+  border: 1px solid var(--hairline-soft);
+  border-radius: var(--widget-radius);
+  background: var(--material-regular);
+  box-shadow: var(--shadow-widget);
+  padding: 16px;
+  isolation: isolate;
+  backdrop-filter: var(--material-blur);
+  -webkit-backdrop-filter: var(--material-blur);
+}
+
+.widget-head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--on-glass);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.widget-head__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.widget-head__glyph {
+  flex: 0 0 auto;
+  color: var(--on-glass-3);
+}
+
+.widget-head__glyph--green { color: var(--green); }
+.widget-head__glyph--blue { color: var(--blue); }
+.widget-head__glyph--gray { color: var(--gray); }
+
+.widget-tag {
+  display: inline-flex;
+  height: 20px;
+  flex: 0 0 auto;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.widget-tag--ok {
+  background: rgb(var(--green-rgb) / 0.18);
+  color: var(--green);
+}
+
+.widget-tag--warning {
+  background: rgb(var(--amber-rgb) / 0.2);
+  color: var(--amber);
+}
+
+.widget-empty {
+  margin-top: 10px;
+  color: var(--on-glass-3);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* ---------- 时钟：锁屏式细体大号时间 ---------- */
+
+.clock-widget {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 14px 18px 16px;
+}
+
+.clock-widget__date {
+  color: var(--on-glass-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.clock-widget__time {
+  color: var(--on-glass);
+  font-family: var(--font-display);
+  font-size: 46px;
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.08;
+}
+
+.clock-widget__host {
+  overflow: hidden;
+  margin-top: 4px;
+  color: var(--on-glass-3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- 系统状态：Activity 同心圆环 ---------- */
+
+.activity {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-top: 10px;
+}
+
+.activity__rings {
+  width: 92px;
+  height: 92px;
+  flex: 0 0 auto;
+  transform: rotate(-90deg);
+}
+
+.ring-svg__track {
+  fill: none;
+}
+
+.ring-svg__track--green { stroke: rgb(var(--green-rgb) / 0.2); }
+.ring-svg__track--blue { stroke: rgb(var(--blue-rgb) / 0.22); }
+
+.ring-svg__fill {
+  fill: none;
+  stroke-linecap: round;
+  /* 30s 刷新的数值平滑"生长"而不是跳变 */
+  transition: stroke-dashoffset 900ms var(--ease-apple);
+}
+
+.ring-svg__fill--green { stroke: var(--green); }
+.ring-svg__fill--blue { stroke: var(--blue); }
+
+.activity__legend {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+
+.activity__row dt {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.activity__row--green dt { color: var(--green); }
+.activity__row--blue dt { color: var(--blue); }
+
+.activity__row dd {
+  margin: 0;
+  color: var(--on-glass);
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+}
+
+.activity__row dd.is-empty {
+  color: var(--on-glass-3);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.6;
+}
+
+/* Docker：发丝分隔 + 三枚状态胶囊 */
+.docker-summary {
+  margin-top: 14px;
+  border-top: 1px solid var(--hairline-soft);
+  padding-top: 12px;
+}
+
+.docker-summary__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--on-glass-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.docker-summary__ver {
+  color: var(--on-glass-3);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.docker-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.docker-stat {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+  border-radius: 10px;
+  background: rgb(var(--overlay-rgb) / 0.07);
+  padding: 6px 8px;
+  color: var(--on-glass-3);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.docker-stat > i {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--gray);
+}
+
+.docker-stat > strong {
+  color: var(--on-glass);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.docker-stat--ok > i { background: var(--green); }
+.docker-stat--error > i { background: var(--red); }
+.docker-stat--error.is-zero > i { background: rgb(var(--red-rgb) / 0.4); }
+
+.docker-summary__empty {
+  margin-top: 4px;
+  color: var(--on-glass-3);
+  font-size: 12px;
+}
+
+/* ---------- 存储：可用空间为主数字 + 胶囊进度条 ---------- */
+
+.storage-widget__headline {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.storage-widget__headline strong {
+  color: var(--on-glass);
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.storage-widget__headline span {
+  color: var(--on-glass-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.widget-progress {
+  height: 6px;
+  margin-top: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(var(--overlay-rgb) / 0.12);
+}
+
+.widget-progress > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--green);
+  transition: width 640ms var(--ease-apple);
+}
+
+.widget-progress.is-warning > i {
+  background: var(--amber);
+}
+
+.storage-widget__caption {
+  overflow: hidden;
+  margin-top: 8px;
+  color: var(--on-glass-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- 网络：Stocks 风格大号读数 + 实时面积图 ---------- */
+
+/* 零基线下方已有 7px 留白（见 WidgetColumn.vue 的 SPARK_BOTTOM），底部内边距收到 12px，视觉上与卡片顶部留白相当 */
+.network-widget {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 12px;
+}
+
+.network-widget__link {
+  display: inline-flex;
+  max-width: 130px;
+  height: 20px;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(var(--overlay-rgb) / 0.08);
+  padding: 0 8px 0 7px;
+  color: var(--on-glass-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.network-widget__link > i {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--gray);
+}
+
+.network-widget__link.is-online > i {
+  background: var(--green);
+  box-shadow: 0 0 6px rgb(var(--green-rgb) / 0.7);
+}
+
+.network-widget__link.is-offline {
+  color: var(--red);
+}
+
+.network-widget__link.is-offline > i {
+  background: var(--red);
+}
+
+.network-widget__link b {
+  overflow: hidden;
+  font-weight: inherit;
+  text-overflow: ellipsis;
+}
+
+.network-widget__caption {
+  overflow: hidden;
+  margin-top: 1px;
+  color: var(--on-glass-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.network-widget__readouts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.net-readout {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.net-readout__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.net-readout--rx .net-readout__label { color: var(--blue); }
+.net-readout--tx .net-readout__label { color: var(--green); }
+
+.net-readout__value {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.net-readout__value strong {
+  color: var(--on-glass);
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.net-readout__value small {
+  color: var(--on-glass-3);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+/* 图表收在卡片内边距以内：曲线、末端圆点和光晕都不会碰到卡片边缘或圆角 */
+.network-chart {
+  position: relative;
+  height: 96px;
+  margin-top: 10px;
+}
+
+.network-chart svg {
+  display: block;
+  overflow: visible;
+}
+
+/* 固定 14px 行高：与 WidgetColumn.vue 中 SPARK_TOP 预留的顶部带（14px 文案 + 4px 间距）对应 */
+.network-chart__peak {
+  position: absolute;
+  top: 0;
+  right: 0;
+  color: var(--on-glass-3);
+  font-size: 10.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 14px;
+}
+
+.network-chart__placeholder {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  color: var(--on-glass-3);
+  font-size: 12px;
+}
+
+.network-chart .grid-line--base {
+  stroke: rgb(var(--overlay-rgb) / 0.06);
+  stroke-width: 1;
+}
+
+.network-chart .spark-area {
+  transition: opacity 420ms var(--ease-apple);
+}
+
+.network-chart .spark-area--rx { fill: url(#net-rx-fill); }
+.network-chart .spark-area--tx { fill: url(#net-tx-fill); }
+
+.network-chart .spark-line {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.network-chart .spark-line--rx {
+  stroke: var(--blue);
+  stroke-width: 2;
+}
+
+.network-chart .spark-line--tx {
+  stroke: var(--green);
+  stroke-width: 1.6;
+}
+
+.network-chart.is-idle .spark-line--rx { stroke: rgb(var(--blue-rgb) / 0.45); }
+.network-chart.is-idle .spark-line--tx { stroke: rgb(var(--green-rgb) / 0.35); }
+
+.network-chart .spark-dot__halo { fill: rgb(var(--blue-rgb) / 0.2); }
+.network-chart .spark-dot__halo--tx { fill: rgb(var(--green-rgb) / 0.2); }
+
+/* 末端圆点：白色实心 + 2px 彩色描边 + 收敛的光晕，读起来干净利落 */
+.network-chart .spark-dot {
+  fill: #fff;
+  stroke: var(--blue);
+  stroke-width: 2;
+  filter: drop-shadow(0 0 3px rgb(var(--blue-rgb) / 0.75));
+}
+
+.network-chart .spark-dot--tx {
+  stroke: var(--green);
+  filter: drop-shadow(0 0 3px rgb(var(--green-rgb) / 0.75));
+}
+
+/* ---------- 右侧：Spotlight 搜索 / 图标网格 / Dock ---------- */
+
+.desktop-main {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  flex-direction: column;
+  gap: 16px;
+  overflow: hidden;
+}
+
+.desktop-topline {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.mobile-widgets-trigger {
+  display: none;
+}
+
+.desktop-search {
+  display: flex;
+  width: min(540px, 100%);
+  height: 40px;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--material-thin);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  padding: 0 10px 0 13px;
+  color: var(--on-glass-2);
+  font-size: 14px;
+  cursor: text;
+  backdrop-filter: var(--material-blur);
+  -webkit-backdrop-filter: var(--material-blur);
+  transition: border-color var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out),
+    background-color var(--dur-base) var(--ease-out);
+}
+
+.desktop-search:hover {
+  background: var(--material-regular);
+}
+
+.desktop-search:focus-within {
+  border-color: rgb(var(--blue-rgb) / 0.6);
+  background: var(--material-regular);
+  box-shadow: 0 0 0 3px rgb(var(--blue-rgb) / 0.25), 0 6px 20px rgba(0, 0, 0, 0.18);
+}
+
+.desktop-search svg {
+  flex: 0 0 auto;
+}
+
+.desktop-search input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--on-glass);
+  font: inherit;
+}
+
+.desktop-search input::placeholder {
+  color: var(--on-glass-3);
+}
+
+.desktop-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+/* ⌘K 键帽：克制的浅色键帽，聚焦后淡出 */
+.desktop-search kbd {
+  display: inline-flex;
+  height: 20px;
+  flex: 0 0 auto;
+  align-items: center;
+  border: 1px solid var(--hairline);
+  border-bottom-width: 1.5px;
+  border-radius: 5px;
+  background: rgb(var(--overlay-rgb) / 0.08);
+  padding: 0 6px;
+  color: var(--on-glass-3);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.desktop-search:focus-within kbd {
+  opacity: 0;
+}
+
+/* 主机数据读取失败：iOS 行内提示 */
+.host-error {
+  display: flex;
+  width: min(560px, 100%);
+  flex: 0 0 auto;
+  align-items: center;
+  align-self: center;
+  gap: 12px;
+  border: 1px solid var(--hairline-soft);
+  border-radius: 14px;
+  background: var(--material-regular);
+  padding: 10px 10px 10px 14px;
+  backdrop-filter: var(--material-blur);
+  -webkit-backdrop-filter: var(--material-blur);
+}
+
+.host-error__symbol {
+  flex: 0 0 auto;
+  color: var(--red);
+}
+
+.host-error > div {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.host-error strong {
+  color: var(--on-glass);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.host-error span {
+  overflow: hidden;
+  color: var(--on-glass-3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 应用区吃掉右侧剩余高度：内部是横向分页舞台，绝不出现纵向滚动。 */
+.apps-section {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.apps-stage {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  contain: layout paint;
+  outline: none;
+}
+
+.apps-stage.is-dragging {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.apps-stage.is-dragging .app-tile {
+  pointer-events: none;
+}
+
+/* 舞台是 layout containment 容器：用 flex 分配剩余高度，页面高度才是真正的可用高度。 */
+.apps-track {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  align-items: stretch;
+  /* Apple 阻尼曲线整页滑动；拖拽时取消过渡跟随指针 */
+  transition: transform 380ms var(--ease-apple);
+  will-change: transform;
+}
+
+.apps-stage.is-dragging .apps-track {
+  transition: none;
+}
+
+/* 列宽 = 舞台宽度均分（JS 测量），行高 = 图标 + 名称；从左上角开始排布，与 iPadOS 主屏一致 */
+.apps-page {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  flex: 0 0 100%;
+  align-content: start;
+  justify-content: start;
+  grid-template-columns: repeat(var(--cols, 6), var(--tile-size, 104px));
+  grid-template-rows: repeat(var(--rows, 1), var(--tile-row, 112px));
+  column-gap: 12px;
+  row-gap: 22px;
+  padding-top: 10px;
+}
+
+/* 无框图标：没有卡片背景、没有边框，名称直接压在壁纸上 */
+.app-tile {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  padding: 6px 2px 0;
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.app-tile__icon {
+  position: relative;
+  display: grid;
+  width: 64px;
+  height: 64px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: var(--icon-radius);
+  transition: transform var(--dur-slow) var(--ease-spring), opacity var(--dur-base) var(--ease-out),
+    filter var(--dur-base) var(--ease-out);
+}
+
+.app-tile__icon .casa-app-icon {
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: var(--icon-radius) !important;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.32));
+}
+
+.app-tile__name {
+  max-width: 100%;
+  overflow: hidden;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: center;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+  white-space: nowrap;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.app-tile:hover .app-tile__icon {
+  transform: scale(1.06);
+}
+
+.app-tile:hover .app-tile__name {
+  color: #fff;
+}
+
+.app-tile:active .app-tile__icon {
+  transform: scale(0.94);
+  transition-duration: var(--dur-micro);
+}
+
+.app-tile:focus-visible {
+  outline: none;
+}
+
+.app-tile:focus-visible .app-tile__icon {
+  box-shadow: 0 0 0 3px rgb(var(--blue-rgb) / 0.7);
+}
+
+/* 停止 / 等待部署：降低不透明度并去饱和 */
+.app-tile--muted .app-tile__icon {
+  opacity: 0.5;
+  filter: saturate(0.3);
+}
+
+.app-tile--muted .app-tile__name {
+  color: rgba(255, 255, 255, 0.6);
+}
+
+/* 异常提示：图标右上角的 iOS 角标圆点 */
+.app-tile__alert {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--red);
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.28), 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+.app-tile--warning .app-tile__alert {
+  background: var(--amber);
+}
+
+/* 自定义部署：图标右下角的小徽章 */
+.app-tile__badge {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border: 1px solid var(--hairline);
+  border-radius: 50%;
+  background: var(--material-thick);
+  color: var(--on-glass);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1;
+  backdrop-filter: var(--material-blur);
+  -webkit-backdrop-filter: var(--material-blur);
+}
+
+/* 空状态 / 无搜索结果：居中压在壁纸上 */
+.springboard-empty {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  width: min(380px, calc(100% - 32px));
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--hairline-soft);
+  border-radius: var(--widget-radius);
+  background: var(--material-thin);
+  box-shadow: var(--shadow-widget);
+  padding: 22px 24px 20px;
+  text-align: center;
+  transform: translate(-50%, -62%);
+  backdrop-filter: var(--material-blur);
+  -webkit-backdrop-filter: var(--material-blur);
+}
+
+.springboard-empty strong {
+  color: var(--on-glass);
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.springboard-empty span {
+  color: var(--on-glass-2);
+  font-size: 13px;
+}
+
+.springboard-empty__link {
+  height: 32px;
+  margin-top: 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--blue);
+  padding: 0 16px;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-shadow: none;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-apple);
+}
+
+.springboard-empty__link:hover {
+  background: #409cff;
+}
+
+.springboard-empty__link:active {
+  transform: scale(0.96);
+}
+
+/* iOS 页面圆点 */
+.apps-pager {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: center;
+}
+
+.apps-pager__dots {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-radius: 999px;
+  background: var(--material-thin);
+  padding: 6px 10px;
+  backdrop-filter: var(--material-blur);
+  -webkit-backdrop-filter: var(--material-blur);
+}
+
+.apps-pager__dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.35);
+  padding: 0;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.apps-pager__dot:hover {
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.apps-pager__dot.is-active {
+  background: #fff;
+}
+
+.apps-pager__dot:focus-visible {
+  outline: 2px solid rgb(var(--blue-rgb) / 0.7);
+  outline-offset: 2px;
+}
+
+/* ---------- macOS Dock ---------- */
+
+.desktop-dock {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-end;
+  align-self: center;
+  gap: 8px;
+  border: 1px solid var(--hairline);
+  border-radius: 22px;
+  background: var(--material-regular);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.35), inset 0 0 0 0.5px rgba(255, 255, 255, 0.04);
+  padding: 7px 9px;
+  backdrop-filter: var(--material-blur);
+  -webkit-backdrop-filter: var(--material-blur);
+}
+
+.dock-item {
+  position: relative;
+  display: grid;
+  width: 52px;
+  height: 52px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity var(--dur-base) var(--ease-out);
+}
+
+.dock-item__icon {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+  transform-origin: 50% 100%;
+  transition: transform var(--dur-slow) var(--ease-spring);
+}
+
+.dock-item__icon .casa-app-icon {
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: var(--icon-radius) !important;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.3));
+}
+
+/* 悬停放大 + 上浮，左右相邻图标轻微联动，接近 macOS 放大效果 */
+.dock-item:hover .dock-item__icon {
+  transform: translateY(-4px) scale(1.15);
+}
+
+.dock-item:hover + .dock-item .dock-item__icon,
+.dock-item:has(+ .dock-item:hover) .dock-item__icon {
+  transform: translateY(-2px) scale(1.06);
+}
+
+.dock-item:active .dock-item__icon {
+  transform: translateY(-2px) scale(1.02);
+  transition-duration: var(--dur-micro);
+}
+
+/* 悬停时在图标上方显示名称气泡（纯 CSS） */
+.dock-item__label {
+  position: absolute;
+  bottom: calc(100% + 16px);
+  left: 50%;
+  z-index: 2;
+  border: 1px solid var(--hairline);
+  border-radius: 7px;
+  background: var(--material-thick);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+  padding: 4px 10px;
+  color: var(--on-glass);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 4px);
+  backdrop-filter: var(--material-blur);
+  -webkit-backdrop-filter: var(--material-blur);
+  transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-base) var(--ease-apple);
+}
+
+.dock-item:hover .dock-item__label,
+.dock-item:focus-visible .dock-item__label {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.dock-item:focus-visible {
+  outline: none;
+}
+
+.dock-item:focus-visible .dock-item__icon {
+  border-radius: var(--icon-radius);
+  box-shadow: 0 0 0 3px rgb(var(--blue-rgb) / 0.7);
+}
+
+/* 搜索时不匹配的 Dock 图标变淡 */
+.dock-item.is-dimmed {
+  opacity: 0.3;
+}
+
+/* ---------- 矮屏（如 1280×800）：压缩小组件列，保证四个小组件完整可见 ---------- */
+
+@media (min-width: 900px) and (max-height: 860px) {
+  .widget-column {
+    gap: 10px;
+  }
+
+  .widget-card {
+    padding: 13px 15px;
+  }
+
+  .clock-widget {
+    padding: 11px 16px 12px;
+  }
+
+  .clock-widget__time {
+    font-size: 38px;
+  }
+
+  .clock-widget__host {
+    margin-top: 2px;
+  }
+
+  .activity {
+    margin-top: 6px;
+  }
+
+  .activity__rings {
+    width: 80px;
+    height: 80px;
+  }
+
+  .docker-summary {
+    margin-top: 10px;
+    padding-top: 9px;
+  }
+
+  .storage-widget__headline {
+    margin-top: 6px;
+  }
+
+  .storage-widget__headline strong {
+    font-size: 23px;
+  }
+
+  /* 零基线下方已有 7px 留白，底部内边距收到 10px，视觉上与卡片顶部留白相当 */
+  .network-widget {
+    padding-bottom: 10px;
+  }
+
+  .network-widget__readouts {
+    margin-top: 8px;
+  }
+
+  .network-chart {
+    height: 78px;
+    margin-top: 6px;
+  }
+}
+
+/* ---------- 更矮的屏幕（如 1920×1080 缩放 125% 后约 745px 高的视口、1280×720）：网络卡片再收一档 ---------- */
+
+/* 断点按真实主机量（CPU / 内存显示数值时，系统状态卡片比「不可用」时高约 6px）：视口不低于 767px 时，
+   上面矮屏档的网络卡片完整放进小组件列（767px 下方余约 5px）；更矮时改用这一档。
+   这一档收紧副标题与读数的行高、间距，读数字号收到 20px，把省出的高度留给图表：绘图区 38px（大流量波形
+   不低于改版前的矮屏档），卡片 166.59px，视口不低于约 728px 时完整可见；1280×720 下小组件列底边只遮住
+   卡片底部内边距，图表与零值末端圆点的光晕都在底边以上。 */
+@media (min-width: 900px) and (max-height: 766px) {
+  .network-widget__caption {
+    margin-top: 0;
+    line-height: 15px;
+  }
+
+  .network-widget__readouts {
+    margin-top: 4px;
+  }
+
+  .net-readout {
+    gap: 1px;
+  }
+
+  .net-readout__label {
+    line-height: 13px;
+  }
+
+  .net-readout__value strong {
+    font-size: 20px;
+  }
+
+  .network-chart {
+    height: 63px;
+    margin-top: 3px;
+  }
+}
+
+/* ---------- 中等宽度 ---------- */
+
+@media (max-width: 1199px) {
+  .casa-page--overview {
+    grid-template-columns: 256px minmax(0, 1fr);
+    gap: 22px;
+  }
+}
+
+/* ---------- 窄屏：iOS 主屏 ---------- */
+
+@media (max-width: 899px) {
+  .casa-page--overview {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .desktop-main {
+    gap: 14px;
+  }
+
+  .desktop-topline {
+    justify-content: stretch;
+  }
+
+  .desktop-search {
+    width: auto;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .desktop-search kbd {
+    display: none;
+  }
+
+  .mobile-widgets-trigger {
+    display: inline-flex;
+    height: 40px;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid var(--hairline);
+    border-radius: 12px;
+    background: var(--material-thin);
+    padding: 0 12px;
+    color: var(--on-glass);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    backdrop-filter: var(--material-blur);
+    -webkit-backdrop-filter: var(--material-blur);
+  }
+
+  /* 不分页：图标在 4 列网格里纵向排布，只在应用区内部滚动 */
+  .apps-stage {
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: none;
+    contain: none;
+  }
+
+  .apps-stage::-webkit-scrollbar {
+    width: 0;
+  }
+
+  .apps-stage .apps-track {
+    flex: 0 0 auto;
+    transform: none !important;
+  }
+
+  .apps-stage .apps-page {
+    height: auto;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: none;
+    grid-auto-rows: auto;
+    column-gap: 8px;
+    row-gap: 20px;
+    padding-top: 6px;
+  }
+
+  .app-tile__icon {
+    width: 60px;
+    height: 60px;
+  }
+
+  .app-tile__name {
+    font-size: 12px;
+  }
+
+  .desktop-dock {
+    gap: 10px;
+    margin-bottom: env(safe-area-inset-bottom);
+    border-radius: 26px;
+    padding: 9px 12px;
+  }
+
+  .dock-item,
+  .dock-item__icon {
+    width: 50px;
+    height: 50px;
+  }
+
+  .dock-item__label {
+    display: none;
+  }
+}
+
+@media (max-width: 379px) {
+  .dock-item,
+  .dock-item__icon {
+    width: 44px;
+    height: 44px;
+  }
+
+  .app-tile__icon {
+    width: 54px;
+    height: 54px;
+  }
+}
+
+/* 触屏设备不做悬停放大，避免点击后残留放大状态 */
+@media (hover: none) {
+  .dock-item:hover .dock-item__icon,
+  .dock-item:hover + .dock-item .dock-item__icon,
+  .dock-item:has(+ .dock-item:hover) .dock-item__icon,
+  .app-tile:hover .app-tile__icon {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apps-track,
+  .app-tile__icon,
+  .dock-item__icon,
+  .dock-item__label,
+  .ring-svg__fill,
+  .widget-progress > i {
+    transition-duration: 1ms;
+  }
+
+  .app-tile:hover .app-tile__icon,
+  .app-tile:active .app-tile__icon,
+  .dock-item:hover .dock-item__icon,
+  .dock-item:hover + .dock-item .dock-item__icon,
+  .dock-item:has(+ .dock-item:hover) .dock-item__icon,
+  .dock-item:active .dock-item__icon {
+    transform: none;
+  }
+}

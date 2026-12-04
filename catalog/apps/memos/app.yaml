@@ -1,0 +1,50 @@
+id: memos
+name: "Memos"
+version: "0.22.5"
+category: productivity
+description: 极简的隐私优先笔记与碎片记录工具，支持 Markdown、标签检索与公开分享，数据完全自持。
+tags: [notes, markdown, privacy]
+source: https://github.com/usememos/memos
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 64
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 5230
+    prefer: 5230
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /var/opt/memos
+    type: bind
+    default: "${APPDATA}/data"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /healthz
+  timeout: 60s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

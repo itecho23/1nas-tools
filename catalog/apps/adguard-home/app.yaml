@@ -1,0 +1,65 @@
+id: adguard-home
+name: AdGuard Home
+version: "0.107.52"
+category: network
+description: 全网络广告与追踪拦截的 DNS 服务器，提供查询日志、过滤规则与家长控制。
+tags: [dns, adblock, privacy]
+source: https://github.com/AdguardTeam/AdGuardHome
+license: GPL-3.0
+icon: icon.svg
+arch: [amd64, arm64, arm]
+min_memory_mb: 128
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config, work]
+  platforms: [linux, debian, ubuntu, raspbian, alpine]
+
+ports:
+  web:
+    container: 3000
+    prefer: 3000
+    protocol: http
+    bind: lan
+    show: true
+  dns:
+    container: 53
+    prefer: 53
+    protocol: udp
+    bind: lan
+    show: true
+    fixed: true
+
+mounts:
+  config:
+    target: /opt/adguardhome/conf
+    type: bind
+    default: "${APPDATA}/adguard-home/conf"
+    mode: rw
+    required: true
+    create: true
+  work:
+    target: /opt/adguardhome/work
+    type: bind
+    default: "${APPDATA}/adguard-home/work"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 60s
+
+backup:
+  paths: [config, work]
+
+compose: compose.yaml.tmpl

@@ -1,0 +1,56 @@
+id: n8n
+name: "n8n"
+version: "1.72.1"
+category: automation
+description: 可视化自动化工作流平台，用拖拽节点把各类 API、消息与 NAS 服务串联成自动化流程。
+tags: [workflow, automation, low-code]
+source: https://github.com/n8n-io/n8n
+license: Sustainable Use
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 1024
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 5678
+    prefer: 5678
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /home/node/.n8n
+    type: bind
+    default: "${APPDATA}/data"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+  N8N_PORT:
+    type: int
+    default: 5678
+  GENERIC_TIMEZONE:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /healthz
+  timeout: 180s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

@@ -1,0 +1,54 @@
+id: ddns-go
+name: "DDNS-Go"
+version: "6.7.7"
+category: network
+description: 自动把公网 IP 同步到域名解析，支持阿里云、腾讯云、Cloudflare 等主流 DNS 服务商。
+tags: [ddns, dns, ip]
+source: https://github.com/jeessy/ddns-go
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64, arm]
+min_memory_mb: 64
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 9876
+    prefer: 9876
+    protocol: http
+    bind: lan
+    show: true
+    fixed: true
+
+mounts:
+  data:
+    target: /root
+    type: bind
+    default: "${APPDATA}/data"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks:
+  - id: host_network
+    level: warning
+    message: 需要以 host 网络读取宿主机真实公网 IP，端口将直接占用宿主 9876
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 90s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

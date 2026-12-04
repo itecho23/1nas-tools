@@ -1,0 +1,123 @@
+name: Catalog publish
+
+# 合并到 main 且 catalog/ 有改动时：校验 → 递增目录版本 → 打包 → Ed25519 签名 →
+# 发布到 gh-pages 分支的 catalog/stable/，面板从 GitHub Pages 或 jsDelivr 拉取。
+# 私钥只在这里通过 Secret CATALOG_SIGNING_KEY 使用；fork 的 PR 不会触发本工作流。
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "catalog/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: catalog-publish
+  cancel-in-progress: false
+
+env:
+  KEEP_BUNDLES: "5"
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: catalog-signing
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Validate catalog
+        run: go run ./cmd/catalogctl validate --dir catalog
+
+      - name: Checkout gh-pages
+        run: |
+          git fetch origin gh-pages --depth=1 || true
+          if git rev-parse --verify -q origin/gh-pages >/dev/null; then
+            git worktree add pages origin/gh-pages
+            git -C pages checkout -B gh-pages
+          else
+            git worktree add --detach pages
+            git -C pages checkout --orphan gh-pages
+            git -C pages rm -rf . >/dev/null 2>&1 || true
+          fi
+          touch pages/.nojekyll
+
+      - name: Compute next catalog version
+        id: version
+        run: |
+          previous=""
+          if [ -f pages/catalog/stable/index.json ]; then
+            previous="$(jq -r .version pages/catalog/stable/index.json)"
+          fi
+          builtin="$(sed -n 's/^version: *"\{0,1\}\([0-9.]*\)"\{0,1\}.*/\1/p' catalog/index.yaml)"
+          next="$(go run ./cmd/catalogctl next-version --previous "$previous" --floor "$builtin")"
+          echo "previous=$previous builtin=$builtin next=$next"
+          echo "version=$next" >> "$GITHUB_OUTPUT"
+
+      - name: Bundle
+        run: |
+          go run ./cmd/catalogctl bundle \
+            --dir catalog \
+            --version "${{ steps.version.outputs.version }}" \
+            --min-panel "${{ vars.CATALOG_MIN_PANEL_VERSION }}" \
+            --out dist/catalog
+
+      - name: Sign
+        env:
+          CATALOG_SIGNING_KEY: ${{ secrets.CATALOG_SIGNING_KEY }}
+        run: |
+          if [ -z "$CATALOG_SIGNING_KEY" ]; then
+            echo "::error::缺少 Secret CATALOG_SIGNING_KEY，见 docs/dev/release.md"
+            exit 1
+          fi
+          go run ./cmd/catalogctl sign --index dist/catalog/index.json
+
+      - name: Verify with the public keys compiled into the panel
+        # Fails when the secret does not match any internal/catalog/signing/keys/*.pub.
+        run: go run ./cmd/catalogctl verify --index dist/catalog/index.json
+
+      - name: Publish to gh-pages
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          stable=pages/catalog/stable
+          mkdir -p "$stable" "pages/catalog/archive/$version"
+          cp dist/catalog/* "pages/catalog/archive/$version/"
+          # Bundle first, index last, so a client never sees an index whose bundle is missing.
+          cp "dist/catalog/catalog-$version.tar.gz" "$stable/"
+          cp dist/catalog/index.json.sig "$stable/index.json.sig.new"
+          cp dist/catalog/index.json "$stable/index.json.new"
+          mv "$stable/index.json.sig.new" "$stable/index.json.sig"
+          mv "$stable/index.json.new" "$stable/index.json"
+          # Keep the newest bundles in stable/ for clients that fetched an older index.
+          find "$stable" -maxdepth 1 -name 'catalog-*.tar.gz' -print | sort -V | head -n -"$KEEP_BUNDLES" | xargs -r rm -f
+          cd pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "catalog $version" || { echo "nothing to publish"; exit 0; }
+          git push origin gh-pages
+
+      - name: Purge jsDelivr cache
+        continue-on-error: true
+        run: |
+          for file in index.json index.json.sig; do
+            curl -fsS "https://purge.jsdelivr.net/gh/${{ github.repository }}@gh-pages/catalog/stable/$file" >/dev/null
+          done
+
+      - name: Summary
+        run: |
+          {
+            echo "### 已发布目录 ${{ steps.version.outputs.version }}"
+            echo
+            echo "- GitHub Pages: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/catalog/stable/index.json"
+            echo "- jsDelivr: https://cdn.jsdelivr.net/gh/${{ github.repository }}@gh-pages/catalog/stable/index.json"
+          } >> "$GITHUB_STEP_SUMMARY"

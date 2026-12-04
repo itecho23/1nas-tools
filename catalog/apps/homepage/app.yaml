@@ -1,0 +1,50 @@
+id: homepage
+name: "Homepage"
+version: "0.10.9"
+category: tools
+description: 高度可定制的 NAS 导航首页，聚合书签、Docker 容器状态、资源用量与常用服务入口。
+tags: [dashboard, portal, navigation]
+source: https://github.com/gethomepage/homepage
+license: GPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 128
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config]
+
+ports:
+  web:
+    container: 3000
+    prefer: 3030
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /app/config
+    type: bind
+    default: "${APPDATA}/config"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [config]
+
+compose: compose.yaml.tmpl

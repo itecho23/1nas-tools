@@ -1,0 +1,6 @@
+# 维护者：@itecho23。以后有协作者或团队时在这里追加。
+# 应用目录、签名公钥与发布工作流的改动必须由维护者审核。
+*                                  @itecho23
+/catalog/                          @itecho23
+/internal/catalog/signing/keys/    @itecho23
+/.github/workflows/                @itecho23

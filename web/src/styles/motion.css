@@ -1,0 +1,758 @@
+/* ============================================================
+   1NAS-TOOLS — Motion & Feel
+   路由转场、关键帧、按压/悬停微交互、状态灯与进度条动效。
+   原则：高频动画只改 transform / opacity；颜色类过渡统一 ease-out。
+   ============================================================ */
+
+/* ============================================================
+   1. 路由转场
+   ============================================================ */
+
+/* 桌面 ↔ 应用窗口：像 macOS 打开 / 关闭一个 App 窗口
+   —— 轻微放大 + 上浮 + 淡入；返回桌面时反向轻微缩小。 */
+.desktop-view-enter-active {
+  transition: opacity var(--dur-route) var(--ease-apple), transform var(--dur-route) var(--ease-apple);
+  will-change: transform, opacity;
+}
+
+.desktop-view-leave-active {
+  transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out);
+  will-change: transform, opacity;
+}
+
+.desktop-view-enter-from,
+.desktop-view-leave-from {
+  opacity: 0;
+  transform: scale(0.965) translateY(14px);
+}
+
+.desktop-view-leave-to {
+  opacity: 0;
+  transform: scale(0.992) translateY(-2px);
+}
+
+/* 窗口之间切换：克制的交叉淡化 + 极小位移（不抢戏） */
+.page-view-enter-active {
+  transition: opacity var(--dur-slow) var(--ease-apple), transform var(--dur-slow) var(--ease-apple);
+  will-change: transform, opacity;
+}
+
+.page-view-leave-active {
+  transition: opacity var(--dur-micro) var(--ease-out), transform var(--dur-micro) var(--ease-out);
+}
+
+.page-view-enter-from,
+.page-view-leave-from {
+  opacity: 0;
+  transform: translateY(6px) scale(0.998);
+}
+
+.page-view-leave-to {
+  opacity: 0;
+  transform: translateY(-3px) scale(0.999);
+}
+
+/* 登录 / 首次设置外壳切换：只做淡入 + 轻微上浮 */
+.auth-view-enter-active {
+  transition: opacity var(--dur-sheet) var(--ease-apple), transform var(--dur-sheet) var(--ease-apple);
+}
+
+.auth-view-leave-active {
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.auth-view-enter-from,
+.auth-view-leave-from {
+  opacity: 0;
+  transform: translateY(10px) scale(0.99);
+}
+
+.auth-view-leave-to {
+  opacity: 0;
+}
+
+/* ============================================================
+   2. 关键帧
+   ============================================================ */
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes breathe {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.62; transform: scale(0.96); }
+}
+
+@keyframes pulse-ring {
+  0% { box-shadow: 0 0 0 0 rgb(var(--green-rgb) / 0.42); }
+  70% { box-shadow: 0 0 0 6px rgb(var(--green-rgb) / 0); }
+  100% { box-shadow: 0 0 0 0 rgb(var(--green-rgb) / 0); }
+}
+
+@keyframes enter-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes enter-drop {
+  from { opacity: 0; transform: translateY(-6px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes enter-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes pop-in {
+  0% { opacity: 0; transform: scale(0.72); }
+  60% { opacity: 1; transform: scale(1.04); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+/* 列表 / 网格首屏入场：只用于首次加载，动效很轻。
+   animation-fill-mode 使用 backwards：延迟期间保持 from 状态，结束后不残留 transform
+   （避免长时间挂着一个合成层导致悬浮过渡被覆盖）。 */
+.is-entering > * {
+  animation: enter-rise 420ms var(--ease-apple) backwards;
+}
+
+.is-entering > *:nth-child(2) { animation-delay: 24ms; }
+.is-entering > *:nth-child(3) { animation-delay: 42ms; }
+.is-entering > *:nth-child(4) { animation-delay: 58ms; }
+.is-entering > *:nth-child(5) { animation-delay: 72ms; }
+.is-entering > *:nth-child(6) { animation-delay: 84ms; }
+.is-entering > *:nth-child(n + 7) { animation-delay: 94ms; }
+
+.stagger-in {
+  animation: enter-rise 380ms var(--ease-apple) backwards;
+}
+
+.stagger-in:nth-child(2) { animation-delay: 30ms; }
+.stagger-in:nth-child(3) { animation-delay: 54ms; }
+.stagger-in:nth-child(4) { animation-delay: 74ms; }
+.stagger-in:nth-child(n + 5) { animation-delay: 90ms; }
+
+.stagger-fade {
+  animation: enter-fade 300ms var(--ease-out) backwards;
+}
+
+.stagger-fade:nth-child(2) { animation-delay: 30ms; }
+.stagger-fade:nth-child(3) { animation-delay: 54ms; }
+.stagger-fade:nth-child(n + 4) { animation-delay: 72ms; }
+
+/* ============================================================
+   3. 按压反馈（全局统一）
+   ============================================================ */
+
+.chip,
+.wizard-close,
+.topbar-icon,
+.topbar-avatar,
+.casa-brand,
+.notification-more,
+.app-context button,
+.mobile-widgets-trigger,
+.mobile-nav-item {
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--dur-fast) var(--ease-apple), background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-base) var(--ease-out);
+}
+
+.wizard-close:active,
+.notification-more:active,
+.topbar-icon:active,
+.topbar-avatar:active {
+  transform: scale(var(--press-scale));
+  transition-duration: var(--dur-micro);
+}
+
+.chip:active,
+.app-context button:active,
+.mobile-widgets-trigger:active {
+  transform: scale(0.975);
+  transition-duration: var(--dur-micro);
+}
+
+/* ============================================================
+   4. OS 壳层：顶栏 / 品牌 / 状态灯
+   ============================================================ */
+
+.casa-topbar {
+  border-bottom: 1px solid var(--hairline-soft);
+  background: var(--material-thick);
+  box-shadow: none;
+  backdrop-filter: var(--material-blur);
+  -webkit-backdrop-filter: var(--material-blur);
+}
+
+.topbar-clock {
+  font-feature-settings: "tnum" 1;
+}
+
+.topbar-icon__dot {
+  animation: pulse-ring 2400ms var(--ease-out) infinite;
+}
+
+.topbar-page-title {
+  animation: enter-fade var(--dur-slow) var(--ease-out) both;
+}
+
+.status-dot {
+  transition: background-color var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out);
+}
+
+.status-dot:not(.status-dot--muted) {
+  animation: pulse-ring 3200ms var(--ease-out) infinite;
+}
+
+.status-dot--warning {
+  animation-duration: 1800ms;
+}
+
+.live-dot,
+.setup-host-pill i {
+  animation: breathe 2200ms var(--ease-in-out) infinite;
+}
+
+/* ============================================================
+   5. 桌面：图标网格 / Widget / 搜索
+   ============================================================ */
+
+/* 时间 / 数值的分位宽度锁定，避免定时刷新时整块文字轻微抖动 */
+.clock-widget__time,
+.clock-widget__date,
+.net-speed__val,
+.docker-stat > strong,
+.ring-value strong,
+.storage-copy strong {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.ring-svg__fill {
+  transition: stroke-dashoffset 900ms var(--ease-apple);
+}
+
+.widget-progress > i {
+  background: var(--progress-fill);
+  transition: width 640ms var(--ease-apple);
+}
+
+/* ============================================================
+   6. 通知面板 / 弹出菜单
+   ============================================================ */
+
+.notification-panel {
+  animation: enter-rise var(--dur-sheet) var(--ease-apple) both;
+}
+
+.notification-item {
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.notification-dot {
+  box-shadow: 0 0 0 3px rgb(var(--overlay-rgb) / 0.04);
+}
+
+.notification-dot--danger { background: var(--red); }
+.notification-dot--warning { animation: breathe 2000ms var(--ease-in-out) infinite; }
+
+/* 弹出菜单：从锚点方向展开（macOS 菜单从上沿向下展开） */
+.n-popover {
+  animation: enter-drop var(--dur-base) var(--ease-apple) both;
+}
+
+.n-dropdown-menu {
+  animation: enter-drop var(--dur-fast) var(--ease-apple) both;
+}
+
+/* ============================================================
+   7. 应用窗口
+   窗口外壳（圆角、投影、内侧亮边、工具栏）在 window.css，应用商城的全部悬停 / 按压动效在 store.css；
+   我的应用卡片的过渡在 settings-files.css；这里只剩状态胶囊的过渡。
+   ============================================================ */
+
+.ac-status {
+  transition: background-color var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out),
+    color var(--dur-base) var(--ease-out);
+}
+
+/* 加载中的刷新图标统一旋转 */
+.set-spin,
+.spin {
+  animation: spin 900ms linear infinite;
+}
+
+/* ============================================================
+   8. 文件
+   文件窗口（访达）的材质、过渡与按压反馈全部收敛在 settings-files.css
+   的 .fm-window 作用域里；这里不再保留旧的单类 .fm-* 规则，避免跨页面互相覆盖。
+   ============================================================ */
+
+/* ============================================================
+   9. 设置
+   ============================================================ */
+
+.set-banner {
+  animation: enter-rise var(--dur-sheet) var(--ease-apple) both;
+}
+
+/* macOS 系统设置式分屏：Inset Grouped 卡片内的控件（侧栏条目、按钮与工具栏的过渡在 window.css） */
+.set-seg,
+.set-copy,
+.set-root__remove,
+.set-add,
+.set-account,
+.set-swatch__frame {
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-base) var(--ease-out),
+    transform var(--dur-base) var(--ease-apple),
+    opacity var(--dur-fast) var(--ease-out);
+}
+
+.setup-progress__dot {
+  transition: background-color var(--dur-sheet) var(--ease-out), transform var(--dur-base) var(--ease-spring);
+}
+
+.setup-progress__dot.is-active {
+  background: var(--blue);
+}
+
+.setup-progress__dot.is-current {
+  transform: scaleY(1.5);
+}
+
+.setup-strength i {
+  transition: width var(--dur-sheet) var(--ease-spring), background-color var(--dur-base) var(--ease-out);
+}
+
+.setup-symbol--success,
+.success-seal {
+  animation: pop-in 520ms var(--ease-spring) both;
+}
+
+/* ============================================================
+   10. 部署向导 / 任务面板
+   ============================================================ */
+
+.wizard-modal {
+  box-shadow: var(--bevel-top-strong), var(--elevation-4);
+  animation: enter-rise 380ms var(--ease-sheet) both;
+}
+
+.wizard-step-panel {
+  animation: enter-rise 280ms var(--ease-apple) both;
+}
+
+.wizard-foot {
+  background: var(--surface-inset);
+  backdrop-filter: blur(var(--blur-dock)) saturate(var(--saturate-soft));
+  -webkit-backdrop-filter: blur(var(--blur-dock)) saturate(var(--saturate-soft));
+}
+
+.wizard-close {
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-apple);
+}
+
+.wizard-close:hover {
+  border-color: var(--hairline);
+}
+
+.task-progress__bar i {
+  background: var(--progress-fill);
+  box-shadow: var(--bar-glow);
+  transition: width 520ms var(--ease-apple);
+}
+
+.task-progress {
+  font-feature-settings: "tnum" 1;
+}
+
+.task-progress span {
+  min-width: 34px;
+  text-align: right;
+}
+
+.task-status {
+  transition: background-color var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out),
+    color var(--dur-base) var(--ease-out);
+}
+
+.task-status .spin {
+  animation-duration: 1000ms;
+}
+
+.task-steps li {
+  transition: background-color var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out);
+}
+
+.task-steps li.is-running {
+  background: rgb(var(--blue-rgb) / 0.06);
+}
+
+.task-step__icon {
+  transition: background-color var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out),
+    transform var(--dur-base) var(--ease-spring);
+}
+
+.task-steps li.is-succeeded .task-step__icon {
+  animation: pop-in 380ms var(--ease-spring) both;
+}
+
+.task-step__icon .spin {
+  animation: spin 900ms linear infinite;
+}
+
+.task-logs p {
+  animation: enter-fade var(--dur-fast) var(--ease-out) both;
+}
+
+.task-logs time {
+  font-variant-numeric: tabular-nums;
+}
+
+.success-seal {
+  box-shadow: 0 0 0 8px rgb(var(--green-rgb) / 0.08), 0 10px 24px -12px rgb(var(--green-rgb) / 0.6);
+}
+
+/* ============================================================
+   11. 登录 / 首次设置
+   ============================================================ */
+
+.login-card,
+.setup-card {
+  animation: enter-rise 460ms var(--ease-apple) both;
+  box-shadow: var(--bevel-top-strong), var(--elevation-4);
+}
+
+.login-symbol,
+.setup-symbol {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 8px 20px -12px rgb(var(--blue-rgb) / 0.6);
+}
+
+.login-error,
+.setup-error {
+  animation: enter-rise var(--dur-base) var(--ease-apple) both;
+}
+
+.login-eye,
+.setup-eye {
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-apple);
+}
+
+.login-eye:hover,
+.setup-eye:hover {
+  background: var(--material-hover);
+  color: var(--on-glass);
+}
+
+.login-eye:active,
+.setup-eye:active {
+  transform: translateY(-50%) scale(0.9);
+}
+
+.setup-summary,
+.setup-features > div {
+  animation: enter-fade var(--dur-slow) var(--ease-out) both;
+}
+
+/* ============================================================
+   12. 毛玻璃统一（按层级收敛）
+   ============================================================ */
+
+.glass,
+.glass-card {
+  box-shadow: var(--bevel-top), var(--elevation-2);
+  backdrop-filter: blur(var(--blur-widget)) saturate(var(--saturate-glass));
+  -webkit-backdrop-filter: blur(var(--blur-widget)) saturate(var(--saturate-glass));
+}
+
+.casa-window {
+  box-shadow: var(--bevel-top-strong), var(--elevation-4);
+  backdrop-filter: blur(var(--blur-window)) saturate(var(--saturate-glass));
+  -webkit-backdrop-filter: blur(var(--blur-window)) saturate(var(--saturate-glass));
+}
+
+.command-modal {
+  box-shadow: var(--bevel-top-strong), var(--elevation-4);
+  backdrop-filter: blur(var(--blur-popover)) saturate(var(--saturate-glass));
+  -webkit-backdrop-filter: blur(var(--blur-popover)) saturate(var(--saturate-glass));
+}
+
+.app-context {
+  box-shadow: var(--bevel-top), var(--elevation-3);
+  backdrop-filter: blur(var(--blur-popover)) saturate(var(--saturate-glass));
+  -webkit-backdrop-filter: blur(var(--blur-popover)) saturate(var(--saturate-glass));
+  animation: enter-rise var(--dur-fast) var(--ease-apple) both;
+}
+
+/* ============================================================
+   13. 减弱动态效果（prefers-reduced-motion）
+   ============================================================ */
+
+@media (prefers-reduced-motion: reduce) {
+  .desktop-view-enter-active,
+  .desktop-view-leave-active,
+  .page-view-enter-active,
+  .page-view-leave-active,
+  .auth-view-enter-active,
+  .auth-view-leave-active {
+    transition: opacity 160ms linear;
+  }
+
+  .desktop-view-enter-from,
+  .desktop-view-leave-from,
+  .desktop-view-leave-to,
+  .page-view-enter-from,
+  .page-view-leave-from,
+  .page-view-leave-to,
+  .auth-view-enter-from,
+  .auth-view-leave-from,
+  .section-swap-enter-from,
+  .section-swap-leave-from {
+    transform: none;
+  }
+
+  .is-entering > *,
+  .stagger-in,
+  .stagger-fade,
+  .notification-panel,
+  .n-popover,
+  .n-dropdown-menu,
+  .wizard-modal,
+  .wizard-step-panel,
+  .login-card,
+  .setup-card,
+  .set-banner,
+  .app-context,
+  .success-seal,
+  .setup-symbol--success {
+    animation: none;
+  }
+
+  .chip,
+  .task-step__icon {
+    transition-property: background-color, border-color, color, box-shadow;
+  }
+
+  .topbar-icon__dot,
+  .status-dot,
+  .live-dot,
+  .notification-dot--warning {
+    animation: none;
+  }
+
+  .ring-svg__fill,
+  .task-progress__bar i,
+  .widget-progress > i {
+    transition-duration: 1ms;
+  }
+}
+
+/* ============================================================
+   16. 滚动容器：稳定滚动条宽度，避免切换目录/筛选时抖动
+   ============================================================ */
+
+.task-logs,
+.notification-list {
+  scrollbar-gutter: stable;
+}
+
+/* 文件：访达画布与废纸篓列表同样固定滚动条槽宽 */
+.fm-window .fm-canvas,
+.fm-window .fm-trash-list {
+  scrollbar-gutter: stable;
+}
+
+/* 数字统一等宽，避免实时数值刷新抖动 */
+.tnum,
+.task-progress,
+.task-progress span,
+.theme-switcher,
+.net-totals,
+.task-logs time,
+.login-topbar__meta,
+.casa-brand__sub {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* 状态标签变化时轻微交叉淡化 */
+.status-pill,
+.ac-status,
+.task-status {
+  transition: background-color var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out),
+    color var(--dur-base) var(--ease-out);
+}
+
+/* ============================================================
+   17. 焦点环：Apple 柔和双环（浅色主题同样可辨）
+   ============================================================ */
+
+
+
+/* ============================================================
+   18. 任务步骤：状态切换的图标交叉淡化 + 新步骤上浮
+   ============================================================ */
+
+.icon-swap-enter-active,
+.icon-swap-leave-active {
+  transition: opacity 120ms var(--ease-out), transform 180ms var(--ease-apple);
+}
+
+.icon-swap-enter-from {
+  opacity: 0;
+  transform: scale(0.6) rotate(-24deg);
+}
+
+.icon-swap-leave-to {
+  opacity: 0;
+  transform: scale(0.8);
+}
+
+.task-step-enter-active {
+  transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-apple);
+}
+
+.task-step-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.task-step-move {
+  transition: transform var(--dur-base) var(--ease-apple);
+}
+
+.task-step-leave-active {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon-swap-enter-active,
+  .icon-swap-leave-active,
+  .task-step-enter-active,
+  .task-step-move {
+    transition: none;
+  }
+}
+
+/* ============================================================
+   19. 设置分组切换：淡出 → 轻上浮淡入（out-in，避免高度叠加跳动）
+   ============================================================ */
+
+.section-swap-enter-active {
+  transition: opacity var(--dur-slow) var(--ease-apple), transform var(--dur-slow) var(--ease-apple);
+}
+
+.section-swap-leave-active {
+  transition: opacity 90ms var(--ease-out);
+}
+
+.section-swap-enter-from,
+.section-swap-leave-from {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.section-swap-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .section-swap-enter-from {
+    transform: none;
+  }
+}
+
+/* ============================================================
+   自定义应用弹窗：进入动效（应用商城里的新增横幅在 store.css）
+   ============================================================ */
+
+.cm-modal {
+  animation: cm-sheet-in var(--dur-sheet) var(--ease-sheet) both;
+}
+
+@keyframes cm-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.cm-block {
+  animation: cm-block-in var(--dur-slow) var(--ease-out) both;
+}
+
+@keyframes cm-block-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.cm-row {
+  animation: cm-row-in var(--dur-base) var(--ease-out) both;
+}
+
+@keyframes cm-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.cm-swatch,
+.cm-chip,
+.cm-toggle,
+.cm-add,
+.cm-row__remove {
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--dur-fast) var(--ease-apple), background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-base) var(--ease-out);
+}
+
+.cm-chip:active,
+.cm-swatch:active,
+.cm-toggle:active,
+.cm-add:active {
+  transform: scale(var(--press-scale));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cm-modal,
+  .cm-block,
+  .cm-row {
+    animation: none;
+  }
+
+  .cm-chip:active,
+  .cm-swatch:active,
+  .cm-toggle:active,
+  .cm-add:active {
+    transform: none;
+  }
+}

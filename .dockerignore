@@ -1,0 +1,25 @@
+**/node_modules
+**/dist
+**/.DS_Store
+.git
+.github
+.tmp
+.cmd-tmp-panel
+.taste-skill
+.agents
+/panel
+/bin
+# Release artifacts: Dockerfile.release only needs the per-arch binaries.
+release/*
+!release/1nas-tools_linux_*
+casaos-demo
+casaos-local
+element-plus-demo
+naive-demo
+nuxt-demo
+demo
+docs
+deploy/test
+*.log
+*.key
+*.pem

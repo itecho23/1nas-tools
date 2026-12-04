@@ -1,0 +1,450 @@
+/* ============================================================
+   1NAS-TOOLS 三主题 token（黑色 / 白色）
+   两套 token 完全独立，不通过 filter / invert / color-mix 派生。
+   data-theme 由 theme-mode.ts 挂在 <html> 上。
+   ============================================================ */
+
+/* ------------------------------------------------------------
+   动效系统（Apple Motion）
+   - 曲线：macOS 减速 / 弹簧回弹 / 面板（sheet）曲线
+   - 时长：micro 120ms / base 220ms / sheet 320ms
+   - 仅对 transform / opacity 做高频过渡；颜色过渡统一走 ease-out
+   ------------------------------------------------------------ */
+:root {
+  --ease-apple: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-linear: linear;
+
+  --dur-micro: 120ms;
+  --dur-fast: 160ms;
+  --dur-base: 220ms;
+  --dur-slow: 280ms;
+  --dur-sheet: 320ms;
+  --dur-route: 380ms;
+  --dur-slow-out: 420ms;
+
+  --press-scale: 0.97;
+  --press-scale-soft: 0.985;
+
+  --ease-color: var(--ease-out);
+  --dur-color: var(--dur-fast);
+  --transition-color: background-color var(--dur-color) var(--ease-color),
+    border-color var(--dur-color) var(--ease-color), color var(--dur-color) var(--ease-color);
+  --transition-color-shadow: var(--transition-color), box-shadow var(--dur-color) var(--ease-color);
+  --transition-transform: transform var(--dur-base) var(--ease-apple);
+
+  /* 同心圆角体系：外圆角 = 内圆角 + padding */
+  --radius-xs: 5px;
+  --radius-sm: 7px;
+  --radius-md: 9px;
+  --radius-lg: 12px;
+  --radius-xl: 14px;
+  --radius-2xl: 18px;
+  --radius-3xl: 22px;
+  --radius-pill: 999px;
+
+  /* macOS 菜单栏高度：所有内容让位统一引用此变量 */
+  --menubar-h: 30px;
+
+  /* macOS 应用窗口：12px 窗口圆角、52px 统一标题栏（工具栏与侧栏顶区同高）、全窗口统一侧栏宽度 */
+  --window-radius: 12px;
+  --window-toolbar-h: 52px;
+  --window-sidebar-w: clamp(220px, 19vw, 248px);
+}
+
+
+html,
+html[data-theme="black"] {
+  color-scheme: dark;
+
+  /* 桌面 */
+  --desktop-base: #0a0b0d;
+  --desktop-backdrop:
+    linear-gradient(180deg, rgba(4, 7, 12, 0.10) 0%, rgba(4, 7, 12, 0.24) 55%, rgba(3, 6, 10, 0.46) 100%),
+    url("/wallpaper.jpg") center / cover fixed no-repeat;
+
+  /* 顶栏 */
+  --topbar: rgba(13, 14, 17, 0.78);
+  --topbar-text: #f2f4f7;
+  --topbar-muted: #98a1ad;
+  --topbar-hover: rgba(255, 255, 255, 0.06);
+  --topbar-border: rgba(255, 255, 255, 0.08);
+  --topbar-avatar-bg: rgba(10, 132, 255, 0.22);
+  --topbar-avatar-text: #a9d4ff;
+
+  /* 玻璃表面 */
+  --glass: rgba(17, 19, 24, 0.42);
+  --glass-strong: rgba(12, 13, 17, 0.68);
+  --glass-hover: rgba(28, 32, 39, 0.56);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --modal-bg: rgba(40, 40, 42, 0.94);
+  --surface-solid: #14171c;
+  --surface-inset: rgba(0, 0, 0, 0.24);
+  --surface-inset-deep: rgba(0, 0, 0, 0.34);
+  --shadow-glass: 0 16px 50px rgba(0, 0, 0, 0.30);
+  --shadow-strong: 0 24px 80px rgba(0, 0, 0, 0.45);
+
+  /* 文字 */
+  --on-glass: #f3f5f8;
+  --on-glass-2: rgba(243, 245, 248, 0.72);
+  --on-glass-3: rgba(243, 245, 248, 0.5);
+  --text-1: #f3f5f8;
+  --text-2: rgba(243, 245, 248, 0.72);
+  --text-3: rgba(243, 245, 248, 0.5);
+  --text-4: rgba(243, 245, 248, 0.32);
+  --text-on-accent: #ffffff;
+  --line-strong: rgba(255, 255, 255, 0.26);
+
+  /* 强调色 */
+  /* Apple 深色模式系统色（UIKit / AppKit systemColor dark） */
+  --blue: #0a84ff;
+  --blue-soft: rgba(10, 132, 255, 0.18);
+  --green: #30d158;
+  --amber: #ff9f0a;
+  --red: #ff453a;
+  --violet: #bf5af2;
+  --teal: #64d2ff;
+  --indigo: #5e5ce6;
+  --pink: #ff375f;
+  --gray: #8e8e93;
+
+  --blue-rgb: 10 132 255;
+  --green-rgb: 48 209 88;
+  --amber-rgb: 255 159 10;
+  --red-rgb: 255 69 58;
+  --violet-rgb: 191 90 242;
+  --teal-rgb: 100 210 255;
+  --indigo-rgb: 94 92 230;
+  --pink-rgb: 255 55 95;
+  --gray-rgb: 142 142 147;
+  --overlay-rgb: 255 255 255;
+  --ink-rgb: 243 245 248;
+  --shadow-rgb: 0 0 0;
+
+  --accent-text: #64b5ff;
+  --accent-text-strong: #a9d4ff;
+  --accent-line: #409cff;
+  --success-text: #63e283;
+  --success-text-strong: #a8f0ba;
+  --warning-text: #ffb340;
+  --warning-text-strong: #ffd28a;
+  --danger-text: #ff7a71;
+  --danger-text-strong: #ffb1ab;
+
+  --selection-bg: rgba(10, 132, 255, 0.35);
+  --progress-rail: rgba(255, 255, 255, 0.16);
+
+
+  /* ---------- Apple 材质 / 景深（黑） ----------
+     透度与饱和度分层：菜单栏 → Dock/侧栏 → Widget → 窗口 → 浮层
+     1px 发丝描边 + 顶部内高光 + 多层柔和环境投影 */
+  --material-bar: rgba(20, 21, 25, 0.62);
+  --material-dock: rgba(22, 24, 29, 0.52);
+  --material-widget: rgba(20, 22, 27, 0.44);
+  --material-window: rgba(18, 20, 25, 0.78);
+  --material-panel: rgba(16, 17, 21, 0.94);
+  --material-popover: rgba(26, 28, 34, 0.86);
+  --material-menu: rgba(28, 30, 37, 0.72);
+  --material-hover: rgba(255, 255, 255, 0.08);
+  --material-active: rgba(255, 255, 255, 0.13);
+
+  /* Apple 材质分级（thin / regular / thick），配合 --material-blur 使用 */
+  --material-thin: rgba(40, 40, 46, 0.38);
+  --material-regular: rgba(30, 30, 36, 0.52);
+  --material-thick: rgba(22, 22, 26, 0.72);
+  --material-blur: blur(40px) saturate(180%);
+  --widget-radius: 22px;
+  --icon-radius: 22.5%;
+  --shadow-widget: 0 10px 30px rgba(0, 0, 0, 0.25);
+
+  --blur-bar: 24px;
+  --blur-dock: 28px;
+  --blur-widget: 22px;
+  --blur-window: 30px;
+  --blur-popover: 32px;
+  --saturate-glass: 180%;
+  --saturate-soft: 150%;
+
+  --hairline: rgba(255, 255, 255, 0.12);
+  --hairline-strong: rgba(255, 255, 255, 0.2);
+  --hairline-soft: rgba(255, 255, 255, 0.07);
+  --bevel-top: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --bevel-top-strong: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --bevel-bottom: inset 0 -1px 0 rgba(0, 0, 0, 0.3);
+  --shine-soft: linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.015) 42%, rgba(255, 255, 255, 0) 100%);
+  --shine-strong: linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.025) 48%, rgba(255, 255, 255, 0) 100%);
+
+  --elevation-1: 0 1px 2px rgba(0, 0, 0, 0.24), 0 4px 12px -4px rgba(0, 0, 0, 0.3);
+  --elevation-2: 0 1px 1px rgba(0, 0, 0, 0.22), 0 8px 22px -8px rgba(0, 0, 0, 0.4), 0 24px 48px -24px rgba(0, 0, 0, 0.5);
+  --elevation-3: 0 2px 6px rgba(0, 0, 0, 0.24), 0 18px 40px -12px rgba(0, 0, 0, 0.48), 0 44px 90px -28px rgba(0, 0, 0, 0.58);
+  --elevation-4: 0 4px 12px rgba(0, 0, 0, 0.3), 0 34px 78px -18px rgba(0, 0, 0, 0.6), 0 64px 130px -32px rgba(0, 0, 0, 0.6);
+
+  --focus-ring: 0 0 0 3.5px rgba(10, 132, 255, 0.38);
+  --focus-ring-tight: 0 0 0 3px rgba(10, 132, 255, 0.42);
+  --scrim-strong: rgba(0, 0, 0, 0.46);
+  --highlight-text: rgba(255, 255, 255, 0.04);
+
+  --progress-fill: linear-gradient(90deg, #0a84ff 0%, #409cff 100%);
+  --bar-glow: 0 0 12px rgba(10, 132, 255, 0.35);
+
+  /* 应用窗口（应用商城 / 我的应用 / 文件 / 备份 / 设置）—— 黑色主题下为 macOS 深色中性灰窗口
+     （内容区 = controlBackground #1e1e1e，分组盒 #2a2a2a，文字取 Apple label 层级） */
+  --aw-bg: #1e1e1e;
+  --aw-bg-alt: #242424;
+  --aw-surface: #2a2a2a;
+  --aw-surface-2: #262626;
+  --aw-surface-3: #3a3a3c;
+  --aw-surface-4: #2c2c2e;
+  --aw-border: rgba(255, 255, 255, 0.08);
+  --aw-border-2: rgba(255, 255, 255, 0.12);
+  --aw-border-3: rgba(255, 255, 255, 0.06);
+  --aw-border-strong: rgba(255, 255, 255, 0.2);
+  --aw-text: #e5e5ea;
+  --aw-text-strong: #f5f5f7;
+  --aw-text-2: #aeaeb2;
+  --aw-text-3: #8e8e93;
+  --aw-text-4: #737378;
+  --aw-primary: #0a84ff;
+  --aw-primary-hover: #2690ff;
+  --aw-primary-soft: rgba(10, 132, 255, 0.18);
+  --aw-primary-soft-hover: rgba(10, 132, 255, 0.28);
+  --aw-primary-border: rgba(10, 132, 255, 0.42);
+  --aw-accent: #409cff;
+  --aw-active-bg: rgba(10, 132, 255, 0.22);
+  --aw-info-bg: rgba(10, 132, 255, 0.14);
+  --aw-feature-blue: #1f2733;
+  --aw-feature-violet: #272433;
+  --aw-feature-mint: #1e2a26;
+  --aw-success-bg: rgba(48, 209, 88, 0.16);
+  --aw-success-border: rgba(48, 209, 88, 0.4);
+  --aw-success-text: #63e283;
+  --aw-warning-bg: rgba(255, 159, 10, 0.16);
+  --aw-warning-border: rgba(255, 159, 10, 0.4);
+  --aw-warning-text: #ffb340;
+  --aw-danger-bg: rgba(255, 69, 58, 0.14);
+  --aw-danger-border: rgba(255, 69, 58, 0.38);
+  --aw-danger-text: #ff7a71;
+  --aw-danger-text-deep: #fecaca;
+  --aw-muted-bg: #2c2c2e;
+  --aw-muted-border: rgba(255, 255, 255, 0.1);
+  --aw-hint-bg: #3a3a3c;
+  --aw-hint-text: #f5f5f7;
+  --aw-focus-border: #409cff;
+  --aw-primary-rgb: 10 132 255;
+  --aw-danger-rgb: 255 69 58;
+
+  /* macOS 窗口外壳：侧栏通透材质（配合 --material-blur）、滚动后的工具栏、
+     分隔线、窗口外描边 + 景深投影、内侧 1px 亮边（由 .ac-panel::after 绘制） */
+  --window-dim: rgba(0, 0, 0, 0.22);
+  --window-sidebar: rgba(36, 36, 38, 0.72);
+  --window-toolbar-scrolled: rgba(30, 30, 30, 0.85);
+  --window-separator: rgba(0, 0, 0, 0.5);
+  --list-separator: rgba(255, 255, 255, 0.07);
+  --window-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.85), 0 10px 30px rgba(0, 0, 0, 0.35), 0 30px 90px rgba(0, 0, 0, 0.5);
+  --window-highlight: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+
+  /* Apple 系统填充色（按钮、分段控件轨道、搜索框）与选中 / 斑马纹 */
+  --fill-1: rgba(120, 120, 128, 0.36);
+  --fill-2: rgba(120, 120, 128, 0.32);
+  --fill-3: rgba(118, 118, 128, 0.24);
+  --fill-4: rgba(118, 118, 128, 0.18);
+  --sidebar-selection: rgba(255, 255, 255, 0.1);
+  --row-alt: rgba(255, 255, 255, 0.025);
+  --segmented-thumb: #636366;
+}
+
+html[data-theme="white"] {
+  color-scheme: light;
+
+  /* 桌面 */
+  --desktop-base: #eef0f3;
+  --desktop-backdrop:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(244, 246, 249, 0.18) 55%, rgba(236, 239, 243, 0.40) 100%),
+    url("/wallpaper.jpg") center / cover fixed no-repeat;
+
+  /* 顶栏 */
+  --topbar: rgba(255, 255, 255, 0.84);
+  --topbar-text: #14181d;
+  --topbar-muted: #68727e;
+  --topbar-hover: rgba(15, 23, 42, 0.05);
+  --topbar-border: rgba(15, 23, 42, 0.08);
+  --topbar-avatar-bg: #dbeafe;
+  --topbar-avatar-text: #2563eb;
+
+  /* 玻璃表面 */
+  --glass: rgba(255, 255, 255, 0.46);
+  --glass-strong: rgba(255, 255, 255, 0.70);
+  --glass-hover: rgba(255, 255, 255, 0.62);
+  --glass-border: rgba(15, 23, 42, 0.16);
+  --modal-bg: rgba(255, 255, 255, 0.97);
+  --surface-solid: #ffffff;
+  --surface-inset: rgba(15, 23, 42, 0.045);
+  --surface-inset-deep: rgba(15, 23, 42, 0.07);
+  --shadow-glass: 0 16px 50px rgba(15, 23, 42, 0.10);
+  --shadow-strong: 0 24px 80px rgba(15, 23, 42, 0.16);
+
+  /* 文字 */
+  --on-glass: #171b21;
+  --on-glass-2: rgba(23, 27, 33, 0.68);
+  --on-glass-3: rgba(23, 27, 33, 0.48);
+  --text-1: #171b21;
+  --text-2: rgba(23, 27, 33, 0.68);
+  --text-3: rgba(23, 27, 33, 0.48);
+  --text-4: rgba(23, 27, 33, 0.32);
+  --text-on-accent: #ffffff;
+  --line-strong: rgba(15, 23, 42, 0.24);
+
+  /* 强调色 */
+  --blue: #2563eb;
+  --blue-soft: rgba(37, 99, 235, 0.12);
+  --green: #059669;
+  --amber: #d97706;
+  --red: #dc2626;
+  --violet: #7c3aed;
+
+  --blue-rgb: 37 99 235;
+  --green-rgb: 5 150 105;
+  --amber-rgb: 217 119 6;
+  --red-rgb: 220 38 38;
+  --violet-rgb: 124 58 237;
+  /* Apple 浅色模式系统色（新增 token，白色主题当前隐藏） */
+  --teal: #5ac8fa;
+  --indigo: #5856d6;
+  --pink: #ff2d55;
+  --gray: #8e8e93;
+  --teal-rgb: 90 200 250;
+  --indigo-rgb: 88 86 214;
+  --pink-rgb: 255 45 85;
+  --gray-rgb: 142 142 147;
+  --overlay-rgb: 15 23 42;
+  --ink-rgb: 23 27 33;
+  --shadow-rgb: 15 23 42;
+
+  --accent-text: #1d4ed8;
+  --accent-text-strong: #1e40af;
+  --accent-line: #2563eb;
+  --success-text: #047857;
+  --success-text-strong: #065f46;
+  --warning-text: #b45309;
+  --warning-text-strong: #92400e;
+  --danger-text: #b91c1c;
+  --danger-text-strong: #991b1b;
+
+  --selection-bg: rgba(37, 99, 235, 0.18);
+  --progress-rail: rgba(15, 23, 42, 0.12);
+
+
+  /* ---------- Apple 材质 / 景深（白） ---------- */
+  --material-bar: rgba(250, 250, 252, 0.66);
+  --material-dock: rgba(255, 255, 255, 0.56);
+  --material-widget: rgba(255, 255, 255, 0.56);
+  --material-window: rgba(255, 255, 255, 0.76);
+  --material-panel: rgba(255, 255, 255, 0.94);
+  --material-popover: rgba(255, 255, 255, 0.82);
+  --material-menu: rgba(255, 255, 255, 0.66);
+  --material-hover: rgba(15, 23, 42, 0.05);
+  --material-active: rgba(15, 23, 42, 0.09);
+
+  --material-thin: rgba(255, 255, 255, 0.42);
+  --material-regular: rgba(246, 246, 248, 0.6);
+  --material-thick: rgba(242, 242, 246, 0.8);
+  --material-blur: blur(40px) saturate(180%);
+  --widget-radius: 22px;
+  --icon-radius: 22.5%;
+  --shadow-widget: 0 10px 30px rgba(15, 23, 42, 0.12);
+
+  --blur-bar: 24px;
+  --blur-dock: 28px;
+  --blur-widget: 22px;
+  --blur-window: 30px;
+  --blur-popover: 32px;
+  --saturate-glass: 180%;
+  --saturate-soft: 150%;
+
+  --hairline: rgba(15, 23, 42, 0.1);
+  --hairline-strong: rgba(15, 23, 42, 0.16);
+  --hairline-soft: rgba(15, 23, 42, 0.06);
+  --bevel-top: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --bevel-top-strong: inset 0 1px 0 rgba(255, 255, 255, 1);
+  --bevel-bottom: inset 0 -1px 0 rgba(15, 23, 42, 0.04);
+  --shine-soft: linear-gradient(180deg, rgba(255, 255, 255, 0.5) 0%, rgba(255, 255, 255, 0.12) 46%, rgba(255, 255, 255, 0) 100%);
+  --shine-strong: linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.2) 52%, rgba(255, 255, 255, 0) 100%);
+
+  --elevation-1: 0 1px 1px rgba(15, 23, 42, 0.04), 0 3px 8px -3px rgba(15, 23, 42, 0.08);
+  --elevation-2: 0 1px 2px rgba(15, 23, 42, 0.05), 0 8px 20px -8px rgba(15, 23, 42, 0.12), 0 22px 44px -24px rgba(15, 23, 42, 0.16);
+  --elevation-3: 0 2px 4px rgba(15, 23, 42, 0.05), 0 18px 40px -12px rgba(15, 23, 42, 0.16), 0 42px 84px -30px rgba(15, 23, 42, 0.2);
+  --elevation-4: 0 4px 10px rgba(15, 23, 42, 0.06), 0 32px 72px -18px rgba(15, 23, 42, 0.22), 0 60px 120px -32px rgba(15, 23, 42, 0.22);
+
+  --focus-ring: 0 0 0 3.5px rgba(37, 99, 235, 0.26);
+  --focus-ring-tight: 0 0 0 3px rgba(37, 99, 235, 0.24);
+  --scrim-strong: rgba(15, 23, 42, 0.2);
+  --highlight-text: rgba(15, 23, 42, 0.035);
+
+  --progress-fill: linear-gradient(90deg, #2563eb 0%, #3b82f6 100%);
+  --bar-glow: none;
+
+  /* 应用窗口 —— 白色主题下为浅色窗口 */
+  --aw-bg: #f7f8fa;
+  --aw-bg-alt: #f2f4f7;
+  --aw-surface: #ffffff;
+  --aw-surface-2: #f8fafc;
+  --aw-surface-3: #eef0f3;
+  --aw-surface-4: #e9edf2;
+  --aw-border: #e4e7eb;
+  --aw-border-2: #dce1e7;
+  --aw-border-3: #edf0f3;
+  --aw-border-strong: #b9c2cc;
+  --aw-text: #1f2937;
+  --aw-text-strong: #111827;
+  --aw-text-2: #4b5563;
+  --aw-text-3: #6b7280;
+  --aw-text-4: #9ca3af;
+  --aw-primary: #0f66e0;
+  --aw-primary-hover: #0b57c2;
+  --aw-primary-soft: #e8f1ff;
+  --aw-primary-soft-hover: #d8e8ff;
+  --aw-primary-border: #c7d8f8;
+  --aw-accent: #1d4ed8;
+  --aw-active-bg: #eaf2ff;
+  --aw-info-bg: #eff6ff;
+  --aw-feature-blue: #e4edf9;
+  --aw-feature-violet: #ebe7f7;
+  --aw-feature-mint: #e1f0ea;
+  --aw-success-bg: #ecfdf5;
+  --aw-success-border: #a7f3d0;
+  --aw-success-text: #047857;
+  --aw-warning-bg: #fffbeb;
+  --aw-warning-border: #fde68a;
+  --aw-warning-text: #b45309;
+  --aw-danger-bg: #fef2f2;
+  --aw-danger-border: #fecaca;
+  --aw-danger-text: #b91c1c;
+  --aw-danger-text-deep: #7f1d1d;
+  --aw-muted-bg: #f3f4f6;
+  --aw-muted-border: #e5e7eb;
+  --aw-hint-bg: #374151;
+  --aw-hint-text: #ffffff;
+  --aw-focus-border: #8ab8ff;
+  --aw-primary-rgb: 15 102 224;
+  --aw-danger-rgb: 185 28 28;
+
+  /* macOS 窗口外壳（浅色，白色主题当前隐藏，仅保证 token 完整） */
+  --window-dim: rgba(255, 255, 255, 0.16);
+  --window-sidebar: rgba(236, 236, 238, 0.72);
+  --window-toolbar-scrolled: rgba(255, 255, 255, 0.85);
+  --window-separator: rgba(0, 0, 0, 0.1);
+  --list-separator: rgba(0, 0, 0, 0.07);
+  --window-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.2), 0 10px 30px rgba(0, 0, 0, 0.12), 0 30px 90px rgba(0, 0, 0, 0.18);
+  --window-highlight: inset 0 0 0 1px rgba(255, 255, 255, 0.55);
+
+  --fill-1: rgba(120, 120, 128, 0.2);
+  --fill-2: rgba(120, 120, 128, 0.16);
+  --fill-3: rgba(118, 118, 128, 0.12);
+  --fill-4: rgba(116, 116, 128, 0.08);
+  --sidebar-selection: rgba(0, 0, 0, 0.08);
+  --row-alt: rgba(0, 0, 0, 0.025);
+  --segmented-thumb: #ffffff;
+}

@@ -1,0 +1,38 @@
+# ---- 构建产物 ----
+/panel
+/1nas-tools
+/bin/
+/release/
+/dist/
+coverage.out
+web/node_modules/
+web/dist/
+web/.vite/
+node_modules/
+# ---- 内嵌前端：只提交 .gitkeep，构建时复制 web/dist ----
+/internal/webassets/dist/*
+!/internal/webassets/dist/.gitkeep
+
+# ---- 本地开发、验证与临时文件（不发布） ----
+.DS_Store
+.tmp/
+.cmd-tmp-panel/
+.taste-skill/
+.agents/
+*.log
+
+# ---- 参考 / 原型目录（只在本地保留，不上传） ----
+/casaos-demo/
+/casaos-local/
+/element-plus-demo/
+/naive-demo/
+/nuxt-demo/
+/demo/
+# 第三方产品的参考截图
+docs/ui/*.jpg
+docs/ui/tech-compare/
+
+# ---- 密钥 ----
+*.key
+*.pem
+catalog-signing*.txt

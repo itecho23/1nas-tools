@@ -1,0 +1,365 @@
+name: Release
+
+# 推送 vX.Y.Z 标签时：测试 → 用 build.sh 产出 Release_Archive → 签名 SHA256SUMS /
+# 构建多架构镜像 → 创建 GitHub Release 并上传资产 → 同步 Docker Hub 说明 →
+# 在 gh-pages 写入签名的 panel/latest.json（面板据此提示新版本）。
+# 预发布标签（v0.3.0-rc.1）只推送对应 tag 的镜像和预发布 Release，不更新 latest 与 latest.json。
+#
+# 需要的配置（Settings → Secrets and variables → Actions）：
+#   Variables: DOCKERHUB_NAMESPACE（可选，默认 echo2341）
+#   Secrets:   DOCKERHUB_USERNAME、DOCKERHUB_TOKEN（Docker Hub Access Token）、CATALOG_SIGNING_KEY
+#   Environment: catalog-signing（sign 与 latest-json 使用，持有 CATALOG_SIGNING_KEY）
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: go vet ./...
+      - run: go test -race ./... -count=1
+      - run: go run ./cmd/catalogctl validate --dir catalog
+
+  build:
+    name: Build release archives
+    needs: test
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.vars.outputs.version }}
+      prerelease: ${{ steps.vars.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Resolve version
+        id: vars
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          case "$version" in *-*) prerelease=true ;; *) prerelease=false ;; esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+
+      - name: Build release archives
+        env:
+          VERSION: ${{ steps.vars.outputs.version }}
+          UPDATE_REPO: ${{ github.repository }}
+        run: ./build.sh --archive
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-artifacts
+          path: release/
+          if-no-files-found: error
+
+  sign:
+    name: Sign SHA256SUMS
+    needs: build
+    runs-on: ubuntu-latest
+    environment: catalog-signing
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-artifacts
+          path: release
+
+      - name: Verify downloads and sign checksums
+        env:
+          CATALOG_SIGNING_KEY: ${{ secrets.CATALOG_SIGNING_KEY }}
+        run: |
+          (cd release && sha256sum -c SHA256SUMS)
+          go run ./cmd/catalogctl sign --file release/SHA256SUMS
+          go run ./cmd/catalogctl verify --file release/SHA256SUMS
+
+      - name: Upload checksum signature
+        uses: actions/upload-artifact@v4
+        with:
+          name: checksums
+          path: release/SHA256SUMS.sig
+          if-no-files-found: error
+
+  image:
+    name: Build and push image
+    needs: build
+    runs-on: ubuntu-latest
+    outputs:
+      dockerhub: ${{ steps.vars.outputs.dockerhub }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-artifacts
+          path: release
+
+      - name: Resolve names
+        id: vars
+        run: |
+          namespace="${{ vars.DOCKERHUB_NAMESPACE }}"
+          namespace="${namespace:-echo2341}"
+          owner="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          echo "dockerhub=$namespace/1nas-tools" >> "$GITHUB_OUTPUT"
+          echo "ghcr=ghcr.io/$owner/1nas-tools" >> "$GITHUB_OUTPUT"
+
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: |
+            ${{ steps.vars.outputs.dockerhub }}
+            ${{ steps.vars.outputs.ghcr }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ needs.build.outputs.prerelease == 'false' }}
+            type=raw,value=latest,enable=${{ needs.build.outputs.prerelease == 'false' }}
+          labels: |
+            org.opencontainers.image.licenses=PolyForm-Noncommercial-1.0.0
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile.release
+          target: runtime
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ needs.build.outputs.version }}
+            UPDATE_REPO=${{ github.repository }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: true
+          sbom: true
+
+  release:
+    name: Create GitHub Release
+    needs: [build, sign, image]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-artifacts
+          path: release
+
+      - name: Download checksum signature
+        uses: actions/download-artifact@v4
+        with:
+          name: checksums
+          path: release
+
+      - name: Render release notes
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          REPO: ${{ github.repository }}
+          IMAGE: ${{ needs.image.outputs.dockerhub }}:${{ needs.build.outputs.version }}
+        run: |
+          sed -e "s|@VERSION@|${VERSION}|g" \
+              -e "s|@REPO@|${REPO}|g" \
+              -e "s|@IMAGE@|${IMAGE}|g" \
+              deploy/release-notes.tmpl > "$RUNNER_TEMP/notes.md"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          flags=(--verify-tag --title "1NAS-TOOLS ${VERSION}" --notes-file "$RUNNER_TEMP/notes.md")
+          if [ "${{ needs.build.outputs.prerelease }}" = "true" ]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" "${flags[@]}"
+
+      - name: Upload release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          files=(
+            "release/1nas-tools_${VERSION}_linux_amd64.tar.gz"
+            "release/1nas-tools_${VERSION}_linux_arm64.tar.gz"
+            "release/SHA256SUMS"
+            "release/SHA256SUMS.sig"
+            "deploy/docker-compose.yml"
+            "deploy/.env.example"
+          )
+          if [ -f deploy/install.sh ]; then files+=(deploy/install.sh); fi
+          gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+
+  dockerhub-readme:
+    needs: [build, image]
+    if: needs.build.outputs.prerelease == 'false'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: peter-evans/dockerhub-description@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: ${{ needs.image.outputs.dockerhub }}
+          short-description: 家庭 NAS 的 Docker 应用桌面（源码公开，非商业许可）
+          readme-filepath: ./README.md
+          enable-url-completion: true
+
+  latest-json:
+    name: Publish panel/latest.json
+    needs: [build, image, release, sign]
+    if: needs.build.outputs.prerelease == 'false'
+    runs-on: ubuntu-latest
+    environment: catalog-signing
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-artifacts
+          path: release
+
+      - name: Download checksum signature
+        uses: actions/download-artifact@v4
+        with:
+          name: checksums
+          path: release
+
+      - name: Write and sign panel/latest.json
+        env:
+          CATALOG_SIGNING_KEY: ${{ secrets.CATALOG_SIGNING_KEY }}
+          VERSION: ${{ needs.build.outputs.version }}
+          REPO: ${{ github.repository }}
+          IMAGE: ${{ needs.image.outputs.dockerhub }}:${{ needs.build.outputs.version }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir -p out
+          sums=release/SHA256SUMS
+          amd64_name="1nas-tools_${VERSION}_linux_amd64.tar.gz"
+          arm64_name="1nas-tools_${VERSION}_linux_arm64.tar.gz"
+          amd64_sha="$(awk -v n="$amd64_name" '$2 == n { print $1; exit }' "$sums")"
+          arm64_sha="$(awk -v n="$arm64_name" '$2 == n { print $1; exit }' "$sums")"
+          if [ -z "$amd64_sha" ] || [ -z "$arm64_sha" ]; then
+            echo "::error::SHA256SUMS 中缺少本次架构的压缩包"
+            exit 1
+          fi
+          amd64_size="$(stat -c %s "release/$amd64_name")"
+          arm64_size="$(stat -c %s "release/$arm64_name")"
+          base="https://github.com/${REPO}/releases/download/${TAG}"
+          jq -n \
+            --arg version "$VERSION" \
+            --arg publishedAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg notesUrl "https://github.com/${REPO}/releases/tag/${TAG}" \
+            --arg image "$IMAGE" \
+            --arg upgradeDocker "docker compose pull && docker compose up -d" \
+            --arg upgradeNative "curl -fsSL https://raw.githubusercontent.com/${REPO}/main/deploy/install.sh | sudo sh -s -- update" \
+            --arg base "$base" \
+            --arg amd64Name "$amd64_name" --arg amd64Sha "$amd64_sha" --argjson amd64Size "$amd64_size" \
+            --arg arm64Name "$arm64_name" --arg arm64Sha "$arm64_sha" --argjson arm64Size "$arm64_size" \
+            '{
+              version: $version,
+              publishedAt: $publishedAt,
+              notesUrl: $notesUrl,
+              image: $image,
+              upgradeCommand: $upgradeDocker,
+              upgradeCommands: {
+                docker: $upgradeDocker,
+                native: $upgradeNative
+              },
+              assets: {
+                linux_amd64: { name: $amd64Name, url: ($base + "/" + $amd64Name), sha256: $amd64Sha, size: $amd64Size },
+                linux_arm64: { name: $arm64Name, url: ($base + "/" + $arm64Name), sha256: $arm64Sha, size: $arm64Size }
+              },
+              checksums: {
+                url: ($base + "/SHA256SUMS"),
+                signatureUrl: ($base + "/SHA256SUMS.sig")
+              },
+              prerelease: false
+            }' > out/latest.json
+          go run ./cmd/catalogctl sign --file out/latest.json
+
+      - name: Publish to gh-pages
+        run: |
+          git fetch origin gh-pages --depth=1
+          git worktree add pages origin/gh-pages
+          git -C pages checkout -B gh-pages
+          mkdir -p pages/panel
+          cp out/latest.json out/latest.json.sig pages/panel/
+          cd pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add panel
+          git commit -m "panel ${VERSION}" || exit 0
+          git push origin gh-pages
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+
+      - name: Purge jsDelivr cache
+        continue-on-error: true
+        run: |
+          for file in latest.json latest.json.sig; do
+            curl -fsS "https://purge.jsdelivr.net/gh/${{ github.repository }}@gh-pages/panel/$file" >/dev/null
+          done

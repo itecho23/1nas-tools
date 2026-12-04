@@ -1,0 +1,57 @@
+id: navidrome
+name: "Navidrome"
+version: "0.54.3"
+category: media
+description: 轻量音乐流媒体服务器，兼容 Subsonic 协议，为整个音乐库提供网页与移动端播放。
+tags: [music, streaming, subsonic]
+source: https://github.com/navidrome/navidrome
+license: GPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data, music]
+
+ports:
+  web:
+    container: 4533
+    prefer: 4533
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/data"
+    mode: rw
+    required: true
+    create: true
+  music:
+    target: /music
+    type: bind
+    default: "${STORAGE}/music"
+    mode: ro
+    required: true
+    hardlink_group: media
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /ping
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

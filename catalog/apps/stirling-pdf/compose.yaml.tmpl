@@ -1,0 +1,31 @@
+# stirling-pdf 部署模板（frooodle/s-pdf:0.36.6）。
+# 仅允许 docs/product/v1-solution-design.md §4.1 中的白名单变量：
+# INSTANCE_ID / INSTANCE_NAME / APP_ID / APP_VERSION / APPDATA / DATA_ROOT
+# STORAGE / HOST_UID / HOST_GID / TZ / PORT:<name> / MOUNT:<name> /
+# SECRET:<name> / HOST_IP / LAN_IP（渲染时以花括号包裹）。
+services:
+  stirling-pdf:
+    image: frooodle/s-pdf:0.36.6
+    container_name: ${INSTANCE_NAME}
+    restart: unless-stopped
+    environment:
+      - TZ=${ENV:TZ}
+      - DOCKER_ENABLE_SECURITY=${ENV:DOCKER_ENABLE_SECURITY}
+    ports:
+      - "${HOST_IP}:${PORT:web}:8080/tcp"
+    volumes:
+      - "${MOUNT:configs}:/configs:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s

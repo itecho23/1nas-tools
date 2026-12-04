@@ -1,0 +1,57 @@
+id: filebrowser
+name: "FileBrowser"
+version: "2.31.2"
+category: storage
+description: 轻量网页文件管理器，支持上传下载、在线预览、多用户权限与分享链接，适合管理共享目录。
+tags: [files, webdav, share]
+source: https://github.com/filebrowser/filebrowser
+license: Apache-2.0
+icon: icon.svg
+arch: [amd64, arm64, arm]
+min_memory_mb: 128
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config, files]
+
+ports:
+  web:
+    container: 80
+    prefer: 8088
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /database
+    type: bind
+    default: "${APPDATA}/filebrowser"
+    mode: rw
+    required: true
+    create: true
+  files:
+    target: /srv
+    type: bind
+    default: "${APPDATA}/files"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /health
+  timeout: 90s
+
+backup:
+  paths: [config]
+
+compose: compose.yaml.tmpl

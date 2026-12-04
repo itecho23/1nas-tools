@@ -1,0 +1,19 @@
+id: istoreos
+name: iStoreOS
+tier: 1
+detect:
+  files: [/host/etc/istoreos_release, /host/etc/openwrt_release]
+  contains: ["iStoreOS"]
+paths:
+  storage: [/mnt]
+  appdata: /mnt/sda1/app-panel/appdata
+reserved_ports: [53, 80, 443]
+docker:
+  socket: /var/run/docker.sock
+  data_root_warning: "overlay 空间小，data-root 应放在外置 ext4/btrfs"
+firewall: fw4
+doctor:
+  - check_overlay_space
+  - check_fw4_forward
+  - check_dns_loopback
+  - check_mtu

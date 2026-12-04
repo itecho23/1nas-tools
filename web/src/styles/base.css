@@ -1,0 +1,526 @@
+/* ============================================================
+   CasaOS personal cloud desktop — base
+   ============================================================ */
+
+@font-face {
+  font-family: "Manrope";
+  src: url("/fonts/Manrope.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+/* Inter：与 SF Pro 字形最接近的开源字体（SIL OFL 1.1）。
+   macOS / iOS 上仍优先使用系统 SF Pro，只有 Windows、Linux、Android 才会用到它。 */
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/inter-latin-wght.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("/fonts/ibm-plex-sans-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/fonts/ibm-plex-mono-400-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/fonts/ibm-plex-mono-500-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+}
+
+:root {
+  /* Apple 字体栈：
+     - 西文：SF Pro（Apple 设备）→ Inter（随包，非 Apple 设备上最接近 SF）
+     - 中文：苹方 → 思源黑体 / Noto Sans SC → 微软雅黑 UI
+     中文字体放在 Inter 之后，西文与数字始终由 SF / Inter 渲染，中文再回落到最接近苹方的黑体。 */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", "PingFang SC",
+    "Hiragino Sans GB", "Source Han Sans SC", "Noto Sans SC", "Noto Sans CJK SC", "Microsoft YaHei UI",
+    "Microsoft YaHei", system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "PingFang SC", "Hiragino Sans GB",
+    "Source Han Sans SC", "Noto Sans SC", "Noto Sans CJK SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui,
+    sans-serif;
+  --font-mono: "SF Mono", ui-monospace, "SFMono-Regular", Menlo, "IBM Plex Mono", Consolas, monospace;
+  --radius-card: var(--radius-xl);
+  --radius-window: var(--radius-2xl);
+
+  /* 动态数值一律等宽数字，避免实时刷新时宽度抖动 */
+  --font-numeric: tabular-nums;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* OS 外层永不出滚动条：视口高度锁死，滚动只发生在应用窗口 / 页面内部。
+   登录页与首次设置在极矮屏（< 560px）下放开外层滚动，避免表单被截断。 */
+html,
+body,
+#app {
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+@media (max-height: 560px) {
+  html,
+  body,
+  #app {
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+}
+
+html {
+  background: var(--desktop-base);
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  background: var(--desktop-backdrop);
+  background-color: var(--desktop-base);
+  color: var(--on-glass);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  letter-spacing: -0.006em;
+  text-rendering: optimizeLegibility;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* 主题切换：在 <html> 上做一次极短的暗场过渡，避免整页硬切。
+   遮罩固定为中性深色（不随主题切换），黑/白主题互切观感一致。 */
+html::before {
+  position: fixed;
+  z-index: 9999;
+  inset: 0;
+  background: #0b0c0f;
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* 切换开始时快速压暗到 28%（60ms），随后主题 token 在两个亚帧内替换，
+   再由 320ms 的 ease-out 揭示新主题。 */
+html.is-theme-switching::before {
+  opacity: 0.28;
+  transition: opacity 60ms linear;
+}
+
+html.is-theme-revealing::before {
+  transition: opacity var(--dur-sheet) var(--ease-out);
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-display);
+}
+
+input,
+textarea {
+  font-variant-numeric: tabular-nums;
+}
+
+img {
+  -webkit-user-drag: none;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+button {
+  color: inherit;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+code,
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+code {
+  font-size: 12px;
+}
+
+::selection {
+  background: var(--selection-bg);
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid rgb(var(--blue-rgb) / 0.68);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--overlay-rgb) / 0.2) transparent;
+}
+
+/* macOS 覆盖式细滚动条：悬浮时加粗，静止时几乎隐形 */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  min-height: 40px;
+  border: 3px solid transparent;
+  border-radius: var(--radius-pill);
+  background: rgb(var(--overlay-rgb) / 0.2);
+  background-clip: content-box;
+  transition: background-color var(--dur-base) var(--ease-out);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  border-width: 2px;
+  background: rgb(var(--overlay-rgb) / 0.34);
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:active {
+  background: rgb(var(--overlay-rgb) / 0.44);
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.text-muted {
+  color: var(--on-glass-2) !important;
+}
+
+.text-dim {
+  color: var(--on-glass-3) !important;
+}
+
+.text-blue {
+  color: var(--blue) !important;
+}
+
+.text-green {
+  color: var(--green) !important;
+}
+
+.text-amber {
+  color: var(--amber) !important;
+}
+
+.text-red {
+  color: var(--red) !important;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================
+   Naive UI 与 OS 外壳融合
+   - 仅对 transform / opacity 做高频过渡，颜色过渡统一 ease-out
+   - 材质统一使用三层毛玻璃 + 发丝描边 + 顶部内高光
+   ============================================================ */
+.n-button {
+  position: relative;
+  font-family: var(--font-sans);
+  font-weight: 500;
+  letter-spacing: -0.006em;
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out), box-shadow var(--dur-base) var(--ease-out),
+    transform var(--dur-fast) var(--ease-apple);
+  will-change: transform;
+}
+
+.n-button:not(.n-button--disabled):active {
+  transform: scale(var(--press-scale-soft));
+}
+
+.n-button .n-button__content {
+  gap: 6px;
+}
+
+.n-button--primary-type {
+  box-shadow: var(--bevel-top-strong), 0 1px 2px rgb(var(--blue-rgb) / 0.24), 0 8px 18px -10px rgb(var(--blue-rgb) / 0.6);
+}
+
+.n-button--primary-type:not(.n-button--disabled):hover {
+  box-shadow: var(--bevel-top-strong), 0 1px 2px rgb(var(--blue-rgb) / 0.28), 0 10px 24px -10px rgb(var(--blue-rgb) / 0.7);
+  filter: brightness(1.04);
+}
+
+/*
+ * 注意：Naive UI 的浮层颜色（Popover / Dropdown / Select 菜单 / Modal 垫层）
+ * 由 theme.ts 的 themeOverrides 统一输出。这里不再用透明背景覆盖，
+ * 避免黑主题下浮层变成"透底黑卡片"。
+ */
+.n-card {
+  box-shadow: none !important;
+}
+
+.n-popover,
+.n-dropdown-menu,
+.n-modal .n-card {
+  backdrop-filter: blur(var(--blur-popover)) saturate(var(--saturate-glass));
+  -webkit-backdrop-filter: blur(var(--blur-popover)) saturate(var(--saturate-glass));
+  box-shadow: var(--bevel-top), var(--elevation-3) !important;
+}
+
+.n-popover {
+  border: 1px solid var(--hairline);
+}
+
+.n-popover-arrow-wrapper .n-popover-arrow {
+  display: none;
+}
+
+.n-drawer .n-drawer-content {
+  border-left: 1px solid var(--hairline);
+  box-shadow: -1px 0 0 var(--hairline-soft), var(--elevation-4);
+  backdrop-filter: blur(var(--blur-window)) saturate(var(--saturate-glass));
+  -webkit-backdrop-filter: blur(var(--blur-window)) saturate(var(--saturate-glass));
+}
+
+/* 抽层（sheet）进出场：从右侧滑入 + 轻微缩放 */
+.n-drawer {
+  transition-property: transform, box-shadow;
+  transition-timing-function: var(--ease-sheet) !important;
+  transition-duration: var(--dur-sheet) !important;
+}
+
+.n-drawer-mask {
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+
+.n-drawer .n-drawer-header,
+.n-drawer .n-drawer-footer {
+  border-color: var(--hairline-soft);
+}
+
+.n-drawer .n-drawer-header__main {
+  letter-spacing: -0.01em;
+}
+
+/* 模态：垫层快速淡入（不与内容动画叠加迟缓） */
+.n-modal-mask,
+.n-modal-body-wrapper .n-modal-container > .n-modal-mask {
+  background: var(--scrim-strong) !important;
+  backdrop-filter: blur(6px) saturate(var(--saturate-soft));
+  -webkit-backdrop-filter: blur(6px) saturate(var(--saturate-soft));
+}
+
+.n-modal-mask {
+  transition-duration: 360ms !important;
+  transition-timing-function: var(--ease-out) !important;
+}
+
+.n-modal .n-card {
+  border: 1px solid var(--hairline);
+  box-shadow: var(--bevel-top-strong), var(--elevation-4) !important;
+  transform-origin: 50% 40%;
+}
+
+.n-modal .n-card__content {
+  line-height: 1.6;
+}
+
+/* 消息：胶囊化 + 毛玻璃 */
+.n-message {
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-pill) !important;
+  backdrop-filter: blur(var(--blur-popover)) saturate(var(--saturate-glass));
+  -webkit-backdrop-filter: blur(var(--blur-popover)) saturate(var(--saturate-glass));
+  box-shadow: var(--bevel-top), var(--elevation-2) !important;
+  transition: transform var(--dur-sheet) var(--ease-spring), opacity var(--dur-base) var(--ease-out);
+}
+
+.n-message-wrapper .n-message .n-message__content {
+  letter-spacing: -0.004em;
+}
+
+.n-input,
+.n-input-number,
+.n-base-selection {
+  transition: box-shadow var(--dur-base) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+
+.n-switch {
+  transition: background-color var(--dur-base) var(--ease-out);
+}
+
+.n-switch .n-switch__button-wrapper {
+  transition: transform var(--dur-base) var(--ease-spring);
+}
+
+.n-switch .n-switch__button {
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.18), 0 2px 6px -1px rgb(0 0 0 / 0.14), inset 0 1px 0 rgb(255 255 255 / 0.7);
+}
+
+.n-checkbox .n-checkbox-box {
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-spring);
+}
+
+.n-checkbox:active .n-checkbox-box {
+  transform: scale(0.9);
+}
+
+.n-checkbox .n-checkbox-box__border {
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.n-progress .n-progress-graph-line-fill {
+  transition: background-color var(--dur-base) var(--ease-out), filter var(--dur-base) var(--ease-out);
+}
+
+.n-steps .n-step-indicator {
+  transition: background-color var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out),
+    color var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-spring);
+}
+
+.n-steps .n-step-indicator:not(.n-step-indicator--wait) {
+  transform: scale(1.02);
+}
+
+.n-steps .n-step-splitor {
+  transition: background-color var(--dur-sheet) var(--ease-out);
+}
+
+.n-dropdown-option-body {
+  border-radius: var(--radius-sm);
+  transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out);
+}
+
+.n-popselect-menu .n-base-select-option {
+  border-radius: var(--radius-sm);
+  transition: background-color var(--dur-micro) var(--ease-out);
+}
+
+.n-tooltip .n-tooltip__content-inner {
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+.n-modal .n-scrollbar,
+.n-drawer .n-scrollbar {
+  scrollbar-width: thin;
+}
+
+/* 全局：跟随系统"减弱动态效果"（prefers-reduced-motion）。
+   非关键动画（弹入、旋转、指示器滑动）在 motion.css 中各自处理。 */
+
+.n-data-table .n-data-table-th {
+  font-family: var(--font-sans) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+}
+
+.n-data-table .n-data-table-td {
+  font-size: 13px;
+}
+
+.n-data-table .n-data-table-tr:last-child .n-data-table-td {
+  border-bottom: 0 !important;
+}
+
+.n-data-table .n-data-table-empty {
+  padding: 44px 20px;
+  color: var(--on-glass-3);
+  font-size: 13px;
+}
+
+.n-drawer .n-drawer-content {
+  backdrop-filter: blur(28px) saturate(130%);
+  -webkit-backdrop-filter: blur(28px) saturate(130%);
+  border-left: 1px solid var(--glass-border);
+}
+
+.n-drawer .n-drawer-header,
+.n-drawer .n-drawer-footer {
+  border-color: rgb(var(--overlay-rgb) / 0.1);
+}
+
+.n-modal .n-card {
+  backdrop-filter: blur(30px) saturate(130%);
+  -webkit-backdrop-filter: blur(30px) saturate(130%);
+}
+
+.n-popover {
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(24px) saturate(130%);
+  -webkit-backdrop-filter: blur(24px) saturate(130%);
+}
+
+.n-message {
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(20px);
+}
+
+.n-input .n-input__input-el,
+.n-input .n-input__textarea-el {
+  font-family: var(--font-sans);
+}
+
+.n-base-selection {
+  font-family: var(--font-sans);
+}

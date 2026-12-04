@@ -1,0 +1,37 @@
+# moviepilot 部署模板（jxxghp/moviepilot-v2:2.6.1）。
+# 仅允许 docs/product/v1-solution-design.md §4.1 中的白名单变量：
+# INSTANCE_ID / INSTANCE_NAME / APP_ID / APP_VERSION / APPDATA / DATA_ROOT
+# STORAGE / HOST_UID / HOST_GID / TZ / PORT:<name> / MOUNT:<name> /
+# SECRET:<name> / HOST_IP / LAN_IP（渲染时以花括号包裹）。
+services:
+  moviepilot:
+    image: jxxghp/moviepilot-v2:2.6.1
+    container_name: ${INSTANCE_NAME}
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      - PUID=${HOST_UID}
+      - PGID=${HOST_GID}
+      - TZ=${TZ}
+      - SUPERUSER=${SECRET:SUPERUSER}
+      - SUPERUSER_PASSWORD=${SECRET:SUPERUSER_PASSWORD}
+    ports:
+      - "${HOST_IP}:${PORT:web}:3000/tcp"
+    volumes:
+      - "${MOUNT:config}:/config:rw"
+      - "${MOUNT:media}:/media:rw"
+      - "${MOUNT:downloads}:/downloads:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
