@@ -1,0 +1,162 @@
+{
+  "schema": 1,
+  "version": "2026.12.1",
+  "publishedAt": "2026-12-04T02:06:01Z",
+  "bundle": {
+    "path": "catalog-2026.12.1.tar.gz",
+    "size": 66234,
+    "sha256": "0e5569350244444a8db055980145ab01e5ab99e6954c44a4709be85cf7ff60ea"
+  },
+  "apps": [
+    {
+      "id": "adguard-home",
+      "name": "AdGuard Home",
+      "version": "0.107.52",
+      "category": "network"
+    },
+    {
+      "id": "audiobookshelf",
+      "name": "Audiobookshelf",
+      "version": "2.17.5",
+      "category": "media"
+    },
+    {
+      "id": "ddns-go",
+      "name": "DDNS-Go",
+      "version": "6.7.7",
+      "category": "network"
+    },
+    {
+      "id": "dozzle",
+      "name": "Dozzle",
+      "version": "8.5.3",
+      "category": "monitoring"
+    },
+    {
+      "id": "filebrowser",
+      "name": "FileBrowser",
+      "version": "2.31.2",
+      "category": "storage"
+    },
+    {
+      "id": "gitea",
+      "name": "Gitea",
+      "version": "1.22.6",
+      "category": "productivity"
+    },
+    {
+      "id": "home-assistant",
+      "name": "Home Assistant",
+      "version": "2024.12.5",
+      "category": "home"
+    },
+    {
+      "id": "homepage",
+      "name": "Homepage",
+      "version": "0.10.9",
+      "category": "tools"
+    },
+    {
+      "id": "it-tools",
+      "name": "IT Tools",
+      "version": "2024.10.22",
+      "category": "tools"
+    },
+    {
+      "id": "jellyfin",
+      "name": "Jellyfin",
+      "version": "10.10.3",
+      "category": "media"
+    },
+    {
+      "id": "komga",
+      "name": "Komga",
+      "version": "1.19.0",
+      "category": "media"
+    },
+    {
+      "id": "memos",
+      "name": "Memos",
+      "version": "0.22.5",
+      "category": "productivity"
+    },
+    {
+      "id": "metube",
+      "name": "MeTube",
+      "version": "2024.11.6",
+      "category": "downloads"
+    },
+    {
+      "id": "moviepilot",
+      "name": "MoviePilot",
+      "version": "2.6.1",
+      "category": "media"
+    },
+    {
+      "id": "n8n",
+      "name": "n8n",
+      "version": "1.72.1",
+      "category": "automation"
+    },
+    {
+      "id": "navidrome",
+      "name": "Navidrome",
+      "version": "0.54.3",
+      "category": "media"
+    },
+    {
+      "id": "nginx-proxy-manager",
+      "name": "Nginx Proxy Manager",
+      "version": "2.11.3",
+      "category": "network"
+    },
+    {
+      "id": "openlist",
+      "name": "OpenList",
+      "version": "4.0.0",
+      "category": "storage"
+    },
+    {
+      "id": "qbittorrent",
+      "name": "qBittorrent",
+      "version": "4.6.7",
+      "category": "downloads"
+    },
+    {
+      "id": "qinglong",
+      "name": "青龙面板",
+      "version": "2.18.2",
+      "category": "automation"
+    },
+    {
+      "id": "stirling-pdf",
+      "name": "Stirling PDF",
+      "version": "0.36.6",
+      "category": "productivity"
+    },
+    {
+      "id": "syncthing",
+      "name": "Syncthing",
+      "version": "1.28.1",
+      "category": "storage"
+    },
+    {
+      "id": "transmission",
+      "name": "Transmission",
+      "version": "4.0.6",
+      "category": "downloads"
+    },
+    {
+      "id": "uptime-kuma",
+      "name": "Uptime Kuma",
+      "version": "1.23.16",
+      "category": "monitoring"
+    },
+    {
+      "id": "vaultwarden",
+      "name": "Vaultwarden",
+      "version": "1.32.4",
+      "category": "security"
+    }
+  ]
+}
