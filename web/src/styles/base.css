@@ -524,3 +524,72 @@ code {
 .n-base-selection {
   font-family: var(--font-sans);
 }
+
+/* ============================================================
+   全局无障碍兜底（liquid-glass.md › Review checklist #5 & accessibility.md）
+   - 降低透明度（prefers-reduced-transparency: reduce）：去掉 backdrop-filter，改为实色底板
+   - 增强对比度（prefers-contrast: more）：提高描边与次级文字对比度
+   ============================================================ */
+
+@media (prefers-reduced-transparency: reduce) {
+  .casa-topbar,
+  .window-sidebar,
+  .ac-header,
+  .widget-card,
+  .desktop-search,
+  .desktop-dock,
+  .dock-item__label,
+  .mobile-widgets-trigger,
+  .ac-install--on-art,
+  .n-drawer .n-drawer-content,
+  .n-modal .n-card,
+  .n-popover,
+  .n-dropdown-menu,
+  .n-message,
+  .fm-sheet,
+  .wizard-modal {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .casa-topbar,
+  .ac-header {
+    background: #1c1c1e !important;
+  }
+
+  .window-sidebar {
+    background: #232326 !important;
+  }
+
+  .widget-card,
+  .desktop-search,
+  .desktop-dock,
+  .mobile-widgets-trigger {
+    background: #222225 !important;
+  }
+
+  .n-message,
+  .n-popover,
+  .n-dropdown-menu {
+    background: #2c2c2e !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --aw-border-3: rgba(255, 255, 255, 0.24);
+    --list-separator: rgba(255, 255, 255, 0.22);
+    --hairline: rgba(255, 255, 255, 0.26);
+    --hairline-soft: rgba(255, 255, 255, 0.2);
+    --aw-text-2: #d1d1d6;
+    --aw-text-3: #b0b0b8;
+  }
+
+  .set-card,
+  .widget-card,
+  .desktop-search,
+  .desktop-dock,
+  .login-card {
+    border-color: rgba(255, 255, 255, 0.28) !important;
+  }
+}

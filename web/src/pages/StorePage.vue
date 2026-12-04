@@ -18,7 +18,6 @@ import {
   List,
   LoaderCircle,
   Package,
-  PackagePlus,
   Plus,
   Search,
   Shield,
@@ -202,6 +201,20 @@ function capsuleLabel(app: CatalogApp): string {
   if (tone === "is-installed") return "打开";
   if (tone === "is-bad") return "不兼容";
   return "获取";
+}
+
+function formatAppVersion(version: string): string {
+  const v = version.trim();
+  if (!v) return "";
+  return /^v/i.test(v) ? v : `v${v}`;
+}
+
+/** 精选卡底部副信息：避免重复展示顶部已出现的应用名与分类，改为版本与部署状态。 */
+function featuredSubline(app: CatalogApp): string {
+  if (installedInstance(app.id)) return "已安装";
+  if (app.compatibility.status === "compatible_with_warnings") return "部署前需确认提示";
+  if (app.compatibility.status === "incompatible") return "当前环境不兼容";
+  return "一键部署";
 }
 
 function isCustomInstance(item: { source?: string; custom?: unknown } | undefined | null): boolean {
@@ -400,12 +413,8 @@ watch(
           </div>
 
           <div class="window-sidebar__section window-sidebar__section--links">
-            <div class="window-sidebar__heading">管理</div>
+            <div class="window-sidebar__heading">前往</div>
             <div class="window-sidebar__list">
-              <button class="set-nav__item ac-sidebar__create" type="button" @click="openCreate">
-                <PackagePlus :size="16" :stroke-width="1.8" class="window-sidebar__glyph" aria-hidden="true" />
-                <span class="set-nav__label">新增自定义应用</span>
-              </button>
               <button class="set-nav__item" type="button" title="前往启动台" @click="goApps">
                 <LayoutGrid :size="16" :stroke-width="1.8" class="window-sidebar__glyph" aria-hidden="true" />
                 <span class="set-nav__label">启动台</span>
@@ -532,9 +541,9 @@ watch(
                 </span>
                 <span class="ac-feature__lockup">
                   <AppIcon :id="app.id" :size="40" alt="" aria-hidden="true" />
-                  <span class="ac-feature__lockup-copy" aria-hidden="true">
-                    <strong>{{ app.name }}</strong>
-                    <span>{{ categoryLabel(app.category) }}</span>
+                  <span class="ac-feature__lockup-copy">
+                    <strong>{{ formatAppVersion(app.version) || "内置应用" }}</strong>
+                    <span>{{ featuredSubline(app) }}</span>
                   </span>
                   <span class="ac-install ac-install--on-art" :class="appStatusClass(app)">{{ capsuleLabel(app) }}</span>
                 </span>
@@ -549,8 +558,7 @@ watch(
 
           <div v-if="loading && !catalogState.apps.length" class="ac-empty" role="status">
             <LoaderCircle :size="22" class="ac-empty__glyph set-spin" aria-hidden="true" />
-            <strong>正在读取真实应用目录…</strong>
-            <code>GET /api/v1/catalog/apps</code>
+            <strong>正在读取应用目录…</strong>
           </div>
           <!-- App Store 排行行：整行与胶囊都调用 openApp -->
           <div

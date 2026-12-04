@@ -1571,9 +1571,11 @@ void loadRoots();
               v-if="!readOnly && hasRoots"
               class="set-btn set-btn--primary fm-upload-btn"
               type="button"
+              aria-label="上传文件"
+              title="上传文件"
               @click="triggerUpload"
             >
-              <Upload :size="13" />
+              <Upload :size="13" aria-hidden="true" />
               <span>上传</span>
             </button>
             <span v-else-if="readOnly" class="fm-ro-pill" title="该位置为只读">

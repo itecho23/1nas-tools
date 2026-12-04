@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { NButton, NInput } from "naive-ui";
-import { ArrowRight, Eye, EyeOff, LockKeyhole, UserRound } from "lucide-vue-next";
+import { NButton, NInput, type InputInst } from "naive-ui";
+import { Eye, EyeOff, LockKeyhole, ShieldAlert, UserRound } from "lucide-vue-next";
 import { apiErrorMessage } from "@/api/client";
 import { authState, login } from "@/stores/auth";
 import BrandMark from "@/components/BrandMark.vue";
+import { formatMenuBarDate, formatTime } from "@/utils/format";
 
 const route = useRoute();
 const router = useRouter();
@@ -17,13 +18,28 @@ const form = reactive({
 const error = ref("");
 const showPassword = ref(false);
 const submitting = ref(false);
+const usernameRef = ref<InputInst | null>(null);
+const passwordRef = ref<InputInst | null>(null);
 
-const versionLabel = computed(() => (authState.version ? `管理器 v${authState.version}` : "本机管理器"));
+const now = ref(new Date());
+let clockTimer: ReturnType<typeof setTimeout> | undefined;
+
+const timeText = computed(() => formatTime(now.value));
+const dateText = computed(() => formatMenuBarDate(now.value));
+const versionText = computed(() => (authState.version ? `v${authState.version}` : ""));
+
+function scheduleClock() {
+  const delay = 60_000 - (Date.now() % 60_000) + 20;
+  clockTimer = setTimeout(() => {
+    now.value = new Date();
+    scheduleClock();
+  }, delay);
+}
 
 async function submit() {
   error.value = "";
   if (!form.username.trim() || !form.password) {
-    error.value = "请输入用户名和密码";
+    error.value = "请输入管理员账户和密码";
     return;
   }
   submitting.value = true;
@@ -37,86 +53,313 @@ async function submit() {
     submitting.value = false;
   }
 }
+
+onMounted(() => {
+  scheduleClock();
+  // 用户名已预填时直接聚焦密码框，打开登录页就能直接输入密码回车。
+  void nextTick(() => {
+    if (form.username.trim()) passwordRef.value?.focus();
+    else usernameRef.value?.focus();
+  });
+});
+
+onBeforeUnmount(() => {
+  if (clockTimer) clearTimeout(clockTimer);
+});
 </script>
 
 <template>
   <div class="login-screen">
-    <header class="login-topbar">
-      <div class="login-brand">
-        <BrandMark />
-        <span><strong>1NAS-TOOLS</strong></span>
+    <!-- 与桌面一致的 30px 通透菜单栏，登录后视觉无缝衔接 -->
+    <header class="casa-topbar login-topbar">
+      <div class="topbar-left">
+        <span class="casa-brand login-topbar__brand">
+          <BrandMark />
+          <span class="casa-brand__name">1NAS-TOOLS</span>
+        </span>
       </div>
-      <span class="login-topbar__meta">{{ versionLabel }}</span>
+      <div class="topbar-right">
+        <span class="topbar-clock" :title="now.toLocaleString('zh-CN', { hour12: false })">
+          <span class="topbar-clock__date">{{ dateText }}</span>
+          <span class="topbar-clock__time">{{ timeText }}</span>
+        </span>
+      </div>
     </header>
 
     <main class="login-main">
-      <section class="login-card glass-card">
-        <div class="login-symbol"><LockKeyhole :size="24" /></div>
-        <h1>登录到 1NAS-TOOLS</h1>
-        <p class="login-lead">使用本机管理员账户进入个人云桌面。会话保存在 HttpOnly Cookie 中。</p>
+      <section class="login-card" aria-labelledby="login-heading">
+        <div class="login-head">
+          <img class="login-mark" src="/favicon.svg" alt="" aria-hidden="true" />
+          <h1 id="login-heading">1NAS-TOOLS</h1>
+          <p class="login-lead">输入管理员密码以进入桌面</p>
+        </div>
+
         <form class="login-form" @submit.prevent="submit">
           <label class="login-field">
-            <span>管理员用户名</span>
-            <NInput v-model:value="form.username" placeholder="admin" autofocus>
-              <template #prefix><UserRound :size="14" /></template>
+            <span>管理员账户</span>
+            <NInput
+              ref="usernameRef"
+              v-model:value="form.username"
+              size="large"
+              placeholder="admin"
+              :input-props="{ autocomplete: 'username', autocapitalize: 'off', spellcheck: 'false' }"
+            >
+              <template #prefix><UserRound :size="15" aria-hidden="true" /></template>
             </NInput>
           </label>
+
           <label class="login-field">
             <span>密码</span>
             <div class="login-password">
-              <NInput v-model:value="form.password" :type="showPassword ? 'text' : 'password'" placeholder="输入管理员密码" @keyup.enter="submit">
-                <template #prefix><LockKeyhole :size="14" /></template>
+              <NInput
+                ref="passwordRef"
+                v-model:value="form.password"
+                size="large"
+                :type="showPassword ? 'text' : 'password'"
+                placeholder="输入管理员密码"
+                :input-props="{ autocomplete: 'current-password' }"
+                @keyup.enter="submit"
+              >
+                <template #prefix><LockKeyhole :size="15" aria-hidden="true" /></template>
               </NInput>
-              <button type="button" class="login-eye" :aria-label="showPassword ? '隐藏密码' : '显示密码'" @click="showPassword = !showPassword">
-                <EyeOff v-if="showPassword" :size="15" />
-                <Eye v-else :size="15" />
+              <button
+                type="button"
+                class="login-eye"
+                :aria-label="showPassword ? '隐藏密码' : '显示密码'"
+                :aria-pressed="showPassword"
+                @click="showPassword = !showPassword"
+              >
+                <EyeOff v-if="showPassword" :size="15" aria-hidden="true" />
+                <Eye v-else :size="15" aria-hidden="true" />
               </button>
             </div>
           </label>
-          <p v-if="error" class="login-error">{{ error }}</p>
-          <NButton type="primary" size="large" block attr-type="submit" :loading="submitting">
-            登录 <template #icon><ArrowRight :size="16" /></template>
+
+          <p v-if="error" class="login-error" role="alert">
+            <ShieldAlert :size="14" aria-hidden="true" />
+            <span>{{ error }}</span>
+          </p>
+
+          <NButton class="login-submit" type="primary" size="large" block attr-type="submit" :loading="submitting">
+            {{ submitting ? "正在登录…" : "登录" }}
           </NButton>
         </form>
-        <p class="login-note">还没有初始化？<RouterLink to="/setup">返回首次设置</RouterLink></p>
       </section>
-    </main>
 
-    <footer class="login-footer">
-      <span>1NAS-TOOLS · 本地优先</span>
-      <span>{{ versionLabel }}</span>
-    </footer>
+      <p class="login-meta">
+        本机运行<template v-if="versionText"> · {{ versionText }}</template>
+      </p>
+    </main>
   </div>
 </template>
 
 <style scoped>
 .login-screen {
+  position: relative;
+  display: flex;
   min-height: 100vh;
+  min-height: 100dvh;
+  flex-direction: column;
   color: var(--on-glass);
   background: var(--desktop-backdrop);
 }
-.login-topbar { display: flex; height: 48px; align-items: center; justify-content: space-between; padding: 0 20px; background: var(--topbar); color: var(--topbar-text); }
-.login-brand { display: flex; align-items: center; gap: 9px; }
-.login-brand > span:last-child { display: flex; flex-direction: column; }
-.login-brand strong { font-size: 14px; font-weight: 700; }
-.login-brand small { color: var(--topbar-muted); font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.1em; }
-.login-topbar__meta { color: var(--topbar-muted); font-size: 11px; }
-.login-main { display: grid; min-height: calc(100vh - 88px); place-items: center; padding: 32px 20px; }
-.login-card { width: min(420px, 100%); border: 1px solid var(--glass-border); border-radius: 20px; background: var(--glass-strong); box-shadow: 0 32px 80px rgb(var(--shadow-rgb) / 0.4); padding: 30px 32px 26px; backdrop-filter: blur(28px) saturate(135%); -webkit-backdrop-filter: blur(28px) saturate(135%); }
-.login-symbol { display: grid; width: 52px; height: 52px; margin-bottom: 15px; place-items: center; border-radius: 15px; background: rgb(var(--blue-rgb) / 0.24); color: var(--accent-text); }
-h1 { margin: 0 0 7px; color: var(--on-glass); font-size: 25px; font-weight: 650; letter-spacing: -0.03em; }
-.login-lead { margin: 0 0 20px; color: var(--on-glass-2); font-size: 12.5px; line-height: 1.65; }
-.login-form { display: flex; flex-direction: column; gap: 14px; }
-.login-field { display: flex; flex-direction: column; gap: 6px; color: var(--on-glass-2); font-size: 12px; }
-.login-password { position: relative; }
-.login-eye { position: absolute; top: 50%; right: 8px; display: grid; width: 28px; height: 28px; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--on-glass-3); transform: translateY(-50%); cursor: pointer; }
-.login-error { margin: 0; color: var(--danger-text); font-size: 11px; }
-.login-note { margin: 16px 0 0; color: var(--on-glass-3); font-size: 11px; text-align: center; }
-.login-note a { color: var(--accent-text); }
-.login-footer { display: flex; justify-content: space-between; padding: 0 20px 14px; color: rgb(var(--overlay-rgb) / 0.5); font-size: 10px; }
+
+/* 轻微径向压暗，让壁纸与居中玻璃登录卡之间形成清晰层次 */
+.login-screen::before {
+  position: fixed;
+  z-index: 0;
+  inset: 0;
+  background: radial-gradient(circle at 50% 42%, rgb(0 0 0 / 0.14) 0%, rgb(0 0 0 / 0.44) 100%);
+  content: "";
+  pointer-events: none;
+}
+
+.login-topbar__brand {
+  cursor: default;
+}
+
+.login-topbar__brand:hover {
+  background: transparent;
+}
+
+.login-main {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  min-height: 100vh;
+  min-height: 100dvh;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: calc(var(--menubar-h) + 24px) 20px 32px;
+}
+
+.login-card {
+  width: min(380px, 100%);
+  border: 1px solid rgb(255 255 255 / 0.13);
+  border-radius: 20px;
+  background: rgb(28 30 34 / 0.72);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.14),
+    0 28px 72px -12px rgb(0 0 0 / 0.56);
+  padding: 32px 28px 28px;
+  backdrop-filter: blur(36px) saturate(160%);
+  -webkit-backdrop-filter: blur(36px) saturate(160%);
+}
+
+.login-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 24px;
+  text-align: center;
+}
+
+.login-mark {
+  display: block;
+  width: 64px;
+  height: 64px;
+  border-radius: 22.5%;
+  box-shadow:
+    0 2px 6px rgb(0 0 0 / 0.35),
+    0 10px 24px -10px rgb(10 132 255 / 0.55);
+  margin-bottom: 14px;
+}
+
+h1 {
+  margin: 0 0 4px;
+  color: var(--aw-text-strong);
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.login-lead {
+  margin: 0;
+  color: var(--aw-text-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.login-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--aw-text-2);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.login-password {
+  position: relative;
+}
+
+/* 密码输入右侧给显隐按钮留出空间，避免文字被图标遮挡 */
+.login-password :deep(.n-input__input-el) {
+  padding-right: 34px;
+}
+
+.login-eye {
+  position: absolute;
+  top: 50%;
+  right: 5px;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--aw-text-2);
+  transform: translateY(-50%);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.login-eye::after {
+  position: absolute;
+  inset: -7px;
+  content: "";
+}
+
+.login-eye:hover {
+  background: rgb(255 255 255 / 0.08);
+  color: var(--aw-text-strong);
+}
+
+.login-eye:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(var(--blue-rgb) / 0.5);
+}
+
+.login-error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  border-radius: 8px;
+  background: var(--aw-danger-bg);
+  padding: 8px 10px;
+  color: var(--aw-danger-text);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.login-error svg {
+  flex: 0 0 auto;
+}
+
+.login-submit {
+  margin-top: 4px;
+  height: 40px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+
+.login-meta {
+  margin: 0;
+  color: rgb(235 235 245 / 0.62);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.45);
+}
+
 @media (max-width: 640px) {
-  .login-main { align-items: start; padding: 18px 12px 40px; }
-  .login-card { border-radius: 16px; padding: 22px 20px; }
-  .login-topbar__meta, .login-footer { display: none; }
+  .login-main {
+    justify-content: flex-start;
+    padding: calc(var(--menubar-h) + 32px) 16px 32px;
+  }
+
+  .login-card {
+    border-radius: 18px;
+    padding: 26px 20px 22px;
+  }
+
+  /* 防止 iOS Safari 聚焦输入框时自动缩放 */
+  .login-form :deep(.n-input__input-el) {
+    font-size: 16px;
+  }
+
+  .login-submit {
+    height: 44px;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .login-card {
+    background: var(--aw-bg);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }
 </style>

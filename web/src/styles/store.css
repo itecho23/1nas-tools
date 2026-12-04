@@ -451,14 +451,15 @@
   overflow: hidden;
   font-size: 13px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .ac-feature__lockup-copy span {
   overflow: hidden;
-  color: rgb(255 255 255 / 0.85);
-  font-size: 11px;
+  color: rgb(255 255 255 / 0.8);
+  font-size: 11.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -553,17 +554,17 @@
   white-space: nowrap;
 }
 
-/* 「自定义实例 N」：小号灰色胶囊 */
+/* 「自定义实例 N」：小号灰色胶囊（字号 ≥11px，满足 iOS 最小字号下限） */
 .ac-badge {
   display: inline-flex;
-  height: 16px;
+  height: 18px;
   flex: 0 0 auto;
   align-items: center;
   border-radius: 999px;
   background: var(--fill-3);
   padding: 0 6px;
   color: var(--aw-text-2);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -606,7 +607,7 @@
 
 .ac-item__warn {
   color: var(--warning-text);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
   line-height: 1.2;
 }
@@ -738,7 +739,6 @@
     padding: 0;
   }
 
-  .ac-sidebar__create,
   .ac-toolbar__create {
     display: none;
   }

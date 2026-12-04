@@ -15,11 +15,9 @@ import {
   CalendarClock,
   Check,
   ChevronLeft,
-  CircleDashed,
   Copy,
   Download,
   FolderLock,
-  HardDrive,
   History,
   Info,
   Minus,
@@ -76,7 +74,6 @@ const loadError = ref("");
 const settings = ref<EffectiveSettings | null>(null);
 const saving = ref(false);
 const saveError = ref("");
-const savedAt = ref("");
 
 const autoBackup = ref(true);
 const retentionCount = ref(7);
@@ -86,6 +83,10 @@ const scheduleWeekday = ref(0);
 
 const backupDir = computed(() => settings.value?.panel.backupDir || "");
 const retentionPresets = [3, 5, 7, 10];
+/** 保留份数只用一个控件表达一个值：常用份数用分段按钮，选「自定义」才展开步进器。 */
+const retentionCustom = ref(false);
+const retentionShowStepper = computed(() => retentionCustom.value || !retentionPresets.includes(retentionCount.value));
+
 const scheduleOptions: { id: BackupSchedule; label: string }[] = [
   { id: "off", label: "关闭" },
   { id: "daily", label: "每天" },
@@ -105,17 +106,18 @@ const pristine = computed(() => {
   };
 });
 
-const dirty = computed(() => {
-  if (!settings.value) return false;
-  const base = pristine.value;
-  return (
-    autoBackup.value !== base.autoBackup ||
-    retentionCount.value !== base.retentionCount ||
-    schedule.value !== base.schedule ||
-    (schedule.value !== "off" && scheduleTime.value !== base.scheduleTime) ||
-    (schedule.value === "weekly" && scheduleWeekday.value !== base.scheduleWeekday)
-  );
-});
+function policySnapshot() {
+  return JSON.stringify({
+    autoBackup: autoBackup.value,
+    retentionCount: Math.round(retentionCount.value),
+    schedule: schedule.value,
+    scheduleTime: schedule.value !== "off" ? scheduleTime.value : "",
+    scheduleWeekday: schedule.value === "weekly" ? scheduleWeekday.value : 0,
+  });
+}
+
+const pristineSnapshot = ref(policySnapshot());
+const dirty = computed(() => settings.value !== null && policySnapshot() !== pristineSnapshot.value);
 
 const timeValid = computed(() => /^([01]\d|2[0-3]):[0-5]\d$/.test(scheduleTime.value));
 
@@ -125,8 +127,6 @@ function scheduleText(value: { schedule: BackupSchedule; scheduleTime: string; s
   return "未开启";
 }
 
-const savedLabel = computed(() => (savedAt.value ? formatDateTime(new Date(savedAt.value)) : ""));
-
 function syncForm(value: EffectiveSettings) {
   settings.value = value;
   autoBackup.value = value.backup.autoBackup;
@@ -134,7 +134,38 @@ function syncForm(value: EffectiveSettings) {
   schedule.value = value.backup.schedule;
   scheduleTime.value = value.backup.scheduleTime;
   scheduleWeekday.value = value.backup.scheduleWeekday;
+  pristineSnapshot.value = policySnapshot();
 }
+
+/* ---------- 自动保存：改动即生效，与新版「系统设置」一致 ---------- */
+
+type AutosaveState = "idle" | "saving" | "saved" | "error";
+const autosaveState = ref<AutosaveState>("idle");
+let autosaveTimer: ReturnType<typeof setTimeout> | undefined;
+let savedFlashTimer: ReturnType<typeof setTimeout> | undefined;
+let saveQueued = false;
+
+function scheduleAutosave(delay = 600) {
+  if (autosaveTimer) clearTimeout(autosaveTimer);
+  autosaveTimer = setTimeout(() => {
+    autosaveTimer = undefined;
+    void savePolicy();
+  }, delay);
+}
+
+function flushAutosave() {
+  if (autosaveTimer) clearTimeout(autosaveTimer);
+  autosaveTimer = undefined;
+  if (dirty.value) void savePolicy();
+}
+
+watch(
+  () => policySnapshot(),
+  (value) => {
+    if (!settings.value || value === pristineSnapshot.value) return;
+    scheduleAutosave();
+  },
+);
 
 async function loadSettingsData() {
   loading.value = true;
@@ -150,13 +181,20 @@ async function loadSettingsData() {
 }
 
 async function savePolicy() {
-  if (!settings.value || saving.value) return;
+  if (!settings.value || !dirty.value) return;
+  if (saving.value) {
+    saveQueued = true;
+    return;
+  }
   if (schedule.value !== "off" && !timeValid.value) {
     saveError.value = "定时备份时间必须是 HH:MM";
+    autosaveState.value = "error";
     return;
   }
   saving.value = true;
+  autosaveState.value = "saving";
   saveError.value = "";
+  const sent = policySnapshot();
   try {
     const result = await updateSettings(
       {
@@ -170,19 +208,37 @@ async function savePolicy() {
       },
       authState.csrfToken,
     );
-    syncForm(result.settings);
-    savedAt.value = new Date().toISOString();
-    message.success("备份策略已保存");
+    if (policySnapshot() === sent) {
+      syncForm(result.settings);
+    } else {
+      settings.value = result.settings;
+      pristineSnapshot.value = sent;
+      saveQueued = true;
+    }
+    autosaveState.value = "saved";
+    if (savedFlashTimer) clearTimeout(savedFlashTimer);
+    savedFlashTimer = setTimeout(() => {
+      if (autosaveState.value === "saved") autosaveState.value = "idle";
+    }, 2200);
   } catch (error) {
     saveError.value = fileErrorText(error);
-    message.error(saveError.value);
+    autosaveState.value = "error";
   } finally {
     saving.value = false;
+    if (saveQueued) {
+      saveQueued = false;
+      if (dirty.value) scheduleAutosave(200);
+    }
   }
 }
 
-function resetPolicy() {
-  if (settings.value) syncForm(settings.value);
+function selectRetentionPreset(value: number) {
+  retentionCustom.value = false;
+  retentionCount.value = value;
+}
+
+function chooseCustomRetention() {
+  retentionCustom.value = true;
 }
 
 function setRetention(value: number) {
@@ -195,7 +251,6 @@ const backupsLoading = ref(false);
 const backupsError = ref("");
 const backupItems = ref<BackupOverviewItem[]>([]);
 const totalSize = ref(0);
-const refreshedAt = ref<Date | null>(null);
 /** 备份时暂停运行中的应用（推荐：数据库文件在磁盘上处于一致状态）。 */
 const pauseApp = ref(true);
 
@@ -218,7 +273,6 @@ async function loadBackups() {
     const result = await listBackups();
     backupItems.value = result.instances;
     totalSize.value = result.totalSize;
-    refreshedAt.value = new Date();
   } catch (error) {
     backupsError.value = apiErrorMessage(error);
   } finally {
@@ -455,6 +509,11 @@ function goStore() {
 }
 
 function onKeydown(event: KeyboardEvent) {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+    event.preventDefault();
+    flushAutosave();
+    return;
+  }
   if (event.key !== "Escape") return;
   if (confirmRestore.value || confirmDelete.value) {
     event.stopPropagation();
@@ -464,6 +523,7 @@ function onKeydown(event: KeyboardEvent) {
 }
 
 watch(activeSection, () => {
+  flushAutosave();
   mobileDetail.value = false;
   void scrollToTop();
 });
@@ -474,8 +534,10 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  flushAutosave();
   disposed = true;
   if (copyTimer) clearTimeout(copyTimer);
+  if (savedFlashTimer) clearTimeout(savedFlashTimer);
   window.removeEventListener("keydown", onKeydown, true);
 });
 </script>
@@ -543,25 +605,22 @@ onBeforeUnmount(() => {
         <header class="window-toolbar tm-toolbar" :class="{ 'is-scrolled': scrolled }">
           <div class="window-toolbar__lead">
             <span class="window-toolbar__title">{{ sections.find((item) => item.id === activeSection)?.label }}</span>
-            <Transition name="set-fade">
-              <span v-if="dirty" class="set-toolbar__dirty"><i aria-hidden="true" />策略有未保存的更改</span>
-            </Transition>
           </div>
           <div class="window-toolbar__actions">
             <button v-if="activeSection === 'apps'" class="fm-icon-btn" type="button" aria-label="刷新备份列表" title="刷新" :disabled="backupsLoading" @click="loadBackups">
               <RefreshCw :size="16" :class="{ 'set-spin': backupsLoading }" />
             </button>
-            <template v-else>
-              <button class="set-btn set-btn--ghost" type="button" :disabled="saving || !dirty" @click="resetPolicy">
-                <RotateCcw :size="13" />
-                <span>还原</span>
+            <Transition v-else name="set-fade" mode="out-in">
+              <span v-if="autosaveState === 'saving'" key="saving" class="set-autosave" role="status">
+                <RefreshCw :size="12" class="set-spin" aria-hidden="true" />正在保存…
+              </span>
+              <span v-else-if="autosaveState === 'saved'" key="saved" class="set-autosave" role="status">
+                <Check :size="12" :stroke-width="2.6" aria-hidden="true" />已保存
+              </span>
+              <button v-else-if="autosaveState === 'error'" key="error" class="set-autosave set-autosave--error" type="button" @click="flushAutosave">
+                <ShieldAlert :size="12" aria-hidden="true" />保存失败，点击重试
               </button>
-              <button class="set-btn set-btn--primary" type="button" :class="{ 'is-dirty': dirty }" :disabled="saving || loading || !settings || !dirty" @click="savePolicy">
-                <RefreshCw v-if="saving" :size="13" class="set-spin" />
-                <Check v-else :size="13" />
-                {{ saving ? "保存中…" : "保存" }}
-              </button>
-            </template>
+            </Transition>
           </div>
         </header>
 
@@ -605,7 +664,7 @@ onBeforeUnmount(() => {
                 <div class="set-group">
                   <div class="set-card">
                     <div class="set-row-item has-copy">
-                      <span class="set-row-item__label set-row-item__label--icon"><span class="set-tile set-tile--orange" aria-hidden="true"><HardDrive :size="13" :stroke-width="2.2" /></span>备份位置</span>
+                      <span class="set-row-item__label">备份位置</span>
                       <span class="set-row-item__value is-mono" :title="backupDir || '—'">{{ backupDir || "—" }}</span>
                       <button class="set-copy" type="button" aria-label="复制备份目录" :disabled="!backupDir" :title="copiedKey === backupDir ? '已复制' : '复制路径'" @click="copyValue(backupDir)">
                         <Check v-if="copiedKey === backupDir" :size="13" />
@@ -613,7 +672,7 @@ onBeforeUnmount(() => {
                       </button>
                     </div>
                     <div class="set-row-item">
-                      <span class="set-row-item__label set-row-item__label--icon"><span class="set-tile set-tile--teal" aria-hidden="true"><Archive :size="13" :stroke-width="2.2" /></span>已有备份</span>
+                      <span class="set-row-item__label">已有备份</span>
                       <span class="set-row-item__value">{{ backupCount }} 份 · {{ formatBytes(totalSize) }}</span>
                     </div>
                   </div>
@@ -693,7 +752,29 @@ onBeforeUnmount(() => {
                         <small>每次备份后自动删除最旧的备份；「恢复前」的安全备份也计入。</small>
                       </span>
                       <div class="set-row-item__control">
-                        <div class="tm-stepper" role="group" aria-label="每个应用保留份数">
+                        <div class="set-segmented" role="group" aria-label="每个应用保留份数">
+                          <button
+                            v-for="preset in retentionPresets"
+                            :key="preset"
+                            class="set-seg"
+                            :class="{ 'is-active': !retentionShowStepper && retentionCount === preset }"
+                            type="button"
+                            :aria-pressed="!retentionShowStepper && retentionCount === preset"
+                            @click="selectRetentionPreset(preset)"
+                          >
+                            {{ preset }} 份
+                          </button>
+                          <button
+                            class="set-seg"
+                            :class="{ 'is-active': retentionShowStepper }"
+                            type="button"
+                            :aria-pressed="retentionShowStepper"
+                            @click="chooseCustomRetention"
+                          >
+                            自定义
+                          </button>
+                        </div>
+                        <div v-if="retentionShowStepper" class="tm-stepper" role="group" aria-label="自定义保留份数">
                           <span class="tm-stepper__value" aria-live="polite">{{ retentionCount }} 份</span>
                           <span class="tm-stepper__buttons">
                             <button class="tm-stepper__btn" type="button" aria-label="减少份数" :disabled="retentionCount <= 1" @click="setRetention(retentionCount - 1)">
@@ -704,30 +785,10 @@ onBeforeUnmount(() => {
                             </button>
                           </span>
                         </div>
-                        <div class="set-segmented" role="group" aria-label="常用保留份数">
-                          <button
-                            v-for="preset in retentionPresets"
-                            :key="preset"
-                            class="set-seg"
-                            :class="{ 'is-active': retentionCount === preset }"
-                            type="button"
-                            :aria-pressed="retentionCount === preset"
-                            @click="setRetention(preset)"
-                          >
-                            {{ preset }}
-                          </button>
-                        </div>
                       </div>
                     </div>
                   </div>
-                  <p class="set-group__foot set-group__foot--icon" :class="{ 'is-warn': dirty, 'is-ok': !dirty && savedLabel }">
-                    <CircleDashed v-if="dirty" :size="12" aria-hidden="true" />
-                    <Check v-else-if="savedLabel" :size="12" aria-hidden="true" />
-                    <Info v-else :size="12" aria-hidden="true" />
-                    <span v-if="dirty">有未保存的更改，点工具栏的「保存」生效</span>
-                    <span v-else-if="savedLabel">已保存 · {{ savedLabel }}</span>
-                    <span v-else>与系统设置中的「备份与恢复」相同</span>
-                  </p>
+                  <p class="set-group__foot">与系统设置中的「备份与恢复」同步。</p>
                 </div>
               </section>
 
@@ -952,11 +1013,6 @@ onBeforeUnmount(() => {
                 </template>
               </section>
             </Transition>
-
-            <footer class="set-footline">
-              <span v-if="refreshedAt">备份列表更新于 {{ formatDateTime(refreshedAt) }}</span>
-              <span v-else-if="dirty" class="set-footline__warn"><CircleDashed :size="12" aria-hidden="true" />策略有未保存的更改</span>
-            </footer>
           </div>
         </div>
       </main>

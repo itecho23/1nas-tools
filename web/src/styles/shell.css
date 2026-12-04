@@ -46,6 +46,7 @@
 }
 
 .casa-brand {
+  position: relative;
   display: flex;
   height: 24px;
   flex: 0 0 auto;
@@ -152,6 +153,7 @@
 }
 
 .topbar-avatar {
+  position: relative;
   display: flex;
   height: 24px;
   align-items: center;
@@ -434,4 +436,19 @@
   display: flex;
   height: auto;
   overflow: visible;
+}
+
+/* 触屏（≤899px）：菜单栏保持 30px 视觉紧凑度，同时用 ::after 将图标与品牌触控区扩展到 ~44px（HIG layout.md） */
+@media (max-width: 899px) {
+  .topbar-right {
+    gap: 8px;
+  }
+
+  .topbar-icon::after,
+  .topbar-avatar::after,
+  .casa-brand::after {
+    position: absolute;
+    inset: -10px -4px;
+    content: "";
+  }
 }

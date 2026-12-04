@@ -2284,7 +2284,7 @@ button.set-row-item:focus-visible {
   place-items: center;
 }
 
-/* 文档：白色纸张 + 折角 + 类型色徽标 */
+/* 文档：深色模式下柔化为哑光浅灰纸张，避免纯白刺眼（HIG dark-mode.md）；浅色模式维持亮白纸张 */
 .fm-tile__file {
   position: relative;
   display: flex;
@@ -2295,10 +2295,10 @@ button.set-row-item:focus-visible {
   justify-content: center;
   gap: 5px;
   border-radius: 4px;
-  background: linear-gradient(180deg, #ffffff 0%, #eef0f3 100%);
-  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.25), 0 2px 4px rgba(0, 0, 0, 0.25);
+  background: linear-gradient(180deg, #e4e6eb 0%, #cdd1d9 100%);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.35), 0 2px 5px rgba(0, 0, 0, 0.34);
   clip-path: polygon(0 0, calc(100% - 13px) 0, 100% 13px, 100% 100%, 0 100%);
-  color: #6e6e73;
+  color: #5c5c63;
 }
 
 .fm-tile__file::after {
@@ -2308,19 +2308,29 @@ button.set-row-item:focus-visible {
   width: 13px;
   height: 13px;
   border-bottom-left-radius: 3px;
-  background: linear-gradient(225deg, transparent 50%, #d4d7dc 50%);
+  background: linear-gradient(225deg, transparent 50%, #b4b9c3 50%);
   content: "";
+}
+
+html[data-theme="white"] .fm-tile__file {
+  background: linear-gradient(180deg, #ffffff 0%, #eef0f3 100%);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.25), 0 2px 4px rgba(0, 0, 0, 0.22);
+  color: #6e6e73;
+}
+
+html[data-theme="white"] .fm-tile__file::after {
+  background: linear-gradient(225deg, transparent 50%, #d4d7dc 50%);
 }
 
 .fm-tile__file em {
   border-radius: 3px;
-  padding: 0 4px;
+  padding: 0 4.5px;
   color: #fff;
-  font-size: 8.5px;
+  font-size: 9px;
   font-style: normal;
   font-weight: 700;
   letter-spacing: 0.03em;
-  line-height: 13px;
+  line-height: 14px;
 }
 
 /* 文件类型色板：符号与扩展名徽标同色 */
@@ -2393,6 +2403,12 @@ html[data-theme="white"] .fm-mini-file.is-code {
   cursor: pointer;
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+
+.fm-tile__more::before {
+  position: absolute;
+  inset: -8px;
+  content: "";
 }
 
 .fm-tile:hover .fm-tile__more,
@@ -2562,6 +2578,7 @@ html[data-theme="white"] .fm-mini-file.is-code {
 }
 
 .fm-table__more {
+  position: relative;
   display: grid;
   width: 24px;
   height: 22px;
@@ -3362,12 +3379,16 @@ html[data-theme="white"] .fm-scrim {
   }
 
   .fm-tile__more {
+    width: 28px;
+    height: 28px;
+    background: rgb(44 44 46 / 0.88);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.45);
     opacity: 1;
   }
 
   .fm-table__head,
   .fm-table__row {
-    grid-template-columns: 28px minmax(0, 1fr) auto 30px;
+    grid-template-columns: 28px minmax(0, 1fr) auto 32px;
   }
 
   .fm-table__head > span:nth-child(3),
@@ -3376,17 +3397,23 @@ html[data-theme="white"] .fm-scrim {
   }
 
   .fm-table__row {
-    min-height: 40px;
+    min-height: 44px;
   }
 
   .fm-table__name {
-    height: 40px;
+    height: 44px;
   }
 
   .fm-table__more {
-    width: 30px;
-    height: 30px;
+    width: 32px;
+    height: 32px;
     opacity: 1;
+  }
+
+  .fm-table__more::before {
+    position: absolute;
+    inset: -6px;
+    content: "";
   }
 
   .fm-statusbar__extra {
@@ -3473,17 +3500,19 @@ html[data-theme="white"] .fm-scrim {
   border-width: 1.5px;
 }
 
-/* ---------- 卡片网格（参考 CasaOS：大图标 + 名称 + 状态，⋯ 菜单） ---------- */
+/* ---------- 卡片网格：大图标 + 名称 + 状态/端口；底栏突出主操作，破坏性启停收进 ⋯ 菜单 ---------- */
 
 .ia-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(188px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(212px, 1fr));
   gap: 12px;
 }
 
 .ia-tile {
   position: relative;
+  display: flex;
   min-width: 0;
+  flex-direction: column;
   border: 1px solid var(--aw-border-3);
   border-radius: 14px;
   background: var(--aw-surface);
@@ -3500,21 +3529,23 @@ html[data-theme="white"] .fm-scrim {
   display: flex;
   width: 100%;
   min-width: 0;
+  flex: 1 1 auto;
   flex-direction: column;
   align-items: center;
   gap: 4px;
   border: 0;
   border-radius: 14px 14px 0 0;
   background: transparent;
-  padding: 22px 10px 12px;
+  padding: 20px 12px 14px;
   color: inherit;
   font: inherit;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .ia-tile__main:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px rgb(var(--blue-rgb) / 0.5);
+  box-shadow: inset 0 0 0 2px rgb(var(--blue-rgb) / 0.65);
 }
 
 .ia-tile__main:active .ia-tile__icon {
@@ -3540,7 +3571,7 @@ html[data-theme="white"] .fm-scrim {
   max-width: 100%;
   overflow: hidden;
   color: var(--aw-text-strong);
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3553,108 +3584,140 @@ html[data-theme="white"] .fm-scrim {
   gap: 5px;
   overflow: hidden;
   color: var(--aw-text-3);
-  font-size: 11.5px;
+  font-size: 12px;
   white-space: nowrap;
 }
 
-/* 底部操作栏：四个图标 + 文字的无边框按钮，与卡片之间一条细线 */
-.ia-tile__bar {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 2px;
-  border-top: 0.5px solid var(--aw-border-3, rgba(255, 255, 255, 0.08));
-  padding: 5px;
+.ia-tile__sep {
+  opacity: 0.45;
 }
 
-.ia-tile__act {
+.ia-tile__detail {
+  overflow: hidden;
+  color: var(--aw-text-2);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+}
+
+/* 底部操作栏：桌面端「主操作 + 日志/设置 + ⋯」；手机端收拢为「主操作 + ⋯」防误触 */
+.ia-tile__bar {
   display: flex;
+  align-items: center;
+  gap: 4px;
+  border-top: 0.5px solid var(--aw-border-3, rgba(255, 255, 255, 0.08));
+  padding: 8px;
+}
+
+.ia-tile__primary {
+  display: inline-flex;
   min-width: 0;
-  height: 40px;
-  flex-direction: column;
+  height: 30px;
+  flex: 1 1 auto;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 5px;
   border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--aw-text-2, rgba(235, 235, 245, 0.75));
+  border-radius: 8px;
+  background: var(--fill-4, rgba(255, 255, 255, 0.07));
+  padding: 0 10px;
+  color: var(--aw-text);
   font: inherit;
-  font-size: 11px;
-  cursor: pointer;
-  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
-}
-
-.ia-tile__act span {
-  overflow: hidden;
-  max-width: 100%;
-  text-overflow: ellipsis;
+  font-size: 12.5px;
+  font-weight: 600;
   white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-micro) var(--ease-out);
 }
 
-.ia-tile__act:hover:not(:disabled) {
-  background: var(--fill-4, rgba(255, 255, 255, 0.08));
+.ia-tile__primary.is-open {
+  background: rgb(var(--blue-rgb) / 0.16);
+  color: var(--accent-text-strong, #64b5ff);
+}
+
+.ia-tile__primary.is-open:hover:not(:disabled) {
+  background: rgb(var(--blue-rgb) / 0.25);
+}
+
+.ia-tile__primary.is-start {
+  background: rgb(48 209 88 / 0.15);
+  color: #4cd964;
+}
+
+.ia-tile__primary.is-start:hover:not(:disabled) {
+  background: rgb(48 209 88 / 0.24);
+}
+
+.ia-tile__primary.is-detail:hover:not(:disabled) {
+  background: var(--fill-3, rgba(255, 255, 255, 0.12));
   color: var(--aw-text-strong);
 }
 
-.ia-tile__act:active:not(:disabled) {
-  background: rgba(255, 255, 255, 0.14);
+.ia-tile__primary:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
-.ia-tile__act:focus-visible {
+.ia-tile__primary:focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px rgb(var(--blue-rgb) / 0.5);
 }
 
-.ia-tile__act:disabled {
-  opacity: 0.35;
+.ia-tile__primary:disabled {
+  opacity: 0.4;
   cursor: default;
 }
 
-.ia-tile__act.is-start svg { color: #30d158; }
-.ia-tile__act.is-stop svg { color: #ff6961; }
+html[data-theme="white"] .ia-tile__primary.is-open {
+  background: rgb(var(--blue-rgb) / 0.12);
+  color: #0066cc;
+}
 
-html[data-theme="white"] .ia-tile__act.is-start svg { color: #1f9d48; }
-html[data-theme="white"] .ia-tile__act.is-stop svg { color: #e5413a; }
+html[data-theme="white"] .ia-tile__primary.is-start {
+  background: rgb(40 167 69 / 0.12);
+  color: #1f8a40;
+}
 
-/* ⋯ 按钮：悬停或菜单打开时出现，触屏设备常显 */
-.ia-tile__more {
-  position: absolute;
-  top: 6px;
-  right: 6px;
+.ia-tile__subact,
+.ia-tile__menubtn {
+  position: relative;
   display: grid;
-  width: 24px;
-  height: 24px;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
   place-items: center;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
-  color: var(--aw-text-3);
-  opacity: 0;
+  padding: 0;
+  color: var(--aw-text-2, rgba(235, 235, 245, 0.72));
   cursor: pointer;
-  transition: opacity var(--dur-fast) var(--ease-out);
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 
-.ia-tile:hover .ia-tile__more,
-.ia-tile:focus-within .ia-tile__more,
-.ia-tile.is-menu .ia-tile__more {
-  opacity: 1;
-}
-
-.ia-tile__more:hover,
-.ia-tile.is-menu .ia-tile__more {
+.ia-tile__subact:hover:not(:disabled),
+.ia-tile__menubtn:hover:not(:disabled) {
   background: var(--fill-4, rgba(255, 255, 255, 0.08));
   color: var(--aw-text-strong);
 }
 
-.ia-tile__more:focus-visible {
+.ia-tile__subact:active:not(:disabled),
+.ia-tile__menubtn:active:not(:disabled),
+.ia-tile.is-menu .ia-tile__menubtn {
+  background: var(--fill-3, rgba(255, 255, 255, 0.13));
+  color: var(--aw-text-strong);
+}
+
+.ia-tile__subact:focus-visible,
+.ia-tile__menubtn:focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px rgb(var(--blue-rgb) / 0.5);
 }
 
-@media (hover: none) {
-  .ia-tile__more {
-    opacity: 1;
-  }
+.ia-tile__subact:disabled,
+.ia-tile__menubtn:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 
 .ia-tile__tag {
@@ -3663,13 +3726,13 @@ html[data-theme="white"] .ia-tile__act.is-stop svg { color: #e5413a; }
   left: 9px;
 }
 
-/* 有可用更新：图标左上角的蓝点 */
+/* 有可用更新：图标左上角的蓝点（随 .ia-tile__icon 定位，不漂移） */
 .ia-tile__update {
   position: absolute;
-  top: 16px;
-  left: calc(50% - 38px);
-  width: 10px;
-  height: 10px;
+  top: -3px;
+  left: -3px;
+  width: 11px;
+  height: 11px;
   border: 2px solid var(--aw-surface);
   border-radius: 50%;
   background: var(--aw-accent, #0a84ff);
@@ -4697,8 +4760,39 @@ html[data-theme="white"] .ia-capsule {
 
 @media (max-width: 639px) {
   .ia-grid {
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
+  }
+
+  .ia-tile__main {
+    padding: 18px 8px 12px;
+  }
+
+  .ia-tile__bar {
+    gap: 6px;
+    padding: 7px;
+  }
+
+  .ia-tile__primary {
+    height: 34px;
+    font-size: 13px;
+  }
+
+  /* 手机端两列卡片收拢次要图标，只保留「主操作 + ⋯」，杜绝误触停止/重启 */
+  .ia-tile__subact {
+    display: none;
+  }
+
+  .ia-tile__menubtn {
+    width: 36px;
+    height: 34px;
+    background: var(--fill-4, rgba(255, 255, 255, 0.07));
+  }
+
+  .ia-tile__menubtn::after {
+    position: absolute;
+    inset: -5px -4px;
+    content: "";
   }
 
   .mi-grid--mounts {
@@ -5272,12 +5366,14 @@ html[data-theme="white"] .ia-capsule {
    - 未保存才出现「还原 / 保存」，保存后在工具栏给出「已保存」（settings.md › Desktop）
    ============================================================ */
 
-/* 阅读宽度收窄到 680px：标签与右侧取值的视线距离更短 */
-.set-page .set-canvas__inner {
+/* 阅读宽度收窄到 680px：标签与右侧取值的视线距离更短（设置与备份概览对齐） */
+.set-page .set-canvas__inner,
+.tm-canvas:not(.is-split) > .set-canvas__inner {
   max-width: 680px;
 }
 
-.set-page .set-section {
+.set-page .set-section,
+.tm-canvas:not(.is-split) .set-section {
   gap: 24px;
 }
 

@@ -109,7 +109,7 @@ const notifications = computed(() => {
     items.push({
       id: "panel-update",
       title: `1NAS-TOOLS ${panelUpdate.value.latest.version} 可用`,
-      detail: `当前 ${panelUpdate.value.currentVersion}，在「设置 › 软件更新」查看升级命令。`,
+      detail: `当前 ${panelUpdate.value.currentVersion}，前往「设置 › 软件更新」查看。`,
       tone: "info",
       to: "/settings?section=updates",
     });
@@ -157,8 +157,18 @@ function scheduleClock() {
   }, delay);
 }
 
+/** macOS 标准快捷键：⌘,（或 Ctrl+,）打开系统设置（settings.md › Desktop）。 */
+function onGlobalKeydown(event: KeyboardEvent) {
+  if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key !== ",") return;
+  const target = event.target as HTMLElement | null;
+  if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+  event.preventDefault();
+  if (route.path !== "/settings") void router.push("/settings");
+}
+
 onMounted(() => {
   scheduleClock();
+  window.addEventListener("keydown", onGlobalKeydown);
   void refreshHostData();
   void loadPanelUpdate();
   void loadAutoUpdateNotices();
@@ -177,6 +187,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  window.removeEventListener("keydown", onGlobalKeydown);
   if (clockTimer) clearTimeout(clockTimer);
   if (metricsTimer) clearInterval(metricsTimer);
   if (refreshTimer) clearInterval(refreshTimer);
@@ -188,7 +199,7 @@ onBeforeUnmount(() => {
   <div class="casa-shell" :class="{ 'casa-shell--windowed': isWindowed, 'casa-shell--desktop': !isWindowed }">
     <header class="casa-topbar">
       <div class="topbar-left">
-        <RouterLink to="/" class="casa-brand" :aria-label="isWindowed ? '返回桌面' : undefined">
+        <RouterLink to="/" class="casa-brand" :aria-label="isWindowed ? '返回桌面' : '1NAS-TOOLS 桌面'">
           <BrandMark />
           <span v-if="!isWindowed" class="casa-brand__copy">
             <span class="casa-brand__name">1NAS-TOOLS</span>
@@ -203,7 +214,7 @@ onBeforeUnmount(() => {
         <ThemeSwitcher v-if="VISIBLE_THEME_MODES.length > 1" />
         <NPopover v-model:show="notificationsOpen" trigger="click" placement="bottom-end" :show-arrow="false" :style="{ padding: '0' }">
           <template #trigger>
-            <button class="topbar-icon" type="button" aria-label="宿主告警">
+            <button class="topbar-icon" type="button" aria-label="系统通知">
               <Bell :size="15" :stroke-width="2" />
               <span v-if="notifications.length" class="topbar-icon__dot" />
             </button>
@@ -232,7 +243,7 @@ onBeforeUnmount(() => {
             </div>
             <button class="notification-more" type="button" :disabled="hostState.loading" @click="refreshHostData">
               <RefreshCw :size="13" />
-              {{ hostState.loading ? "正在刷新真实主机数据…" : "刷新真实主机快照" }}
+              {{ hostState.loading ? "正在刷新主机状态…" : "刷新主机状态" }}
             </button>
           </div>
         </NPopover>

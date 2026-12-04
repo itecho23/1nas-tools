@@ -274,6 +274,26 @@ function primaryPort(instance: InstanceDetail | null | undefined): string {
   return isLoopbackBindIP(port.bindIp) ? `${port.hostPort} (本机)` : String(port.hostPort);
 }
 
+/** 卡片副信息：优先显示主访问端口（直观看清入口），无端口时回退版本或容器数。 */
+function tileMetaDetail(instance: InstanceDetail): string {
+  if (instance.external?.webUrl) return "自定义入口";
+  const port = instance.ports?.[0];
+  if (port) return isLoopbackBindIP(port.bindIp) ? `:${port.hostPort} 本机` : `:${port.hostPort}`;
+  const ver = instance.templateVersion?.trim();
+  if (ver) return /^v/i.test(ver) ? ver : `v${ver}`;
+  if (isExternal(instance) && (instance.external?.containerCount ?? 0) > 1) {
+    return `${instance.external?.containerCount} 个容器`;
+  }
+  return "";
+}
+
+/** 卡片底部主操作：运行中且有入口 → 打开；已停止/失败 → 启动；其余 → 设置/详情。 */
+function tilePrimaryAction(instance: InstanceDetail): "open" | "start" | "detail" {
+  if (canOpen(instance)) return "open";
+  if (instance.status === "stopped" || instance.status === "failed") return "start";
+  return "detail";
+}
+
 /* ---------- 分组 / 搜索 ---------- */
 
 const counts = computed(() => ({
@@ -809,14 +829,14 @@ const menuTarget = ref<InstanceDetail | null>(null);
 function openCardMenu(instance: InstanceDetail, event: MouseEvent) {
   menuTarget.value = instance;
   const width = 220;
-  const height = 250;
+  const height = 270;
   let x = event.clientX;
   let y = event.clientY;
   const anchor = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
   if (event.type === "click" && anchor) {
     const rect = anchor.getBoundingClientRect();
-    x = rect.left;
-    y = rect.bottom + 4;
+    x = rect.right - width;
+    y = rect.bottom + 4 + height > window.innerHeight - 10 ? rect.top - height - 4 : rect.bottom + 4;
   }
   menuAt.value = {
     x: Math.max(8, Math.min(x, window.innerWidth - width - 10)),
@@ -828,6 +848,17 @@ function openCardMenu(instance: InstanceDetail, event: MouseEvent) {
 function closeCardMenu() {
   menuOpen.value = false;
 }
+
+function onMenuKeydown(event: KeyboardEvent) {
+  if (event.key !== "Escape") return;
+  event.preventDefault();
+  closeCardMenu();
+}
+
+watch(menuOpen, (open) => {
+  if (open) window.addEventListener("keydown", onMenuKeydown, true);
+  else window.removeEventListener("keydown", onMenuKeydown, true);
+});
 
 function canOpen(instance: InstanceDetail): boolean {
   return instance.status === "running" && Boolean(webTarget(instance).url);
@@ -1043,6 +1074,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener("resize", syncViewport);
+  window.removeEventListener("keydown", onMenuKeydown, true);
   if (copyTimer) clearTimeout(copyTimer);
 });
 </script>
@@ -1213,7 +1245,7 @@ onBeforeUnmount(() => {
             <span v-else>{{ groupLabel }}分组暂时为空。</span>
           </div>
 
-          <!-- 卡片：大图标 + 名称（参考 CasaOS）。点击打开应用，⋯ 或右键弹出操作菜单 -->
+          <!-- 卡片：大图标 + 名称 + 状态/端口；底栏突出主操作，破坏性启停收进 ⋯ 菜单避免误触 -->
           <div v-else-if="viewMode === 'grid'" class="ia-grid">
             <article
               v-for="instance in filtered"
@@ -1240,76 +1272,81 @@ onBeforeUnmount(() => {
                     :alt="instance.name"
                   />
                   <i v-if="iconTone(instance) === 'failed' || iconTone(instance) === 'warning'" class="ia-icon__alert" aria-hidden="true" />
+                  <span v-if="updateFor(instance)" class="ia-tile__update" :title="`可更新到 ${updateFor(instance)?.latestVersion}`" aria-label="有可用更新" />
                   <span v-if="pendingId === instance.id" class="ia-tile__busy" aria-hidden="true"><RefreshCw :size="18" class="set-spin" /></span>
                 </span>
                 <strong class="ia-tile__name">{{ instance.name }}</strong>
                 <span class="ia-tile__meta">
                   <i class="ia-status-dot" :class="statusClass(instance.status)" aria-hidden="true" />
-                  {{ pendingId === instance.id ? pendingLabel : statusLabel(instance.status) }}
+                  <span>{{ pendingId === instance.id ? pendingLabel : statusLabel(instance.status) }}</span>
+                  <template v-if="pendingId !== instance.id && tileMetaDetail(instance)">
+                    <span class="ia-tile__sep" aria-hidden="true">·</span>
+                    <span class="ia-tile__detail">{{ tileMetaDetail(instance) }}</span>
+                  </template>
                 </span>
               </button>
-              <button
-                class="ia-tile__more"
-                type="button"
-                :aria-label="`${instance.name} 的更多操作`"
-                title="更多操作"
-                aria-haspopup="menu"
-                @click.stop="openCardMenu(instance, $event)"
-              >
-                <Ellipsis :size="15" />
-              </button>
-              <!-- 常用操作直接放在卡片底部：启动/停止 · 重启 · 日志 · 设置/详情 -->
+              <!-- 底部操作栏：桌面端「主操作 + 日志/设置 + ⋯」，手机端收拢为「主操作 + ⋯」防止误触停止/重启 -->
               <div class="ia-tile__bar" role="group" :aria-label="`${instance.name} 快捷操作`">
                 <button
-                  v-if="instance.status === 'running'"
-                  class="ia-tile__act is-stop"
+                  v-if="tilePrimaryAction(instance) === 'open'"
+                  class="ia-tile__primary is-open"
                   type="button"
-                  title="停止"
-                  :aria-label="`停止 ${instance.name}`"
-                  :disabled="actionDisabled(instance, 'stop') || Boolean(pendingId)"
-                  @click="runAction(instance, 'stop')"
+                  :aria-label="`打开 ${instance.name}`"
+                  @click="openWeb(instance)"
                 >
-                  <Square :size="14" /><span>停止</span>
+                  <ExternalLink :size="13" aria-hidden="true" />
+                  <span>打开</span>
                 </button>
                 <button
-                  v-else
-                  class="ia-tile__act is-start"
+                  v-else-if="tilePrimaryAction(instance) === 'start'"
+                  class="ia-tile__primary is-start"
                   type="button"
-                  title="启动"
                   :aria-label="`启动 ${instance.name}`"
                   :disabled="actionDisabled(instance, 'start') || Boolean(pendingId)"
                   @click="runAction(instance, 'start')"
                 >
-                  <Play :size="14" /><span>启动</span>
+                  <Play :size="13" aria-hidden="true" />
+                  <span>启动</span>
                 </button>
                 <button
-                  class="ia-tile__act"
+                  v-else
+                  class="ia-tile__primary is-detail"
                   type="button"
-                  title="重启"
-                  :aria-label="`重启 ${instance.name}`"
-                  :disabled="actionDisabled(instance, 'restart') || Boolean(pendingId)"
-                  @click="runAction(instance, 'restart')"
+                  :aria-label="`${instance.name} ${isExternal(instance) ? '详情' : '设置'}`"
+                  @click="openDetail(instance)"
                 >
-                  <RotateCw :size="14" /><span>重启</span>
+                  <Settings2 :size="13" aria-hidden="true" />
+                  <span>{{ isExternal(instance) ? "详情" : "设置" }}</span>
                 </button>
                 <button
-                  class="ia-tile__act"
+                  class="ia-tile__subact"
                   type="button"
                   title="日志"
                   :aria-label="`${instance.name} 日志`"
                   :disabled="instance.status === 'uninstalled'"
                   @click="openDetail(instance, 'logs')"
                 >
-                  <ScrollText :size="14" /><span>日志</span>
+                  <ScrollText :size="14" aria-hidden="true" />
                 </button>
                 <button
-                  class="ia-tile__act"
+                  v-if="tilePrimaryAction(instance) !== 'detail'"
+                  class="ia-tile__subact"
                   type="button"
                   :title="isExternal(instance) ? '详情' : '设置'"
                   :aria-label="`${instance.name} ${isExternal(instance) ? '详情' : '设置'}`"
                   @click="openDetail(instance)"
                 >
-                  <Settings2 :size="14" /><span>{{ isExternal(instance) ? "详情" : "设置" }}</span>
+                  <Settings2 :size="14" aria-hidden="true" />
+                </button>
+                <button
+                  class="ia-tile__menubtn"
+                  type="button"
+                  :aria-label="`${instance.name} 的更多操作`"
+                  title="更多操作（启停、重启、更新、卸载）"
+                  aria-haspopup="menu"
+                  @click.stop="openCardMenu(instance, $event)"
+                >
+                  <Ellipsis :size="15" aria-hidden="true" />
                 </button>
               </div>
               <span v-if="instance.external?.hidden" class="ia-tag ia-tag--muted ia-tile__tag">已隐藏</span>
@@ -1317,7 +1354,6 @@ onBeforeUnmount(() => {
                 {{ (instance.external?.containerCount ?? 1) > 1 ? `外部 · ${instance.external?.containerCount}` : "外部" }}
               </span>
               <span v-else-if="isCustom(instance)" class="ia-tag ia-tile__tag">自定义</span>
-              <span v-if="updateFor(instance)" class="ia-tile__update" :title="`可更新到 ${updateFor(instance)?.latestVersion}`" aria-label="有可用更新" />
             </article>
           </div>
 

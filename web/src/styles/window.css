@@ -908,22 +908,22 @@
     display: none;
   }
 
-  /* 胶囊：30px 高，上下各延伸 3px 命中区域到 36px；选中统一为系统蓝 + 白字 */
+  /* 胶囊：34px 高，上下各延伸 5px 命中区域到 44px；选中统一为系统蓝 + 白字 */
   .set-nav__item {
     width: auto;
-    height: 30px;
-    min-height: 30px;
+    height: 34px;
+    min-height: 34px;
     flex: 0 0 auto;
     gap: 6px;
     border-radius: 999px;
     background: var(--fill-3);
-    padding: 0 12px 0 6px;
+    padding: 0 13px 0 7px;
     white-space: nowrap;
   }
 
   .set-nav__item::after {
     position: absolute;
-    inset: -3px 0;
+    inset: -5px 0;
     content: "";
   }
 
@@ -943,7 +943,7 @@
   }
 
   .window-sidebar--finder .set-nav__item {
-    padding-left: 10px;
+    padding-left: 12px;
   }
 
   .window-sidebar--finder .set-nav__item.is-active .window-sidebar__glyph {
