@@ -4,7 +4,7 @@
 
 | 内容 | 触发 | 产物 | 用户侧 |
 | --- | --- | --- | --- |
-| 面板 | 推送 `vX.Y.Z` 标签 | Docker Hub + GHCR 多架构镜像、GitHub Release（含 Release_Archive、`SHA256SUMS`、`SHA256SUMS.sig`、`install.sh`、`docker-compose.yml`、`.env.example`）、签名的 `panel/latest.json` | 「设置 › 软件更新」提示新版本，可直接更新或复制升级命令 |
+| 面板 | 推送到 `main`（自动打下一个补丁版本标签），或手动推送 `vX.Y.Z` 标签 | Docker Hub + GHCR 多架构镜像、GitHub Release（含 Release_Archive、`SHA256SUMS`、`SHA256SUMS.sig`、`install.sh`、`docker-compose.yml`、`.env.example`）、签名的 `panel/latest.json` | 「设置 › 软件更新」提示新版本，可直接更新或复制升级命令 |
 | 应用目录 | `catalog/` 合并到 `main` | 签名的 `catalog/stable/index.json` + 压缩包（gh-pages） | 面板定时拉取、验签后热替换，无需升级面板 |
 | 已安装应用 | 目录里某个应用的 `version` 变了 | — | 「我的应用」显示更新，备份后更新，失败自动回滚 |
 
@@ -13,7 +13,9 @@ flowchart LR
   PR[应用 PR] --> CI[ci.yml: catalogctl validate]
   CI -->|合并 main| PUB[catalog-publish.yml]
   PUB --> PAGES[gh-pages]
-  TAG[v* 标签] --> REL[release.yml]
+  MAIN[推送 main] --> AUTO[auto-release.yml: 打 vX.Y.Z+1 标签]
+  AUTO --> REL[release.yml]
+  TAG[手动 v* 标签] --> REL
   REL --> HUB[Docker Hub / GHCR]
   REL --> PAGES
   PAGES -->|GitHub Pages / jsDelivr / 镜像| PANEL[面板]
@@ -49,9 +51,22 @@ flowchart LR
 
 ## 发布面板
 
+**自动发布（默认）**：每次推送到 `main`，`auto-release.yml` 会：
+
+1. 找到最新的正式版本标签 `vX.Y.Z`，打下一个补丁版本 `vX.Y.(Z+1)`（还没有任何标签时用 `cmd/panel/main.go` 里 `version` 的数字部分，即 `v0.1.0`）；
+2. 用 `workflow_call` 调用 `release.yml` 编译并发布这个版本（`GITHUB_TOKEN` 推送的标签不会再触发 tag 事件，所以直接调用）。
+
+以下推送不发布：只改了 `docs/**`、`.kiro/**`、`*.md`、`LICENSE`、`NOTICE`；或提交信息含 `[skip release]`。
+
+**发布次版本 / 主版本**：手动推送标签，之后的自动版本从它继续递增：
+
 ```bash
 git tag v0.2.0 && git push origin v0.2.0
 ```
+
+也可以在 Actions › Release › Run workflow 里填写一个已存在的标签重新发布。
+
+**镜像仓库**：未配置 `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` 时镜像只推送到 `ghcr.io/<owner>/1nas-tools`，`latest.json` 与发布说明也使用 GHCR 镜像；配置后同时推送 Docker Hub（命名空间默认取 `DOCKERHUB_USERNAME`，可用变量 `DOCKERHUB_NAMESPACE` 覆盖）。
 
 `release.yml` 依次执行：测试 → `build`（用 `build.sh --archive` 产出制品）→ `sign`（签名 `SHA256SUMS`）与 `image`（多架构镜像）→ `release`（创建 GitHub Release 并上传资产）→ `latest-json`（仅正式版）与 `dockerhub-readme`。
 预发布标签（`v0.3.0-rc.1`）只推送同名镜像和预发布 Release，不会写入 `latest.json`，也不会提示给用户。
@@ -175,10 +190,7 @@ OpenSSL 1.1.1 的 `pkeyutl` 没有 `-rawin`，无法这样校验 Ed25519 签名�
 
 - 面板与 Installer 共用 `internal/catalog/signing/keys/<key-id>.pub`（32 字节 Ed25519 公钥的 base64）与 CI Secret `CATALOG_SIGNING_KEY`；`SHA256SUMS.sig` 与 `panel/latest.json.sig`、目录签名使用同一把私钥。
 - `deploy/install.sh` 内嵌 `INSTALLER_KEY_<n>_ID`、`INSTALLER_KEY_<n>_PEM`、`INSTALLER_KEY_<n>_RAW`。PEM 是原始公钥加 `302a300506032b6570032100` 前缀后的 base64；`RAW` 是同一把公钥的原始 base64，供 `verify-release --pub` 使用。
-- **当前仓库还没有真实公钥**：`internal/catalog/signing/keys/` 下只有 README，`install.sh` 内嵌的是 `INSTALLER_KEY_1_ID='1nas-placeholder'` 的全零占位公钥。占位公钥无法验证真实发布签名，因此**正式发布前必须**：
-  1. 执行 `go run ./cmd/catalogctl keygen --id <key-id> --private-out /tmp/key.txt` 生成真实密钥，把 `<key-id>.pub` 提交到 `internal/catalog/signing/keys/`；
-  2. 用同一把密钥的私钥配置 `CATALOG_SIGNING_KEY`；
-  3. 把 `install.sh` 中的三行占位值替换为真实 `keyId`、PEM 与 RAW。
+- 当前公钥：`1nas-2026`（`internal/catalog/signing/keys/1nas-2026.pub`，2026-12 生成），`install.sh` 的 `INSTALLER_KEY_1_*` 已替换为同一把公钥；私钥保存在 Environment `catalog-signing` 的 Secret `CATALOG_SIGNING_KEY`。
 - CI 的 `pubkey-consistency` job 执行 `sh deploy/test/installer/pubkey_check.sh`：没有 `.pub` 时只打印提示并通过；一旦存在真实公钥，它会逐字节比较 `install.sh` 的 PEM/RAW 与 `.pub`，不一致就让 CI 失败。
 - 轮换公钥时在 `install.sh` 追加一组 `INSTALLER_KEY_<n+1>_*`，旧公钥至少保留一个版本，等大部分用户升级后再删除。
 

@@ -1,0 +1,83 @@
+name: Auto release
+
+# 每次推送到 main：自动打下一个补丁版本标签（v0.1.0 → v0.1.1 → …），
+# 然后调用 release.yml 编译并发布这个版本（Release 压缩包、镜像、签名的 panel/latest.json）。
+#
+# - 只改文档、规格或审计报告的推送不发布（见 paths-ignore）。
+# - 提交信息含 [skip release] 时不发布。
+# - 要发布次版本或主版本：手动推送 vX.Y.0 标签，之后的自动版本从它继续递增补丁号。
+# - 首个版本号取自 cmd/panel/main.go 里的 version 去掉后缀（0.1.0-dev → v0.1.0）。
+#
+# GITHUB_TOKEN 推送的标签不会再触发 release.yml 的 tag 事件，所以这里用 workflow_call 直接调用它。
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - ".kiro/**"
+      - "**/*.md"
+      - "LICENSE"
+      - "NOTICE"
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: Tag next version
+    if: ${{ !contains(github.event.head_commit.message, '[skip release]') }}
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.next.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compute next version
+        id: next
+        run: |
+          git fetch --tags --force
+          # 这个提交已经有正式版本标签（例如重跑）：直接发布它。
+          existing="$(git tag --points-at HEAD --list 'v[0-9]*.[0-9]*.[0-9]*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)"
+          if [ -n "$existing" ]; then
+            echo "tag=$existing" >> "$GITHUB_OUTPUT"
+            echo "提交已有标签 $existing"
+            exit 0
+          fi
+          latest="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)"
+          if [ -z "$latest" ]; then
+            base="$(sed -n 's/^var version = "\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*"$/\1/p' cmd/panel/main.go)"
+            next="v${base:-0.1.0}"
+          else
+            IFS=. read -r major minor patch <<< "${latest#v}"
+            next="v${major}.${minor}.$((patch + 1))"
+          fi
+          echo "tag=$next" >> "$GITHUB_OUTPUT"
+          echo "上一个版本：${latest:-无}，本次发布：$next"
+
+      - name: Push tag
+        env:
+          TAG: ${{ steps.next.outputs.tag }}
+        run: |
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "1NAS-TOOLS ${TAG#v}" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+
+  release:
+    name: Release
+    needs: tag
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.tag.outputs.tag }}
+    secrets: inherit

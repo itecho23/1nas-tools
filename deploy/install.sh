@@ -23,14 +23,14 @@ export LC_ALL
 # INSTALLER_KEY_<n>_PEM，旧公钥保留一个版本；deploy/test/installer/pubkey_check.sh
 # 会核对这里的公钥与 internal/catalog/signing/keys/*.pub。
 #
-# 下面是为首次发布预留的占位公钥（32 字节全零），发布前必须替换。
-# RAW 是与 PEM 对应的 32 字节原始公钥（base64），供 `1nas-tools verify-release
-# --pub` 使用；pubkey_check.sh 会同时核对 PEM 与 RAW。
-INSTALLER_KEY_1_ID='1nas-placeholder'
+# 发布签名公钥（与 internal/catalog/signing/keys/1nas-2026.pub 相同，
+# pubkey_check.sh 会核对）。RAW 是与 PEM 对应的 32 字节原始公钥（base64），
+# 供 `1nas-tools verify-release --pub` 使用。
+INSTALLER_KEY_1_ID='1nas-2026'
 INSTALLER_KEY_1_PEM='-----BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+MCowBQYDK2VwAyEAs3Vjb2UrrUJg8DuGG7M990lCPpT+WKf63rxwCkkOxyY=
 -----END PUBLIC KEY-----'
-INSTALLER_KEY_1_RAW='AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
+INSTALLER_KEY_1_RAW='s3Vjb2UrrUJg8DuGG7M990lCPpT+WKf63rxwCkkOxyY='
 
 BASE_URL_DEFAULT='https://github.com/itecho23/1nas-tools/releases'
 DOCKER_DOC_URL='https://github.com/itecho23/1nas-tools#docker'

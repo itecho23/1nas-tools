@@ -1,25 +1,45 @@
 name: Release
 
-# 推送 vX.Y.Z 标签时：测试 → 用 build.sh 产出 Release_Archive → 签名 SHA256SUMS /
+# 发布 vX.Y.Z：测试 → 用 build.sh 产出 Release_Archive → 签名 SHA256SUMS /
 # 构建多架构镜像 → 创建 GitHub Release 并上传资产 → 同步 Docker Hub 说明 →
 # 在 gh-pages 写入签名的 panel/latest.json（面板据此提示新版本）。
 # 预发布标签（v0.3.0-rc.1）只推送对应 tag 的镜像和预发布 Release，不更新 latest 与 latest.json。
 #
+# 触发方式：
+#   - 推送 main 时由 auto-release.yml 自动打下一个补丁版本标签并调用本工作流（workflow_call）；
+#   - 手动推送 vX.Y.Z 标签；
+#   - Actions 页面手动运行（workflow_dispatch，填写已存在的标签）。
+#
 # 需要的配置（Settings → Secrets and variables → Actions）：
-#   Variables: DOCKERHUB_NAMESPACE（可选，默认 echo2341）
-#   Secrets:   DOCKERHUB_USERNAME、DOCKERHUB_TOKEN（Docker Hub Access Token）、CATALOG_SIGNING_KEY
-#   Environment: catalog-signing（sign 与 latest-json 使用，持有 CATALOG_SIGNING_KEY）
+#   Secrets:   CATALOG_SIGNING_KEY（必需，放在 Environment catalog-signing 中）
+#   可选：     DOCKERHUB_USERNAME、DOCKERHUB_TOKEN（Secrets）+ DOCKERHUB_NAMESPACE（Variable）。
+#              未配置 Docker Hub 时镜像只推送到 ghcr.io/<owner>/1nas-tools。
 
 on:
   push:
     tags: ["v*.*.*"]
+  workflow_call:
+    inputs:
+      tag:
+        description: 要发布的标签（vX.Y.Z，必须已存在）
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 要发布的标签（vX.Y.Z，必须已存在）
+        required: true
+        type: string
 
 permissions:
   contents: write
   packages: write
 
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.tag || github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -27,6 +47,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -44,6 +66,8 @@ jobs:
       prerelease: ${{ steps.vars.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
 
       - name: Set up Go
         uses: actions/setup-go@v5
@@ -66,7 +90,8 @@ jobs:
       - name: Resolve version
         id: vars
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          case "$TAG" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "::error::标签 $TAG 不是 vX.Y.Z"; exit 1 ;; esac
+          version="${TAG#v}"
           case "$version" in *-*) prerelease=true ;; *) prerelease=false ;; esac
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
@@ -91,6 +116,8 @@ jobs:
     environment: catalog-signing
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
 
       - name: Set up Go
         uses: actions/setup-go@v5
@@ -125,8 +152,11 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       dockerhub: ${{ steps.vars.outputs.dockerhub }}
+      image: ${{ steps.vars.outputs.image }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
 
       - name: Download release artifacts
         uses: actions/download-artifact@v4
@@ -136,12 +166,23 @@ jobs:
 
       - name: Resolve names
         id: vars
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
-          namespace="${{ vars.DOCKERHUB_NAMESPACE }}"
-          namespace="${namespace:-echo2341}"
           owner="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
-          echo "dockerhub=$namespace/1nas-tools" >> "$GITHUB_OUTPUT"
-          echo "ghcr=ghcr.io/$owner/1nas-tools" >> "$GITHUB_OUTPUT"
+          ghcr="ghcr.io/$owner/1nas-tools"
+          echo "ghcr=$ghcr" >> "$GITHUB_OUTPUT"
+          if [ -n "$DOCKERHUB_USERNAME" ] && [ -n "$DOCKERHUB_TOKEN" ]; then
+            namespace="${{ vars.DOCKERHUB_NAMESPACE }}"
+            namespace="${namespace:-$DOCKERHUB_USERNAME}"
+            echo "dockerhub=$namespace/1nas-tools" >> "$GITHUB_OUTPUT"
+            echo "image=$namespace/1nas-tools" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::未配置 DOCKERHUB_USERNAME / DOCKERHUB_TOKEN，镜像只推送到 $ghcr"
+            echo "dockerhub=" >> "$GITHUB_OUTPUT"
+            echo "image=$ghcr" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Image metadata
         id: meta
@@ -151,8 +192,8 @@ jobs:
             ${{ steps.vars.outputs.dockerhub }}
             ${{ steps.vars.outputs.ghcr }}
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}},enable=${{ needs.build.outputs.prerelease == 'false' }}
+            type=semver,pattern={{version}},value=${{ env.TAG }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ env.TAG }},enable=${{ needs.build.outputs.prerelease == 'false' }}
             type=raw,value=latest,enable=${{ needs.build.outputs.prerelease == 'false' }}
           labels: |
             org.opencontainers.image.licenses=PolyForm-Noncommercial-1.0.0
@@ -161,6 +202,7 @@ jobs:
       - uses: docker/setup-buildx-action@v3
 
       - name: Log in to Docker Hub
+        if: steps.vars.outputs.dockerhub != ''
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -197,6 +239,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
 
       - name: Download release artifacts
         uses: actions/download-artifact@v4
@@ -214,7 +258,7 @@ jobs:
         env:
           VERSION: ${{ needs.build.outputs.version }}
           REPO: ${{ github.repository }}
-          IMAGE: ${{ needs.image.outputs.dockerhub }}:${{ needs.build.outputs.version }}
+          IMAGE: ${{ needs.image.outputs.image }}:${{ needs.build.outputs.version }}
         run: |
           sed -e "s|@VERSION@|${VERSION}|g" \
               -e "s|@REPO@|${REPO}|g" \
@@ -228,7 +272,7 @@ jobs:
         run: |
           flags=(--verify-tag --title "1NAS-TOOLS ${VERSION}" --notes-file "$RUNNER_TEMP/notes.md")
           if [ "${{ needs.build.outputs.prerelease }}" = "true" ]; then flags+=(--prerelease); fi
-          gh release create "$GITHUB_REF_NAME" "${flags[@]}"
+          gh release create "$TAG" "${flags[@]}"
 
       - name: Upload release assets
         env:
@@ -244,14 +288,16 @@ jobs:
             "deploy/.env.example"
           )
           if [ -f deploy/install.sh ]; then files+=(deploy/install.sh); fi
-          gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+          gh release upload "$TAG" "${files[@]}" --clobber
 
   dockerhub-readme:
     needs: [build, image]
-    if: needs.build.outputs.prerelease == 'false'
+    if: needs.build.outputs.prerelease == 'false' && needs.image.outputs.dockerhub != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
       - uses: peter-evans/dockerhub-description@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -269,6 +315,8 @@ jobs:
     environment: catalog-signing
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
 
       - name: Set up Go
         uses: actions/setup-go@v5
@@ -293,8 +341,7 @@ jobs:
           CATALOG_SIGNING_KEY: ${{ secrets.CATALOG_SIGNING_KEY }}
           VERSION: ${{ needs.build.outputs.version }}
           REPO: ${{ github.repository }}
-          IMAGE: ${{ needs.image.outputs.dockerhub }}:${{ needs.build.outputs.version }}
-          TAG: ${{ github.ref_name }}
+          IMAGE: ${{ needs.image.outputs.image }}:${{ needs.build.outputs.version }}
         run: |
           mkdir -p out
           sums=release/SHA256SUMS
@@ -343,9 +390,16 @@ jobs:
 
       - name: Publish to gh-pages
         run: |
-          git fetch origin gh-pages --depth=1
-          git worktree add pages origin/gh-pages
-          git -C pages checkout -B gh-pages
+          git fetch origin gh-pages --depth=1 || true
+          if git rev-parse --verify -q origin/gh-pages >/dev/null; then
+            git worktree add pages origin/gh-pages
+            git -C pages checkout -B gh-pages
+          else
+            # 第一次发布：建立空的 gh-pages 分支。
+            git worktree add --detach pages
+            git -C pages checkout --orphan gh-pages
+            git -C pages rm -rf --quiet . || true
+          fi
           mkdir -p pages/panel
           cp out/latest.json out/latest.json.sig pages/panel/
           cd pages
