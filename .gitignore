@@ -28,9 +28,11 @@ node_modules/
 /naive-demo/
 /nuxt-demo/
 /demo/
-# 第三方产品的参考截图
-docs/ui/*.jpg
-docs/ui/tech-compare/
+# ---- 内部设计文档（只在本地保留，不上传） ----
+/.kiro/
+/docs/audit/
+/docs/product/
+/docs/ui/
 
 # ---- 密钥 ----
 *.key

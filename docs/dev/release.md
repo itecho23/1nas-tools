@@ -56,7 +56,7 @@ flowchart LR
 1. 找到最新的正式版本标签 `vX.Y.Z`，打下一个补丁版本 `vX.Y.(Z+1)`（还没有任何标签时用 `cmd/panel/main.go` 里 `version` 的数字部分，即 `v0.1.0`）；
 2. 用 `workflow_call` 调用 `release.yml` 编译并发布这个版本（`GITHUB_TOKEN` 推送的标签不会再触发 tag 事件，所以直接调用）。
 
-以下推送不发布：只改了 `docs/**`、`.kiro/**`、`*.md`、`LICENSE`、`NOTICE`；或提交信息含 `[skip release]`。
+以下推送不发布：只改了 `docs/**`、`*.md`、`LICENSE`、`NOTICE`；或提交信息含 `[skip release]`。
 
 **发布次版本 / 主版本**：手动推送标签，之后的自动版本从它继续递增：
 

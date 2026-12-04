@@ -3,7 +3,7 @@ name: Auto release
 # 每次推送到 main：自动打下一个补丁版本标签（v0.1.0 → v0.1.1 → …），
 # 然后调用 release.yml 编译并发布这个版本（Release 压缩包、镜像、签名的 panel/latest.json）。
 #
-# - 只改文档、规格或审计报告的推送不发布（见 paths-ignore）。
+# - 只改文档或 Markdown 的推送不发布（见 paths-ignore）。
 # - 提交信息含 [skip release] 时不发布。
 # - 要发布次版本或主版本：手动推送 vX.Y.0 标签，之后的自动版本从它继续递增补丁号。
 # - 首个版本号取自 cmd/panel/main.go 里的 version 去掉后缀（0.1.0-dev → v0.1.0）。
@@ -15,7 +15,6 @@ on:
     branches: [main]
     paths-ignore:
       - "docs/**"
-      - ".kiro/**"
       - "**/*.md"
       - "LICENSE"
       - "NOTICE"
