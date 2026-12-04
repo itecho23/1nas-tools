@@ -32,12 +32,13 @@ func readIndex(t *testing.T, fsys fs.FS) string {
 }
 
 func TestResolveWebFSUnsetUsesEmbedded(t *testing.T) {
+	embedded := mustEmbedded(t)
 	logger, logs := testLogger()
 	fsys := resolveWebFS(testGetter(nil), logger)
 	if fsys == nil {
 		t.Fatalf("resolveWebFS returned a nil filesystem")
 	}
-	if got, want := readIndex(t, fsys), readIndex(t, mustEmbedded(t)); got != want {
+	if got, want := readIndex(t, fsys), readIndex(t, embedded); got != want {
 		t.Fatalf("embedded frontend mismatch: got %q", got)
 	}
 	if strings.Contains(logs.String(), "PANEL_WEB_DIR") {
@@ -47,7 +48,11 @@ func TestResolveWebFSUnsetUsesEmbedded(t *testing.T) {
 
 func mustEmbedded(t *testing.T) fs.FS {
 	t.Helper()
-	fsys, _ := webassets.FS()
+	fsys, ok := webassets.FS()
+	if !ok {
+		// Go-only CI jobs do not build web/dist, so no frontend is embedded.
+		t.Skip("未内嵌前端（未运行 make web-embed），跳过需要内嵌前端的检查")
+	}
 	return fsys
 }
 
@@ -67,9 +72,10 @@ func TestResolveWebFSServesDirectory(t *testing.T) {
 }
 
 func TestResolveWebFSLegacyAppWebFallsBackQuietly(t *testing.T) {
+	embedded := mustEmbedded(t)
 	logger, logs := testLogger()
 	fsys := resolveWebFS(testGetter(map[string]string{"PANEL_WEB_DIR": "/app/web"}), logger)
-	if got, want := readIndex(t, fsys), readIndex(t, mustEmbedded(t)); got != want {
+	if got, want := readIndex(t, fsys), readIndex(t, embedded); got != want {
 		t.Fatalf("legacy /app/web must fall back to the embedded frontend")
 	}
 	if !strings.Contains(logs.String(), "已不再需要") {
@@ -81,10 +87,11 @@ func TestResolveWebFSLegacyAppWebFallsBackQuietly(t *testing.T) {
 }
 
 func TestResolveWebFSInvalidDirWarns(t *testing.T) {
+	embedded := mustEmbedded(t)
 	dir := t.TempDir() // exists but has no index.html
 	logger, logs := testLogger()
 	fsys := resolveWebFS(testGetter(map[string]string{"PANEL_WEB_DIR": dir}), logger)
-	if got, want := readIndex(t, fsys), readIndex(t, mustEmbedded(t)); got != want {
+	if got, want := readIndex(t, fsys), readIndex(t, embedded); got != want {
 		t.Fatalf("an invalid PANEL_WEB_DIR must fall back to the embedded frontend")
 	}
 	if !strings.Contains(logs.String(), "PANEL_WEB_DIR 无效") {
