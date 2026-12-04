@@ -7,14 +7,14 @@
  *    以及快照列表（恢复 / 下载 / 删除）；仍有备份的已卸载应用单独列出（只能下载或删除）。
  * 数据全部来自真实接口：getSettings / listBackups / createBackup / restoreBackup / deleteBackup。
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { NSwitch, useMessage } from "naive-ui";
 import {
   Archive,
   CalendarClock,
   Check,
-  ChevronDown,
+  ChevronLeft,
   CircleDashed,
   Copy,
   Download,
@@ -26,6 +26,7 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  Search,
   Settings as SettingsIcon,
   ShieldAlert,
   Trash2,
@@ -197,7 +198,6 @@ const totalSize = ref(0);
 const refreshedAt = ref<Date | null>(null);
 /** 备份时暂停运行中的应用（推荐：数据库文件在磁盘上处于一致状态）。 */
 const pauseApp = ref(true);
-const expanded = ref<Record<string, boolean>>({});
 
 const activeItems = computed(() => backupItems.value.filter((item) => item.status !== "uninstalled"));
 const orphanItems = computed(() => backupItems.value.filter((item) => item.status === "uninstalled"));
@@ -250,8 +250,61 @@ function reasonLabel(reason: string): string {
   return reasonLabels[reason] ?? (reason || "备份");
 }
 
-function visibleBackups(item: BackupOverviewItem): BackupSummary[] {
-  return expanded.value[item.instanceId] ? item.backups : item.backups.slice(0, 3);
+/* ---------- 应用列表 + 详情（split view） ----------
+ * apple-design：split-views.md——层级超过两级（侧栏 → 应用 → 备份）时用「列表 + 详情」两栏，
+ * 应用再多也只是左栏变长，每个应用的备份记录在右栏独立滚动；手机上退化为 iOS 式「列表 → 详情」推入。 */
+
+const selectedId = ref("");
+/** 手机（≤899px）上是否显示详情页；桌面两栏同时显示，这个值不影响布局。 */
+const mobileDetail = ref(false);
+const appQuery = ref("");
+const detailPane = ref<HTMLElement | null>(null);
+
+const listItems = computed(() => [...activeItems.value, ...orphanItems.value]);
+const showAppSearch = computed(() => listItems.value.length > 6);
+
+function filterItems(items: BackupOverviewItem[]): BackupOverviewItem[] {
+  const query = appQuery.value.trim().toLowerCase();
+  if (!query) return items;
+  return items.filter((item) => `${item.name} ${item.appId}`.toLowerCase().includes(query));
+}
+
+const filteredActive = computed(() => filterItems(activeItems.value));
+const filteredOrphans = computed(() => filterItems(orphanItems.value));
+const selectedItem = computed(() => listItems.value.find((item) => item.instanceId === selectedId.value) ?? null);
+const selectedIsOrphan = computed(() => selectedItem.value?.status === "uninstalled");
+
+/** 列表刷新后保持当前选中；选中的应用不存在了（例如已删除最后一份备份）就落到第一个。 */
+watch(
+  listItems,
+  (items) => {
+    if (!items.some((item) => item.instanceId === selectedId.value)) selectedId.value = items[0]?.instanceId ?? "";
+  },
+  { immediate: true },
+);
+
+function selectApp(id: string) {
+  if (selectedId.value !== id) detailPane.value?.scrollTo({ top: 0, behavior: "auto" });
+  selectedId.value = id;
+  mobileDetail.value = true;
+}
+
+/** 列表里用 ↑ / ↓ 切换应用（macOS 列表的标准键盘操作）。 */
+function onListKeydown(event: KeyboardEvent) {
+  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+  event.preventDefault();
+  const items = [...filteredActive.value, ...filteredOrphans.value];
+  const index = items.findIndex((item) => item.instanceId === selectedId.value);
+  const next = items[Math.min(items.length - 1, Math.max(0, index + (event.key === "ArrowDown" ? 1 : -1)))];
+  if (!next) return;
+  selectedId.value = next.instanceId;
+  void nextTick(() => document.getElementById(`tm-row-${next.instanceId}`)?.focus());
+}
+
+function lastBackupText(item: BackupOverviewItem): string {
+  const first = item.backups[0];
+  if (!first) return "还没有备份";
+  return `${item.backups.length} 份 · 最近 ${formatDateTime(first.createdAt)}`;
 }
 
 function isCustomApp(item: BackupOverviewItem): boolean {
@@ -410,7 +463,10 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
-watch(activeSection, () => void scrollToTop());
+watch(activeSection, () => {
+  mobileDetail.value = false;
+  void scrollToTop();
+});
 
 onMounted(() => {
   void refreshAll();
@@ -509,7 +565,7 @@ onBeforeUnmount(() => {
           </div>
         </header>
 
-        <div ref="canvas" class="set-canvas tm-canvas" @scroll.passive="onScroll">
+        <div ref="canvas" class="set-canvas tm-canvas" :class="{ 'is-split': activeSection === 'apps' && !loadError }" @scroll.passive="onScroll">
           <div v-if="loadError" class="set-canvas__inner">
             <div class="set-alert">
               <ShieldAlert :size="16" aria-hidden="true" />
@@ -675,11 +731,11 @@ onBeforeUnmount(() => {
                 </div>
               </section>
 
-              <!-- 应用备份 -->
-              <section v-else key="apps" class="set-section" aria-labelledby="tm-h-apps">
+              <!-- 应用备份：左栏应用列表 + 右栏所选应用的备份详情（split view） -->
+              <section v-else key="apps" class="tm-split" :class="{ 'is-detail': mobileDetail }" aria-labelledby="tm-h-apps">
                 <h2 id="tm-h-apps" class="sr-only">应用备份</h2>
 
-                <div v-if="backupsError" class="set-banner set-banner--error" role="alert">
+                <div v-if="backupsError" class="set-banner set-banner--error tm-split__notice" role="alert">
                   <ShieldAlert :size="16" aria-hidden="true" />
                   <span class="set-banner__copy">
                     <strong>无法读取备份</strong>
@@ -688,149 +744,212 @@ onBeforeUnmount(() => {
                   <button class="set-btn set-btn--ghost" type="button" @click="loadBackups">重试</button>
                 </div>
 
-                <div class="set-group">
-                  <div class="set-card">
-                    <div class="set-row-item">
-                      <span class="set-row-item__label">
-                        备份时暂停应用
-                        <small>推荐开启：数据库在磁盘上处于一致状态，备份完成后自动启动。</small>
-                      </span>
-                      <NSwitch v-model:value="pauseApp" size="small" aria-label="备份时暂停应用" />
-                    </div>
+                <div v-if="backupsLoading && !backupItems.length" class="tm-split__full">
+                  <div class="fm-empty fm-empty--compact">
+                    <span class="fm-empty__art fm-empty__art--loading"><RefreshCw :size="20" class="set-spin" /></span>
+                    <strong>正在读取备份…</strong>
                   </div>
                 </div>
 
-                <div v-if="backupsLoading && !backupItems.length" class="fm-empty fm-empty--compact">
-                  <span class="fm-empty__art fm-empty__art--loading"><RefreshCw :size="20" class="set-spin" /></span>
-                  <strong>正在读取备份…</strong>
+                <div v-else-if="!listItems.length" class="tm-split__full">
+                  <div class="set-card set-empty tm-empty">
+                    <div class="tm-empty__icon" aria-hidden="true"><AppIcon id="app-store" :size="40" alt="" /></div>
+                    <strong>还没有部署任何应用</strong>
+                    <span>部署应用后，可以在这里备份并恢复它的数据。</span>
+                    <button class="set-btn set-btn--primary" type="button" @click="goStore">前往 App Store</button>
+                  </div>
                 </div>
 
-                <div v-else-if="!activeItems.length && !orphanItems.length" class="set-card set-empty tm-empty">
-                  <div class="tm-empty__icon" aria-hidden="true"><AppIcon id="app-store" :size="40" alt="" /></div>
-                  <strong>还没有部署任何应用</strong>
-                  <span>部署应用后，可以在这里备份并恢复它的数据。</span>
-                  <button class="set-btn set-btn--primary" type="button" @click="goStore">前往 App Store</button>
-                </div>
+                <template v-else>
+                  <!-- 左栏：应用列表（应用再多也只在这一栏里滚动） -->
+                  <nav class="tm-list" aria-label="应用列表">
+                    <label v-if="showAppSearch" class="window-search tm-list__search">
+                      <Search :size="13" class="window-search__icon" aria-hidden="true" />
+                      <input v-model="appQuery" type="search" class="window-search__input" placeholder="搜索应用" aria-label="搜索应用" />
+                    </label>
 
-                <div v-for="item in activeItems" :key="item.instanceId" class="set-group">
-                  <div class="set-card tm-apps">
-                    <div class="set-row-item tm-app">
-                      <span class="tm-app__icon">
-                        <AppIcon :id="item.appId" :instance="isCustomApp(item) ? item.instanceId : ''" :size="32" :alt="item.name" />
-                      </span>
-                      <div class="tm-app__copy">
-                        <span class="tm-app__name">
-                          <span class="tm-app__title">{{ item.name }}</span>
-                          <span class="set-badge" :class="badgeClass(item.status)"><i aria-hidden="true" />{{ statusLabels[item.status] ?? item.status }}</span>
-                        </span>
-                        <span v-if="item.scopeError" class="tm-app__meta is-warn">{{ item.scopeError }}</span>
-                        <div v-else class="tm-app__paths">
-                          <span
-                            v-for="source in item.scope"
-                            :key="source.name"
-                            class="tm-path-chip"
-                            :title="source.name === 'compose' ? '端口、挂载、环境变量等应用配置' : source.hostPath"
-                          >
-                            <strong>{{ sourceLabel(source) }}</strong>
-                            <span v-if="source.name !== 'compose'">{{ source.hostPath }}</span>
-                          </span>
-                          <span v-if="!dataSources(item.scope).length" class="tm-app__hint">应用模板未声明数据目录，只备份应用配置</span>
-                        </div>
-                      </div>
+                    <template v-if="filteredActive.length">
+                      <div class="tm-list__heading">已安装 · {{ filteredActive.length }}</div>
                       <button
-                        class="set-btn set-btn--ghost tm-app__action"
+                        v-for="item in filteredActive"
+                        :id="`tm-row-${item.instanceId}`"
+                        :key="item.instanceId"
+                        class="tm-row"
+                        :class="{ 'is-selected': item.instanceId === selectedId }"
                         type="button"
-                        :disabled="Boolean(busy) || Boolean(item.scopeError)"
-                        @click="runBackup(item)"
+                        :aria-current="item.instanceId === selectedId ? 'true' : undefined"
+                        @click="selectApp(item.instanceId)"
+                        @keydown="onListKeydown"
                       >
-                        <RefreshCw v-if="busy?.instanceId === item.instanceId && busy.kind === 'backup'" :size="13" class="set-spin" />
-                        <Archive v-else :size="13" />
-                        {{ busy?.instanceId === item.instanceId && busy.kind === "backup" ? "正在备份…" : "立即备份" }}
+                        <span class="tm-row__icon">
+                          <AppIcon :id="item.appId" :instance="isCustomApp(item) ? item.instanceId : ''" :size="28" :alt="item.name" />
+                        </span>
+                        <span class="tm-row__copy">
+                          <span class="tm-row__name">{{ item.name }}</span>
+                          <span class="tm-row__meta">{{ lastBackupText(item) }}</span>
+                        </span>
+                        <RefreshCw v-if="busy?.instanceId === item.instanceId" :size="12" class="set-spin tm-row__busy" aria-label="正在处理" />
+                        <i v-else class="tm-row__dot" :class="`is-${item.status}`" :title="statusLabels[item.status] ?? item.status" aria-hidden="true" />
+                        <span class="sr-only">{{ statusLabels[item.status] ?? item.status }}</span>
                       </button>
-                    </div>
+                    </template>
 
-                    <div v-if="!item.backups.length" class="tm-snap tm-snap--empty">还没有备份</div>
-                    <div
-                      v-for="snap in visibleBackups(item)"
-                      :key="snap.id"
-                      class="tm-snap"
-                      :class="{ 'is-busy': busy?.backupId === snap.id }"
-                    >
-                      <span class="tm-snap__when">
-                        <strong>{{ formatDateTime(snap.createdAt) }}</strong>
-                        <em class="tm-snap__reason" :class="`is-${snap.reason}`">{{ reasonLabel(snap.reason) }}</em>
-                      </span>
-                      <span class="tm-snap__meta">
-                        v{{ snap.appVersion || "—" }} · {{ snap.fileCount }} 个文件 · {{ formatBytes(snap.archiveSize) }}
-                      </span>
-                      <span v-if="busy?.backupId === snap.id" class="tm-snap__busy"><RefreshCw :size="12" class="set-spin" />{{ busyLabel(busy.kind) }}</span>
-                      <span v-else class="tm-snap__actions">
-                        <button
-                          class="fm-icon-btn"
-                          type="button"
-                          :title="restoreTitle(item, snap)"
-                          :aria-label="`恢复 ${formatDateTime(snap.createdAt)} 的备份`"
-                          :disabled="Boolean(busy) || !canRestore(item, snap)"
-                          @click="confirmRestore = { item, backup: snap }"
-                        >
-                          <RotateCcw :size="14" />
-                        </button>
-                        <a class="fm-icon-btn" :href="backupDownloadUrl(item.instanceId, snap.id)" download title="下载 .tar.gz" :aria-label="`下载 ${formatDateTime(snap.createdAt)} 的备份`">
-                          <Download :size="14" />
-                        </a>
-                        <button
-                          class="fm-icon-btn tm-snap__delete"
-                          type="button"
-                          title="删除"
-                          :aria-label="`删除 ${formatDateTime(snap.createdAt)} 的备份`"
-                          :disabled="Boolean(busy)"
-                          @click="confirmDelete = { item, backup: snap }"
-                        >
-                          <Trash2 :size="14" />
-                        </button>
-                      </span>
-                    </div>
-                    <button v-if="item.backups.length > 3" class="tm-snap tm-snap--more" type="button" @click="expanded[item.instanceId] = !expanded[item.instanceId]">
-                      <ChevronDown :size="13" :class="{ 'is-open': expanded[item.instanceId] }" />
-                      {{ expanded[item.instanceId] ? "收起" : `显示全部 ${item.backups.length} 份` }}
-                    </button>
-                  </div>
-                </div>
+                    <template v-if="filteredOrphans.length">
+                      <div class="tm-list__heading">已卸载 · {{ filteredOrphans.length }}</div>
+                      <button
+                        v-for="item in filteredOrphans"
+                        :id="`tm-row-${item.instanceId}`"
+                        :key="item.instanceId"
+                        class="tm-row is-orphan"
+                        :class="{ 'is-selected': item.instanceId === selectedId }"
+                        type="button"
+                        :aria-current="item.instanceId === selectedId ? 'true' : undefined"
+                        @click="selectApp(item.instanceId)"
+                        @keydown="onListKeydown"
+                      >
+                        <span class="tm-row__icon">
+                          <AppIcon :id="item.appId" :instance="isCustomApp(item) ? item.instanceId : ''" :size="28" :alt="item.name" />
+                        </span>
+                        <span class="tm-row__copy">
+                          <span class="tm-row__name">{{ item.name }}</span>
+                          <span class="tm-row__meta">{{ lastBackupText(item) }}</span>
+                        </span>
+                      </button>
+                    </template>
 
-                <div v-if="orphanItems.length" class="set-group">
-                  <div class="set-group__title">已卸载应用的备份</div>
-                  <div class="set-card tm-apps">
-                    <template v-for="item in orphanItems" :key="item.instanceId">
-                      <div class="set-row-item tm-app">
-                        <span class="tm-app__icon"><AppIcon :id="item.appId" :instance="isCustomApp(item) ? item.instanceId : ''" :size="32" :alt="item.name" /></span>
-                        <div class="tm-app__copy">
-                          <span class="tm-app__name"><span class="tm-app__title">{{ item.name }}</span><span class="set-badge">已卸载</span></span>
-                          <span class="tm-app__meta">{{ item.backups.length }} 份 · {{ formatBytes(item.totalSize) }} · 重新部署后无法直接恢复，可下载后手动还原</span>
+                    <p v-if="!filteredActive.length && !filteredOrphans.length" class="tm-list__empty">没有匹配“{{ appQuery.trim() }}”的应用</p>
+
+                    <div class="tm-list__foot">
+                      {{ listItems.length }} 个应用 · {{ backupCount }} 份备份 · {{ formatBytes(totalSize) }}
+                    </div>
+                  </nav>
+
+                  <!-- 右栏：所选应用的详情 -->
+                  <div v-if="selectedItem" ref="detailPane" class="tm-detail">
+                    <div class="tm-detail__inner">
+                      <button class="tm-detail__back" type="button" @click="mobileDetail = false">
+                        <ChevronLeft :size="18" :stroke-width="2.4" aria-hidden="true" />全部应用
+                      </button>
+
+                      <div class="tm-detail__head">
+                        <span class="tm-detail__icon">
+                          <AppIcon :id="selectedItem.appId" :instance="isCustomApp(selectedItem) ? selectedItem.instanceId : ''" :size="44" :alt="selectedItem.name" />
+                        </span>
+                        <div class="tm-detail__copy">
+                          <span class="tm-app__name">
+                            <span class="tm-detail__title">{{ selectedItem.name }}</span>
+                            <span class="set-badge" :class="badgeClass(selectedItem.status)"><i aria-hidden="true" />{{ statusLabels[selectedItem.status] ?? selectedItem.status }}</span>
+                          </span>
+                          <span class="tm-app__meta">
+                            {{ selectedItem.backups.length ? `${selectedItem.backups.length} 份备份 · 共 ${formatBytes(selectedItem.totalSize)}` : "还没有备份" }}
+                          </span>
+                        </div>
+                        <button
+                          v-if="!selectedIsOrphan"
+                          class="set-btn set-btn--ghost tm-app__action"
+                          type="button"
+                          :disabled="Boolean(busy) || Boolean(selectedItem.scopeError)"
+                          @click="runBackup(selectedItem)"
+                        >
+                          <RefreshCw v-if="busy?.instanceId === selectedItem.instanceId && busy.kind === 'backup'" :size="13" class="set-spin" />
+                          <Archive v-else :size="13" />
+                          {{ busy?.instanceId === selectedItem.instanceId && busy.kind === "backup" ? "正在备份…" : "立即备份" }}
+                        </button>
+                      </div>
+
+                      <div v-if="selectedIsOrphan" class="set-banner set-banner--warn">
+                        <Info :size="16" aria-hidden="true" />
+                        <span class="set-banner__copy">
+                          <strong>应用已卸载</strong>
+                          <span>重新部署后无法直接恢复这些备份，可以下载后手动还原。</span>
+                        </span>
+                      </div>
+
+                      <div v-else class="set-group">
+                        <div class="set-group__title">备份范围</div>
+                        <div class="set-card">
+                          <div class="set-row-item tm-scope">
+                            <span v-if="selectedItem.scopeError" class="tm-app__meta is-warn">{{ selectedItem.scopeError }}</span>
+                            <div v-else class="tm-app__paths">
+                              <span
+                                v-for="source in selectedItem.scope"
+                                :key="source.name"
+                                class="tm-path-chip"
+                                :title="source.name === 'compose' ? '端口、挂载、环境变量等应用配置' : source.hostPath"
+                              >
+                                <strong>{{ sourceLabel(source) }}</strong>
+                                <span v-if="source.name !== 'compose'">{{ source.hostPath }}</span>
+                              </span>
+                              <span v-if="!dataSources(selectedItem.scope).length" class="tm-app__hint">应用模板未声明数据目录，只备份应用配置</span>
+                            </div>
+                          </div>
+                          <div class="set-row-item tm-pause">
+                            <span class="set-row-item__label">
+                              备份时暂停应用
+                              <small>推荐开启：数据库在磁盘上处于一致状态，备份完成后自动启动。</small>
+                            </span>
+                            <NSwitch v-model:value="pauseApp" size="small" aria-label="备份时暂停应用" />
+                          </div>
                         </div>
                       </div>
-                      <div v-for="snap in item.backups" :key="snap.id" class="tm-snap" :class="{ 'is-busy': busy?.backupId === snap.id }">
-                        <span class="tm-snap__when">
-                          <strong>{{ formatDateTime(snap.createdAt) }}</strong>
-                          <em class="tm-snap__reason" :class="`is-${snap.reason}`">{{ reasonLabel(snap.reason) }}</em>
-                        </span>
-                        <span class="tm-snap__meta">v{{ snap.appVersion || "—" }} · {{ formatBytes(snap.archiveSize) }}</span>
-                        <span class="tm-snap__actions">
-                          <a class="fm-icon-btn" :href="backupDownloadUrl(item.instanceId, snap.id)" download title="下载 .tar.gz" :aria-label="`下载 ${formatDateTime(snap.createdAt)} 的备份`">
-                            <Download :size="14" />
-                          </a>
-                          <button class="fm-icon-btn tm-snap__delete" type="button" title="删除" :aria-label="`删除 ${formatDateTime(snap.createdAt)} 的备份`" :disabled="Boolean(busy)" @click="confirmDelete = { item, backup: snap }">
-                            <Trash2 :size="14" />
-                          </button>
-                        </span>
-                      </div>
-                    </template>
-                  </div>
-                </div>
 
-                <p class="set-group__foot set-group__foot--icon">
-                  <CalendarClock :size="12" aria-hidden="true" />
-                  <span>恢复只覆盖数据目录，当前的端口、挂载等应用配置保持不变；恢复前会自动把当前数据备份一份，可用它撤销恢复。镜像与容器由 Docker 管理，不在备份范围内。</span>
-                </p>
+                      <div class="set-group">
+                        <div class="set-group__title set-group__title--split">
+                          <span>备份记录</span>
+                          <span v-if="selectedItem.backups.length" class="set-group__meta">{{ selectedItem.backups.length }} 份</span>
+                        </div>
+                        <div class="set-card tm-snaps">
+                          <div v-if="!selectedItem.backups.length" class="tm-snap tm-snap--empty">还没有备份，点「立即备份」创建第一份。</div>
+                          <div
+                            v-for="snap in selectedItem.backups"
+                            :key="snap.id"
+                            class="tm-snap"
+                            :class="{ 'is-busy': busy?.backupId === snap.id }"
+                          >
+                            <span class="tm-snap__when">
+                              <strong>{{ formatDateTime(snap.createdAt) }}</strong>
+                              <em class="tm-snap__reason" :class="`is-${snap.reason}`">{{ reasonLabel(snap.reason) }}</em>
+                            </span>
+                            <span class="tm-snap__meta">
+                              v{{ snap.appVersion || "—" }} · {{ snap.fileCount }} 个文件 · {{ formatBytes(snap.archiveSize) }}
+                            </span>
+                            <span v-if="busy?.backupId === snap.id" class="tm-snap__busy"><RefreshCw :size="12" class="set-spin" />{{ busyLabel(busy.kind) }}</span>
+                            <span v-else class="tm-snap__actions">
+                              <button
+                                v-if="!selectedIsOrphan"
+                                class="fm-icon-btn"
+                                type="button"
+                                :title="restoreTitle(selectedItem, snap)"
+                                :aria-label="`恢复 ${formatDateTime(snap.createdAt)} 的备份`"
+                                :disabled="Boolean(busy) || !canRestore(selectedItem, snap)"
+                                @click="confirmRestore = { item: selectedItem, backup: snap }"
+                              >
+                                <RotateCcw :size="14" />
+                              </button>
+                              <a class="fm-icon-btn" :href="backupDownloadUrl(selectedItem.instanceId, snap.id)" download title="下载 .tar.gz" :aria-label="`下载 ${formatDateTime(snap.createdAt)} 的备份`">
+                                <Download :size="14" />
+                              </a>
+                              <button
+                                class="fm-icon-btn tm-snap__delete"
+                                type="button"
+                                title="删除"
+                                :aria-label="`删除 ${formatDateTime(snap.createdAt)} 的备份`"
+                                :disabled="Boolean(busy)"
+                                @click="confirmDelete = { item: selectedItem, backup: snap }"
+                              >
+                                <Trash2 :size="14" />
+                              </button>
+                            </span>
+                          </div>
+                        </div>
+                        <p class="set-group__foot set-group__foot--icon">
+                          <CalendarClock :size="12" aria-hidden="true" />
+                          <span>恢复只覆盖数据目录，端口、挂载等应用配置保持不变；恢复前会自动备份当前数据，可用它撤销恢复。镜像与容器由 Docker 管理，不在备份范围内。</span>
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </template>
               </section>
             </Transition>
 

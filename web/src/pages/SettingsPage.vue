@@ -7,11 +7,8 @@ import {
   Check,
   ChevronRight,
   Copy,
-  Database,
   HardDrive,
   Info,
-  KeyRound,
-  Lock,
   Minus,
   Palette,
   Plus,
@@ -20,16 +17,9 @@ import {
   Search,
   Shield,
   ShieldAlert,
-  ShieldCheck,
   X,
-  Folder,
   ArrowDownToLine,
-  Globe,
-  Package,
   ExternalLink,
-  Server,
-  Terminal,
-  Clock,
 } from "lucide-vue-next";
 import {
   ackModeChange,
@@ -80,7 +70,6 @@ const loading = ref(true);
 const loadError = ref("");
 const saving = ref(false);
 const saveError = ref("");
-const saveOk = ref("");
 const savedAt = ref("");
 const restartRequired = ref(false);
 const loaded = ref<EffectiveSettings | null>(null);
@@ -192,17 +181,21 @@ const modeOptions: { label: string; value: SettingsRoot["mode"] }[] = [
   { label: "只读", value: "ro" },
 ];
 
-const panelFacts = computed(() => {
+/**
+ * 关于本机的概览行：版本已经写在头部，这里只给头部没有的事实（部署方式、监听地址）。
+ * apple-design：layout.md › Visual hierarchy「Group related items」——地址与端口合成一行。
+ */
+const overviewFacts = computed(() => {
   const panel = loaded.value?.panel;
+  const mode = installInfo.value?.mode || hostPaths.value?.installMode || "";
+  const address = panel?.bindAddress ? `${panel.bindAddress}${panel.port ? `:${panel.port}` : ""}` : panel?.port ? `端口 ${panel.port}` : "—";
   return [
-    { label: "面板版本", value: panel?.version || authState.version || "—" },
-    { label: "监听地址", value: panel?.bindAddress || "—" },
-    { label: "监听端口", value: panel?.port ? String(panel.port) : "—" },
+    { label: "部署方式", value: mode ? installModeText(mode) : "未识别" },
+    { label: "监听地址", value: address },
   ];
 });
 
 const panelVersion = computed(() => loaded.value?.panel.version || authState.version || "");
-const rootCount = computed(() => form.roots.filter((root) => root.path.trim()).length);
 const readOnlyCount = computed(() => form.roots.filter((root) => root.mode === "ro").length);
 const readWriteCount = computed(() => form.roots.filter((root) => root.mode === "rw").length);
 const username = computed(() => authState.user?.username || "管理员");
@@ -251,19 +244,39 @@ function snapshot() {
 const pristineSnapshot = ref(snapshot());
 const dirty = computed(() => loaded.value !== null && snapshot() !== pristineSnapshot.value);
 
-/** 用户改了别处的设置后，上一轮“已保存”提示不再准确，立即收起它。 */
-watch(pristineSnapshot, () => {
-  saveOk.value = "";
-});
+/* ---------- 自动保存：改动即生效（settings.md：macOS 设置窗口没有「保存」按钮） ---------- */
 
-function restoreDefaults() {
-  if (!loaded.value) return;
-  syncForm(loaded.value);
-  rootsError.value = "";
-  saveError.value = "";
-  saveOk.value = "";
-  message.info("已还原为上次保存的设置");
+type AutosaveState = "idle" | "saving" | "saved" | "error";
+const autosaveState = ref<AutosaveState>("idle");
+/** 新添加的目录还没填路径时不保存，也不报红，只提示「填写路径后自动保存」。 */
+const rootsDraft = computed(() => form.roots.some((root) => !root.path.trim()));
+
+let autosaveTimer: ReturnType<typeof setTimeout> | undefined;
+let savedFlashTimer: ReturnType<typeof setTimeout> | undefined;
+let saveQueued = false;
+
+function scheduleAutosave(delay = 600) {
+  if (autosaveTimer) clearTimeout(autosaveTimer);
+  autosaveTimer = setTimeout(() => {
+    autosaveTimer = undefined;
+    void saveSettings();
+  }, delay);
 }
+
+function flushAutosave() {
+  if (autosaveTimer) clearTimeout(autosaveTimer);
+  autosaveTimer = undefined;
+  if (dirty.value) void saveSettings();
+}
+
+watch(
+  () => snapshot(),
+  (value) => {
+    if (!loaded.value || value === pristineSnapshot.value) return;
+    if (rootsDraft.value) return;
+    scheduleAutosave();
+  },
+);
 
 function syncForm(settings: EffectiveSettings) {
   loaded.value = settings;
@@ -398,11 +411,18 @@ function validateAutoUpdate(): boolean {
 }
 
 async function saveSettings() {
+  if (!loaded.value || !dirty.value || rootsDraft.value) return;
+  if (saving.value) {
+    // 正在保存时又有改动：本轮结束后再存一次，避免并发请求互相覆盖。
+    saveQueued = true;
+    return;
+  }
   if (!validateRoots()) return;
   if (!validateAutoUpdate()) return;
   saving.value = true;
+  autosaveState.value = "saving";
   saveError.value = "";
-  saveOk.value = "";
+  const sent = snapshot();
   try {
     const result = await updateSettings(
       {
@@ -429,16 +449,35 @@ async function saveSettings() {
       },
       authState.csrfToken,
     );
-    syncForm(result.settings);
+    if (snapshot() === sent) {
+      syncForm(result.settings);
+    } else {
+      // 请求期间用户又改了：保留正在编辑的值，只补上服务端分配的目录 id，然后再存一次。
+      loaded.value = result.settings;
+      for (const root of form.roots) {
+        if (root.id) continue;
+        const match = result.settings.files.roots.find((item) => item.path === root.path.trim());
+        if (match?.id) root.id = match.id;
+      }
+      pristineSnapshot.value = sent;
+      saveQueued = true;
+    }
     restartRequired.value = result.restartRequired;
     savedAt.value = new Date().toISOString();
-    saveOk.value = `已保存 · ${formatDateTime(new Date(savedAt.value))}`;
-    message.success(result.restartRequired ? "设置已保存，部分变更需重启面板后生效" : "设置已保存");
+    autosaveState.value = "saved";
+    if (savedFlashTimer) clearTimeout(savedFlashTimer);
+    savedFlashTimer = setTimeout(() => {
+      if (autosaveState.value === "saved") autosaveState.value = "idle";
+    }, 2200);
   } catch (error) {
     saveError.value = fileErrorText(error);
-    message.error(saveError.value);
+    autosaveState.value = "error";
   } finally {
     saving.value = false;
+    if (saveQueued) {
+      saveQueued = false;
+      if (dirty.value) scheduleAutosave(200);
+    }
   }
 }
 
@@ -670,7 +709,6 @@ const installPathFacts = computed(() => {
   const mode = installInfo.value?.mode || paths?.installMode || "";
   if (!paths) return [];
   const facts: { label: string; value: string; mono: boolean }[] = [
-    { label: "部署方式", value: installModeText(mode), mono: false },
     { label: "数据目录", value: paths.dataDir || "—", mono: true },
   ];
   if (mode === "native") {
@@ -761,11 +799,49 @@ const appearanceCaption = computed(() => visibleThemeOptions.value[0]?.caption ?
 
 const lockPresets = [15, 30, 60];
 
+/**
+ * 空闲锁定只用一个控件表达一个值：常用时长用分段控件，「自定义」才展开步进器。
+ * apple-design：entering-data.md「choices over typing」；之前分段控件与步进器同时显示同一个值。
+ */
+const lockCustom = ref(false);
+const lockShowStepper = computed(() => lockCustom.value || !lockPresets.includes(form.autoLockMinutes));
+
 function setLockMinutes(value: number) {
+  lockCustom.value = false;
   form.autoLockMinutes = value;
 }
 
+function chooseCustomLock() {
+  lockCustom.value = true;
+}
+
+
 const csrfReady = computed(() => Boolean(authState.csrfToken));
+
+/* ---------- 更新源（高级选项，默认折叠） ---------- */
+
+/** apple-design：layout.md › Visual hierarchy「Use progressive disclosure」——镜像是少数人才改的高级选项；
+ *  已配置镜像或根本没有可用更新源（自行构建）时默认展开，避免把需要处理的问题藏起来。 */
+const sourcesOpen = ref(false);
+watch(
+  () => (loaded.value ? loaded.value.updates.mirrors.length > 0 || loaded.value.updates.defaultSources.length === 0 : false),
+  (needsAttention) => {
+    if (needsAttention) sourcesOpen.value = true;
+  },
+  { immediate: true },
+);
+
+const sourcesSummary = computed(() => {
+  const official = loaded.value?.updates.defaultSources.length ?? 0;
+  const mirrors = form.mirrors.filter((item) => item.trim()).length;
+  const parts: string[] = [];
+  if (official) parts.push("官方源");
+  if (mirrors) parts.push(`${mirrors} 个镜像`);
+  return parts.length ? parts.join(" + ") : "未配置";
+});
+
+/** 更新记录读取失败时给人话，原始错误留在 title 里便于排查。 */
+const historyErrorText = computed(() => (historyError.value ? "暂时无法读取更新记录" : ""));
 
 /* ---------- 杂项 ---------- */
 
@@ -774,9 +850,15 @@ function focusSearch() {
 }
 
 function onKeydown(event: KeyboardEvent) {
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
+  if (!(event.metaKey || event.ctrlKey)) return;
+  const key = event.key.toLowerCase();
+  if (key === "f") {
     event.preventDefault();
     focusSearch();
+  } else if (key === "s") {
+    // ⌘S：立即保存尚在等待中的改动（自动保存的快捷通道）；没有改动时不做任何事。
+    event.preventDefault();
+    flushAutosave();
   }
 }
 
@@ -796,6 +878,9 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  // 离开页面前把还在防抖等待中的改动立即保存。
+  flushAutosave();
+  if (savedFlashTimer) clearTimeout(savedFlashTimer);
   selfUpdate.stop();
   window.removeEventListener("keydown", onKeydown);
   if (copyTimer) clearTimeout(copyTimer);
@@ -844,9 +929,9 @@ onBeforeUnmount(() => {
           <button
             class="set-account"
             type="button"
-            :aria-label="`${username}，查看关于本机`"
+            :aria-label="`${username}，查看访问与安全`"
             :title="`${username} · 1NAS-TOOLS${panelVersion ? ` · v${panelVersion}` : ''}`"
-            @click="selectSection('about')"
+            @click="selectSection('access')"
           >
             <span class="set-account__avatar" aria-hidden="true">{{ userInitial }}</span>
             <span class="set-account__copy">
@@ -877,6 +962,7 @@ onBeforeUnmount(() => {
                 </template>
               </span>
               <em v-if="item.id === 'about' && restartRequired" class="set-nav__badge">待重启</em>
+              <em v-else-if="item.id === 'updates' && panelStatus?.available" class="set-nav__badge set-nav__badge--accent">可更新</em>
               <span v-else-if="item.id === 'storage'" class="set-nav__count">{{ form.roots.length }}</span>
             </button>
             <p v-if="noMatches" class="set-nav__empty">没有找到匹配的设置</p>
@@ -896,27 +982,19 @@ onBeforeUnmount(() => {
         <header class="window-toolbar set-toolbar" :class="{ 'is-scrolled': scrolled }">
           <div class="window-toolbar__lead">
             <span class="window-toolbar__title">{{ labelFor(activeSection) }}</span>
-            <Transition name="set-fade">
-              <span v-if="dirty" class="set-toolbar__dirty"><i aria-hidden="true" />有未保存更改</span>
-            </Transition>
           </div>
-          <div class="window-toolbar__actions">
-            <button class="set-btn set-btn--ghost" type="button" :disabled="saving || !dirty" @click="restoreDefaults">
-              <RotateCcw :size="13" />
-              <span>还原</span>
+          <!-- 自动保存状态：改动即保存，只在保存中 / 刚保存 / 失败时给一行安静的灰字 -->
+          <Transition name="set-fade" mode="out-in">
+            <span v-if="autosaveState === 'saving'" key="saving" class="set-autosave" role="status">
+              <RefreshCw :size="12" class="set-spin" aria-hidden="true" />正在保存…
+            </span>
+            <span v-else-if="autosaveState === 'saved'" key="saved" class="set-autosave" role="status">
+              <Check :size="12" :stroke-width="2.6" aria-hidden="true" />已保存
+            </span>
+            <button v-else-if="autosaveState === 'error'" key="error" class="set-autosave set-autosave--error" type="button" @click="flushAutosave">
+              <ShieldAlert :size="12" aria-hidden="true" />保存失败，点击重试
             </button>
-            <button
-              class="set-btn set-btn--primary"
-              type="button"
-              :class="{ 'is-dirty': dirty }"
-              :disabled="saving || loading || !loaded"
-              @click="saveSettings"
-            >
-              <RefreshCw v-if="saving" :size="13" class="set-spin" />
-              <Check v-else :size="13" />
-              {{ saving ? "保存中…" : "保存更改" }}
-            </button>
-          </div>
+          </Transition>
         </header>
 
         <div ref="scrollArea" class="set-canvas" @scroll.passive="onScroll">
@@ -958,12 +1036,6 @@ onBeforeUnmount(() => {
                 <span>{{ saveError }}</span>
               </span>
             </div>
-            <div v-if="saveOk && !dirty" class="set-banner set-banner--ok">
-              <Check :size="16" aria-hidden="true" />
-              <span class="set-banner__copy">
-                <strong>{{ saveOk }}</strong>
-              </span>
-            </div>
             <div v-if="restartRequired" class="set-banner set-banner--warn">
               <RotateCcw :size="16" aria-hidden="true" />
               <span class="set-banner__copy">
@@ -1001,8 +1073,8 @@ onBeforeUnmount(() => {
 
                 <div class="set-group">
                   <div class="set-group__title set-group__title--split">
-                    <span>安装信息</span>
-                    <span v-if="modeSourceText" class="set-group__meta">判定依据 {{ modeSourceText }}</span>
+                    <span>本机</span>
+                    <span v-if="modeSourceText" class="set-group__meta">部署方式判定依据：{{ modeSourceText }}</span>
                   </div>
 
                   <!-- 部署方式变更提示（Requirement 16.16） -->
@@ -1048,14 +1120,25 @@ onBeforeUnmount(() => {
                     <p>{{ installInfo?.self?.reason || "无法读取面板容器信息，下面展示的路径可能不是 Host_Path。" }}</p>
                   </div>
 
+                  <div class="set-card">
+                    <div v-for="fact in overviewFacts" :key="fact.label" class="set-row-item">
+                      <span class="set-row-item__label">{{ fact.label }}</span>
+                      <span class="set-row-item__value" :title="fact.value">{{ fact.value }}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- apple-design：重复信息合并——版本已在头部，「更多」里的跳转与侧栏重复，统一移除 -->
+                <div class="set-group">
+                  <div class="set-group__title">目录位置</div>
                   <div v-if="installPathFacts.length" class="set-card">
                     <div
-                      v-for="(fact, index) in installPathFacts"
+                      v-for="fact in installPathFacts"
                       :key="fact.label"
                       class="set-row-item"
                       :class="{ 'has-copy': fact.mono && fact.value !== '—' }"
                     >
-                      <span class="set-row-item__label" :class="{ 'is-first': index === 0 }">{{ fact.label }}</span>
+                      <span class="set-row-item__label">{{ fact.label }}</span>
                       <span class="set-row-item__value" :class="{ 'is-mono': fact.mono }" :title="fact.value">{{ fact.value }}</span>
                       <button
                         v-if="fact.mono && fact.value !== '—'"
@@ -1070,45 +1153,17 @@ onBeforeUnmount(() => {
                       </button>
                     </div>
                   </div>
-                  <div v-else class="set-card set-empty">
-                    <Server :size="22" aria-hidden="true" />
-                    <strong>正在读取安装信息</strong>
-                    <span>安装方式与目录来自主机快照，稍后自动刷新。</span>
-                  </div>
-                  <p class="set-group__foot">路径均为宿主机上的真实路径（Host_Path），可直接用于备份与迁移。</p>
-                </div>
-
-                <div class="set-group">
-                  <div class="set-group__title">系统信息</div>
-                  <div class="set-card">
-                    <div v-for="fact in panelFacts" :key="fact.label" class="set-row-item">
-                      <span class="set-row-item__label">{{ fact.label }}</span>
-                      <span class="set-row-item__value" :title="fact.value">{{ fact.value }}</span>
+                  <div v-else class="set-card">
+                    <div v-if="hostState.loading || (!hostState.host && !hostState.error)" class="set-row-item set-row-item--muted" role="status">
+                      <RefreshCw :size="13" class="set-spin" aria-hidden="true" />
+                      <span>正在读取目录位置…</span>
+                    </div>
+                    <div v-else class="set-row-item set-row-item--muted">
+                      <Info :size="13" aria-hidden="true" />
+                      <span class="set-row-item__label">主机没有提供目录信息，可在「存储与文件目录」中查看数据与备份目录。</span>
                     </div>
                   </div>
-                </div>
-
-                <div class="set-group">
-                  <div class="set-group__title">更多</div>
-                  <div class="set-card">
-                    <button class="set-row-item is-action" type="button" @click="selectSection('updates')">
-                      <span class="set-row-item__label set-row-item__label--icon"><span class="set-tile set-tile--blue" aria-hidden="true"><ArrowDownToLine :size="13" :stroke-width="2.2" /></span>软件更新</span>
-                      <span v-if="panelStatus?.available" class="set-badge set-badge--warn"><i aria-hidden="true" />{{ panelStatus.latest?.version }} 可用</span>
-                      <span v-else class="set-row-item__value">{{ panelStatus?.lastCheckAt ? "已是最新" : "查看更新" }}</span>
-                      <ChevronRight :size="13" class="set-chevron" />
-                    </button>
-                    <button class="set-row-item is-action" type="button" @click="selectSection('storage')">
-                      <span class="set-row-item__label set-row-item__label--icon"><span class="set-tile set-tile--orange" aria-hidden="true"><HardDrive :size="13" :stroke-width="2.2" /></span>存储空间</span>
-                      <span class="set-row-item__value">{{ rootCount }} 个文件目录</span>
-                      <ChevronRight :size="13" class="set-chevron" />
-                    </button>
-                    <button class="set-row-item is-action" type="button" @click="goFiles">
-                      <span class="set-row-item__label set-row-item__label--icon"><span class="set-tile set-tile--blue" aria-hidden="true"><Folder :size="13" :stroke-width="2.2" /></span>访达</span>
-                      <span class="set-row-item__value">在访达中浏览</span>
-                      <ChevronRight :size="13" class="set-chevron" />
-                    </button>
-                  </div>
-                  <p class="set-group__foot">数据保存在本机，未发送到任何外部服务。</p>
+                  <p class="set-group__foot">均为宿主机上的真实路径，可直接用于备份与迁移。所有数据保存在本机，不会发送到外部服务。</p>
                 </div>
               </section>
 
@@ -1237,7 +1292,7 @@ onBeforeUnmount(() => {
                       <span class="set-row-item__value is-warn">{{ resultRecord?.error || resultState?.error }}</span>
                     </div>
                     <div v-if="manualCommand && (resultFailed || selfUpdate.phase.value === 'timeout')" class="set-row-item has-copy">
-                      <span class="set-row-item__label set-row-item__label--icon"><span class="set-tile set-tile--gray" aria-hidden="true"><Terminal :size="13" :stroke-width="2.2" /></span>手动排查</span>
+                      <span class="set-row-item__label">手动排查</span>
                       <span class="set-row-item__value is-mono" :title="manualCommand">{{ manualCommand }}</span>
                       <button class="set-copy" type="button" aria-label="复制手动排查命令" @click="copyValue(manualCommand, 'manualCommand')">
                         <Check v-if="copiedKey === 'manualCommand'" :size="13" />
@@ -1257,7 +1312,7 @@ onBeforeUnmount(() => {
                   <div class="set-group__title">升级命令</div>
                   <div class="set-card">
                     <div class="set-row-item has-copy">
-                      <span class="set-row-item__label set-row-item__label--icon"><span class="set-tile set-tile--gray" aria-hidden="true"><Terminal :size="13" :stroke-width="2.2" /></span>{{ panelStatus?.installMode === "native" ? "在主机上执行" : "在 compose.yaml 所在目录执行" }}</span>
+                      <span class="set-row-item__label">{{ panelStatus?.installMode === "native" ? "在主机上执行" : "在 compose.yaml 所在目录执行" }}</span>
                       <span class="set-row-item__value is-mono" :title="upgradeCommandText">{{ upgradeCommandText }}</span>
                       <button class="set-copy" type="button" aria-label="复制升级命令" @click="copyValue(upgradeCommandText, 'upgrade')">
                         <Check v-if="copiedKey === 'upgrade'" :size="13" />
@@ -1269,58 +1324,50 @@ onBeforeUnmount(() => {
                   <p v-else class="set-group__foot">立即更新只重启面板；应用与数据不受影响，失败会自动回滚。</p>
                 </div>
 
-                <!-- 更新记录：最近 10 条 -->
-                <div class="set-group">
-                  <div class="set-group__title set-group__title--split">
-                    <span>更新记录</span>
-                    <span v-if="updateHistory.length" class="set-group__meta">最近 {{ updateHistory.length }} 条</span>
-                  </div>
-                  <div v-if="updateHistory.length" class="set-card">
-                    <div v-for="record in updateHistory" :key="record.id" class="set-row-item set-update-record">
-                      <span class="set-row-item__label">
-                        {{ formatDateTime(record.finishedAt || record.startedAt) }} · {{ triggerText(record.trigger) }}
-                        <small v-if="record.error">{{ record.error }}</small>
-                      </span>
-                      <span class="set-row-item__value is-mono">{{ record.from }} → {{ record.to }}</span>
-                      <span
-                        class="set-badge"
-                        :class="{
-                          'set-badge--ok': record.result === 'succeeded',
-                          'set-badge--warn': record.result === 'rolled_back',
-                          'set-badge--danger': record.result === 'failed',
-                        }"
-                      >
-                        <i aria-hidden="true" />{{ resultText(record.result) }}
-                      </span>
-                    </div>
-                  </div>
-                  <div v-else class="set-card set-empty">
-                    <Clock :size="22" aria-hidden="true" />
-                    <strong>还没有更新记录</strong>
-                    <span>手动或自动更新完成后会记录在这里。</span>
-                  </div>
-                  <p v-if="historyError" class="set-inline-error" role="alert">
-                    <ShieldAlert :size="13" aria-hidden="true" />{{ historyError }}
-                  </p>
-                </div>
-
-                <!-- 自动更新 -->
+                <!-- apple-design：按依赖顺序合并「自动检查」与「自动更新」：先检查，再安装 -->
                 <div class="set-group">
                   <div class="set-group__title">自动更新</div>
                   <div class="set-card">
                     <div class="set-row-item">
                       <span class="set-row-item__label">
-                        自动更新
-                        <small>仅更新正式版；主版本更新需要手动确认；失败后暂停该版本的自动更新。</small>
+                        自动检查更新
+                        <small>定期检查面板新版本与应用目录，只下载经过签名的内容。</small>
+                      </span>
+                      <NSwitch v-model:value="form.updatesEnabled" size="small" aria-label="自动检查更新" />
+                    </div>
+                    <div class="set-row-item set-row-item--wrap" :class="{ 'is-disabled': !form.updatesEnabled }">
+                      <span class="set-row-item__label">检查频率</span>
+                      <div class="set-segmented" role="group" aria-label="检查频率">
+                        <button
+                          v-for="hours in intervalPresets"
+                          :key="hours"
+                          class="set-seg"
+                          :class="{ 'is-active': form.checkIntervalHours === hours }"
+                          type="button"
+                          :disabled="!form.updatesEnabled"
+                          :aria-pressed="form.checkIntervalHours === hours"
+                          @click="setCheckInterval(hours)"
+                        >
+                          每 {{ hours }} 小时
+                        </button>
+                      </div>
+                    </div>
+                    <div class="set-row-item">
+                      <span class="set-row-item__label">
+                        自动安装更新
+                        <small>仅安装正式版；主版本更新需要手动确认，失败后暂停该版本。</small>
                       </span>
                       <NSwitch
                         v-model:value="form.autoUpdateEnabled"
                         size="small"
                         :disabled="Boolean(autoUpdateBlockedReason)"
-                        aria-label="自动更新"
+                        aria-label="自动安装更新"
                       />
                     </div>
-                    <div class="set-row-item set-row-item--wrap">
+                    <div
+                      class="set-row-item set-row-item--wrap"
+                      :class="{ 'is-disabled': !form.autoUpdateEnabled || Boolean(autoUpdateBlockedReason) }"
+                    >
                       <span class="set-row-item__label">
                         维护时段
                         <small>面板本地时区：{{ timeZoneName }}</small>
@@ -1345,7 +1392,7 @@ onBeforeUnmount(() => {
                     </div>
                   </div>
                   <p v-if="autoUpdateBlockedReason" class="set-group__foot is-warn">{{ autoUpdateBlockedReason }}</p>
-                  <p v-else-if="!form.updatesEnabled" class="set-group__foot is-warn">需先开启「自动检查更新」，自动更新才会执行。</p>
+                  <p v-else-if="form.autoUpdateEnabled && !form.updatesEnabled" class="set-group__foot is-warn">需先开启「自动检查更新」，自动安装才会执行。</p>
                   <p v-else class="set-group__foot" :class="{ 'is-warn': autoUpdatePaused }">{{ autoUpdateSummary }}</p>
                   <p v-if="autoUpdateTimeError" class="set-inline-error" role="alert">
                     <ShieldAlert :size="13" aria-hidden="true" />{{ autoUpdateTimeError }}
@@ -1362,15 +1409,15 @@ onBeforeUnmount(() => {
                   </div>
                   <div class="set-card">
                     <div class="set-row-item">
-                      <span class="set-row-item__label set-row-item__label--icon"><span class="set-tile set-tile--blue" aria-hidden="true"><Package :size="13" :stroke-width="2.2" /></span>当前版本</span>
+                      <span class="set-row-item__label">当前版本</span>
                       <span class="set-row-item__value">{{ catalogStatus?.version || "—" }} · {{ catalogStatus?.appCount ?? 0 }} 个应用</span>
                     </div>
                     <div class="set-row-item">
-                      <span class="set-row-item__label set-row-item__label--icon"><span class="set-tile" :class="catalogStatus?.source === 'remote' ? 'set-tile--green' : 'set-tile--gray'" aria-hidden="true"><ShieldCheck :size="13" :stroke-width="2.2" /></span>来源</span>
-                      <span class="set-row-item__value">{{ catalogSourceLabel }}</span>
+                      <span class="set-row-item__label">来源</span>
+                      <span class="set-row-item__value" :title="catalogSourceLabel">{{ catalogSourceLabel }}</span>
                     </div>
                     <div class="set-row-item">
-                      <span class="set-row-item__label set-row-item__label--icon"><span class="set-tile set-tile--gray" aria-hidden="true"><RotateCcw :size="13" :stroke-width="2.2" /></span>上次检查</span>
+                      <span class="set-row-item__label">上次检查</span>
                       <span class="set-badge" :class="catalogStatus?.lastResult === 'failed' ? 'set-badge--warn' : catalogStatus?.lastResult ? 'set-badge--ok' : ''">
                         <i aria-hidden="true" />{{ resultLabel(catalogStatus?.lastResult) }}{{ catalogStatus?.lastCheckAt ? ` · ${formatDateTime(new Date(catalogStatus.lastCheckAt))}` : "" }}
                       </span>
@@ -1385,80 +1432,99 @@ onBeforeUnmount(() => {
                       </ul>
                     </div>
                   </div>
-                  <p v-else class="set-group__foot">新应用和应用新版本发布在应用目录里，不需要升级面板。目录必须通过内置公钥的签名校验才会启用。</p>
+                  <p v-else class="set-group__foot">新应用与应用新版本通过应用目录发布，无需升级面板；目录须通过签名校验才会启用。</p>
                 </div>
 
+                <!-- 更新源：高级选项，macOS 披露三角折叠 -->
                 <div class="set-group">
-                  <div class="set-group__title">自动检查</div>
-                  <div class="set-card">
-                    <div class="set-row-item">
-                      <span class="set-row-item__label">
-                        自动检查更新
-                        <small>定期检查应用目录与面板新版本，只下载经过签名的目录。</small>
-                      </span>
-                      <NSwitch v-model:value="form.updatesEnabled" size="small" aria-label="自动检查更新" />
-                    </div>
-                    <div class="set-row-item set-row-item--wrap">
-                      <span class="set-row-item__label">检查间隔</span>
-                      <div class="set-segmented" role="group" aria-label="检查间隔">
-                        <button
-                          v-for="hours in intervalPresets"
-                          :key="hours"
-                          class="set-seg"
-                          :class="{ 'is-active': form.checkIntervalHours === hours }"
-                          type="button"
-                          :disabled="!form.updatesEnabled"
-                          :aria-pressed="form.checkIntervalHours === hours"
-                          @click="setCheckInterval(hours)"
-                        >
-                          {{ hours }} 小时
+                  <button
+                    class="set-disclosure"
+                    type="button"
+                    :aria-expanded="sourcesOpen"
+                    aria-controls="set-sources-body"
+                    @click="sourcesOpen = !sourcesOpen"
+                  >
+                    <ChevronRight :size="13" :stroke-width="2.4" class="set-disclosure__chevron" aria-hidden="true" />
+                    <span class="set-disclosure__title">更新源</span>
+                    <span class="set-group__meta">{{ sourcesSummary }}</span>
+                  </button>
+                  <div v-show="sourcesOpen" id="set-sources-body" class="set-group__body">
+                    <div class="set-card">
+                      <div v-for="source in loaded.updates.defaultSources" :key="source" class="set-row-item">
+                        <span class="set-row-item__label">官方</span>
+                        <span class="set-row-item__value is-mono" :title="source">{{ shortSource(source) }}</span>
+                      </div>
+                      <div v-for="(mirror, index) in form.mirrors" :key="index" class="set-row-item set-mirror">
+                        <NInput
+                          v-model:value="form.mirrors[index]"
+                          size="small"
+                          class="mono-input"
+                          :theme-overrides="fieldTheme"
+                          :placeholder="mirrorPlaceholder"
+                          :input-props="{ 'aria-label': `镜像地址 ${index + 1}` }"
+                        />
+                        <button class="set-root__remove" type="button" :aria-label="`移除镜像地址 ${index + 1}`" title="移除" @click="removeMirror(index)">
+                          <Minus :size="11" :stroke-width="3.2" aria-hidden="true" />
                         </button>
                       </div>
+                      <div v-if="!loaded.updates.defaultSources.length && !form.mirrors.length" class="set-row-item">
+                        <span class="set-row-item__label">
+                          没有可用的更新源
+                          <small>当前是自行构建的版本，请添加镜像地址，或使用官方发布的镜像。</small>
+                        </span>
+                      </div>
                     </div>
+                    <div class="set-group__add">
+                      <button class="set-add" type="button" :disabled="form.mirrors.length >= 5" @click="addMirror">
+                        <span class="set-add__icon" aria-hidden="true"><Plus :size="13" :stroke-width="2.4" /></span>
+                        <span>添加镜像地址</span>
+                      </button>
+                    </div>
+                    <p class="set-group__foot">按顺序尝试，前一个失败时使用下一个。镜像只影响下载速度，所有内容仍须通过签名校验。</p>
                   </div>
                 </div>
 
+                <!-- 更新记录：最不常看的信息放在最后（layout.md「Order content by relative importance」） -->
                 <div class="set-group">
-                  <div class="set-group__title">更新源</div>
-                  <div class="set-card">
-                    <div v-for="source in loaded.updates.defaultSources" :key="source" class="set-row-item">
-                      <span class="set-row-item__label set-row-item__label--icon"><span class="set-tile set-tile--indigo" aria-hidden="true"><Globe :size="13" :stroke-width="2.2" /></span>官方</span>
-                      <span class="set-row-item__value is-mono" :title="source">{{ shortSource(source) }}</span>
-                    </div>
-                    <div v-for="(mirror, index) in form.mirrors" :key="index" class="set-row-item set-mirror">
-                      <NInput
-                        v-model:value="form.mirrors[index]"
-                        size="small"
-                        class="mono-input"
-                        :theme-overrides="fieldTheme"
-                        :placeholder="mirrorPlaceholder"
-                        :input-props="{ 'aria-label': `镜像地址 ${index + 1}` }"
-                      />
-                      <button class="set-root__remove" type="button" :aria-label="`移除镜像地址 ${index + 1}`" title="移除" @click="removeMirror(index)">
-                        <Minus :size="11" :stroke-width="3.2" aria-hidden="true" />
-                      </button>
-                    </div>
-                    <div v-if="!loaded.updates.defaultSources.length && !form.mirrors.length" class="set-row-item">
+                  <div class="set-group__title set-group__title--split">
+                    <span>更新记录</span>
+                    <span v-if="updateHistory.length" class="set-group__meta">最近 {{ updateHistory.length }} 条</span>
+                  </div>
+                  <div v-if="updateHistory.length" class="set-card">
+                    <div v-for="record in updateHistory" :key="record.id" class="set-row-item set-update-record">
                       <span class="set-row-item__label">
-                        没有可用的更新源
-                        <small>当前是自行构建的版本，请添加镜像地址，或使用官方发布的镜像。</small>
+                        {{ formatDateTime(record.finishedAt || record.startedAt) }} · {{ triggerText(record.trigger) }}
+                        <small v-if="record.error">{{ record.error }}</small>
+                      </span>
+                      <span class="set-row-item__value is-mono">{{ record.from }} → {{ record.to }}</span>
+                      <span
+                        class="set-badge"
+                        :class="{
+                          'set-badge--ok': record.result === 'succeeded',
+                          'set-badge--warn': record.result === 'rolled_back',
+                          'set-badge--danger': record.result === 'failed',
+                        }"
+                      >
+                        <i aria-hidden="true" />{{ resultText(record.result) }}
                       </span>
                     </div>
                   </div>
-                  <div class="set-group__add">
-                    <button class="set-add" type="button" :disabled="form.mirrors.length >= 5" @click="addMirror">
-                      <span class="set-add__icon" aria-hidden="true"><Plus :size="13" :stroke-width="2.4" /></span>
-                      <span>添加镜像地址</span>
-                    </button>
+                  <div v-else class="set-card">
+                    <div v-if="historyErrorText" class="set-row-item set-row-item--muted" :title="historyError">
+                      <ShieldAlert :size="13" aria-hidden="true" />
+                      <span class="set-row-item__label">{{ historyErrorText }}</span>
+                      <button class="set-link" type="button" @click="loadUpdateHistory">重试</button>
+                    </div>
+                    <div v-else class="set-row-item set-row-item--muted">
+                      <span class="set-row-item__label">还没有更新记录，手动或自动更新完成后会显示在这里。</span>
+                    </div>
                   </div>
-                  <p class="set-group__foot">按顺序尝试，前一个失败时使用下一个。镜像只影响下载速度：所有内容都要通过签名校验，篡改过的内容会被拒绝。</p>
                 </div>
               </section>
 
-              <!-- 外观与主题：系统设置「外观」式的窗口缩略图，选中项带 2px 强调色描边 -->
+              <!-- 外观：只有一种可用外观时，一行说明 + 缩略图即可，不再重复上方说明 -->
               <section v-else-if="activeSection === 'appearance'" key="appearance" class="set-section" aria-labelledby="set-h-appearance">
                 <h2 id="set-h-appearance" class="sr-only">外观</h2>
-                <p class="set-hero-sub">当前固定使用深色外观，与系统外观保持一致。</p>
 
                 <div class="set-group">
                   <div class="set-card">
@@ -1489,7 +1555,7 @@ onBeforeUnmount(() => {
                       </div>
                     </div>
                   </div>
-                  <p class="set-group__foot">浅色与跟随系统外观暂未开放；主题偏好保存在本机浏览器中。</p>
+                  <p class="set-group__foot">浅色与「自动」外观即将推出。外观偏好只保存在当前浏览器。</p>
                 </div>
               </section>
 
@@ -1503,30 +1569,42 @@ onBeforeUnmount(() => {
                     <div class="set-row-item">
                       <span class="set-row-item__label">
                         需要登录
-                        <small>打开面板与接口前需使用管理员密码登录。</small>
+                        <small>打开面板与调用接口前，需要使用管理员密码登录。</small>
                       </span>
                       <NSwitch v-model:value="form.requireAuth" size="small" aria-label="需要登录" />
                     </div>
-                    <div class="set-row-item set-row-item--wrap">
+                    <div class="set-row-item set-row-item--wrap" :class="{ 'is-disabled': !form.requireAuth }">
                       <span class="set-row-item__label">
                         空闲自动锁定
-                        <small>超过该时长没有操作后，需要重新登录。</small>
+                        <small>超过该时长没有操作，需要重新登录。</small>
                       </span>
                       <div class="set-row-item__control">
-                        <div class="set-segmented" role="group" aria-label="常用锁定时长">
+                        <div class="set-segmented" role="group" aria-label="空闲自动锁定时长">
                           <button
                             v-for="minutes in lockPresets"
                             :key="minutes"
                             class="set-seg"
-                            :class="{ 'is-active': form.autoLockMinutes === minutes }"
+                            :class="{ 'is-active': !lockShowStepper && form.autoLockMinutes === minutes }"
                             type="button"
-                            :aria-pressed="form.autoLockMinutes === minutes"
+                            :disabled="!form.requireAuth"
+                            :aria-pressed="!lockShowStepper && form.autoLockMinutes === minutes"
                             @click="setLockMinutes(minutes)"
                           >
                             {{ minutes }} 分钟
                           </button>
+                          <button
+                            class="set-seg"
+                            :class="{ 'is-active': lockShowStepper }"
+                            type="button"
+                            :disabled="!form.requireAuth"
+                            :aria-pressed="lockShowStepper"
+                            @click="chooseCustomLock"
+                          >
+                            自定义
+                          </button>
                         </div>
                         <NInputNumber
+                          v-if="lockShowStepper"
                           v-model:value="form.autoLockMinutes"
                           size="small"
                           class="set-number"
@@ -1534,6 +1612,7 @@ onBeforeUnmount(() => {
                           :min="1"
                           :max="1440"
                           :step="1"
+                          :disabled="!form.requireAuth"
                           :input-props="{ 'aria-label': '自动锁定分钟数' }"
                         >
                           <template #suffix>分钟</template>
@@ -1541,32 +1620,30 @@ onBeforeUnmount(() => {
                       </div>
                     </div>
                   </div>
-                  <p class="set-group__foot">
-                    {{ form.requireAuth ? "仅允许通过密码访问，未登录的访问会被拒绝。" : "当前未启用登录，请仅在完全隔离的网络中使用。" }}
+                  <p class="set-group__foot" :class="{ 'is-warn': !form.requireAuth }">
+                    {{ form.requireAuth ? "未登录的访问会被拒绝。" : "当前未启用登录，请仅在完全隔离的网络中使用。" }}
                   </p>
                 </div>
 
+                <!-- 两条状态都来自同一个 CSRF 令牌：合并为一行，避免重复 -->
                 <div class="set-group">
-                  <div class="set-group__title">防护状态</div>
+                  <div class="set-group__title">会话</div>
                   <div class="set-card">
                     <div class="set-row-item">
-                      <span class="set-row-item__label set-row-item__label--icon"><span class="set-tile set-tile--gray" aria-hidden="true"><KeyRound :size="13" :stroke-width="2.2" /></span>会话保护</span>
-                      <span class="set-badge" :class="csrfReady ? 'set-badge--ok' : 'set-badge--warn'">
-                        <i aria-hidden="true" />{{ csrfReady ? "已启用" : "待重新登录" }}
-                      </span>
-                    </div>
-                    <div class="set-row-item">
-                      <span class="set-row-item__label set-row-item__label--icon"><span class="set-tile set-tile--green" aria-hidden="true"><ShieldCheck :size="13" :stroke-width="2.2" /></span>写操作校验</span>
-                      <span class="set-badge" :class="csrfReady ? 'set-badge--ok' : 'set-badge--warn'">
-                        <i aria-hidden="true" />{{ csrfReady ? "令牌有效" : "令牌缺失" }}
-                      </span>
-                    </div>
-                    <div class="set-row-item">
-                      <span class="set-row-item__label set-row-item__label--icon"><span class="set-tile set-tile--blue" aria-hidden="true"><Lock :size="13" :stroke-width="2.2" /></span>当前账户</span>
+                      <span class="set-row-item__label">当前账户</span>
                       <span class="set-row-item__value">{{ username }}</span>
                     </div>
                     <div class="set-row-item">
-                      <span class="set-row-item__label set-row-item__label--icon"><span class="set-tile set-tile--indigo" aria-hidden="true"><Shield :size="13" :stroke-width="2.2" /></span>网络范围</span>
+                      <span class="set-row-item__label">
+                        会话保护
+                        <small>所有写操作都需要携带有效的会话令牌。</small>
+                      </span>
+                      <span class="set-badge" :class="csrfReady ? 'set-badge--ok' : 'set-badge--warn'">
+                        <i aria-hidden="true" />{{ csrfReady ? "已启用" : "需重新登录" }}
+                      </span>
+                    </div>
+                    <div class="set-row-item">
+                      <span class="set-row-item__label">网络范围</span>
                       <span class="set-row-item__value">仅本机与局域网</span>
                     </div>
                   </div>
@@ -1578,10 +1655,10 @@ onBeforeUnmount(() => {
                 <h2 id="set-h-storage" class="sr-only">存储与文件目录</h2>
 
                 <div class="set-group">
-                  <div class="set-group__title">持久化目录</div>
+                  <div class="set-group__title">系统目录</div>
                   <div class="set-card">
                     <div class="set-row-item has-copy">
-                      <span class="set-row-item__label set-row-item__label--icon"><span class="set-tile set-tile--blue" aria-hidden="true"><Database :size="13" :stroke-width="2.2" /></span>数据目录</span>
+                      <span class="set-row-item__label">数据目录</span>
                       <span class="set-row-item__value is-mono" :title="dataDirectoryDisplay">{{ dataDirectoryDisplay }}</span>
                       <button
                         class="set-copy"
@@ -1595,7 +1672,7 @@ onBeforeUnmount(() => {
                       </button>
                     </div>
                     <div class="set-row-item has-copy">
-                      <span class="set-row-item__label set-row-item__label--icon"><span class="set-tile set-tile--teal" aria-hidden="true"><Archive :size="13" :stroke-width="2.2" /></span>备份目录</span>
+                      <span class="set-row-item__label">备份目录</span>
                       <span class="set-row-item__value is-mono" :title="backupDirectoryDisplay">{{ backupDirectoryDisplay }}</span>
                       <button
                         class="set-copy"
@@ -1609,18 +1686,19 @@ onBeforeUnmount(() => {
                       </button>
                     </div>
                   </div>
-                  <p class="set-group__foot">目录位置由安装时的配置决定，修改后需要重启管理器才会生效。</p>
+                  <p class="set-group__foot">由安装配置决定，修改后需要重启管理器才会生效。</p>
                 </div>
 
                 <div class="set-group">
                   <div class="set-group__title set-group__title--split">
                     <span>文件页可访问的目录</span>
-                    <span class="set-group__meta">{{ readWriteCount }} 个可读写 · {{ readOnlyCount }} 个只读</span>
+                    <button class="set-link" type="button" @click="goFiles">
+                      在文件中打开<ChevronRight :size="12" :stroke-width="2.4" aria-hidden="true" />
+                    </button>
                   </div>
                   <div v-if="form.roots.length" class="set-card">
                     <div v-for="(root, index) in form.roots" :key="index" class="set-root">
                       <div class="set-root__head">
-                        <span class="set-root__order" aria-hidden="true">{{ index + 1 }}</span>
                         <NInput
                           v-model:value="root.label"
                           size="small"
@@ -1652,25 +1730,20 @@ onBeforeUnmount(() => {
                           <Minus :size="11" :stroke-width="3.2" aria-hidden="true" />
                         </button>
                       </div>
-                      <div class="set-root__path">
-                        <NInput
-                          v-model:value="root.path"
-                          size="small"
-                          class="mono-input"
-                          :theme-overrides="fieldTheme"
-                          placeholder="/path/to/directory"
-                          :input-props="{ 'aria-label': `第 ${index + 1} 个目录的绝对路径` }"
-                        >
-                          <template #prefix><HardDrive :size="13" /></template>
-                        </NInput>
-                        <span class="set-root__hint">
-                          {{ root.mode === "ro" ? "文件页中仅可浏览与下载" : "可上传、新建、重命名与删除" }}
-                        </span>
-                      </div>
+                      <NInput
+                        v-model:value="root.path"
+                        size="small"
+                        class="mono-input set-root__path-input"
+                        :theme-overrides="fieldTheme"
+                        placeholder="/path/to/directory"
+                        :input-props="{ 'aria-label': `第 ${index + 1} 个目录的绝对路径` }"
+                      >
+                        <template #prefix><HardDrive :size="13" /></template>
+                      </NInput>
                     </div>
                   </div>
                   <div v-else class="set-card set-empty">
-                    <Database :size="22" aria-hidden="true" />
+                    <HardDrive :size="22" aria-hidden="true" />
                     <strong>还没有添加目录</strong>
                     <span>添加一个可读写目录后，即可在文件页中浏览与管理文件。</span>
                   </div>
@@ -1685,7 +1758,10 @@ onBeforeUnmount(() => {
                   <p v-if="rootsError" class="set-inline-error" role="alert">
                     <ShieldAlert :size="13" aria-hidden="true" />{{ rootsError }}
                   </p>
-                  <p v-else class="set-group__foot">只读目录会阻止上传、新建、重命名、移动与删除操作。</p>
+                  <p v-else-if="rootsDraft" class="set-group__foot">填写目录路径后会自动保存。</p>
+                  <p v-else class="set-group__foot">
+                    {{ readWriteCount }} 个可读写 · {{ readOnlyCount }} 个只读。只读目录只能浏览与下载，不能上传、新建、重命名、移动或删除。
+                  </p>
                 </div>
               </section>
 
@@ -1703,10 +1779,10 @@ onBeforeUnmount(() => {
                       </span>
                       <NSwitch v-model:value="form.autoBackup" size="small" aria-label="更新前自动备份" />
                     </div>
-                    <div class="set-row-item set-row-item--wrap">
+                    <div class="set-row-item set-row-item--wrap" :class="{ 'is-disabled': !form.autoBackup }">
                       <span class="set-row-item__label">
-                        每个应用保留份数
-                        <small>保留最近的备份数量，较旧的备份会被自动清理。</small>
+                        每个应用保留
+                        <small>超出数量后，最旧的备份会被自动清理。</small>
                       </span>
                       <NInputNumber
                         v-model:value="form.retentionCount"
@@ -1717,39 +1793,28 @@ onBeforeUnmount(() => {
                         :max="100"
                         :step="1"
                         :disabled="!form.autoBackup"
-                        :input-props="{ 'aria-label': '每个应用保留份数' }"
+                        :input-props="{ 'aria-label': '每个应用保留的备份份数' }"
                       >
                         <template #suffix>份</template>
                       </NInputNumber>
                     </div>
                   </div>
                   <p class="set-group__foot">
-                    {{ form.autoBackup ? `每个应用最多保留 ${form.retentionCount} 份备份，备份位置见“存储与文件目录”。` : "自动备份已关闭，更新前将不会创建归档。" }}
+                    {{ form.autoBackup ? "备份保存在「存储与文件目录」中的备份目录。" : "自动备份已关闭，更新前不会创建归档。" }}
                   </p>
                 </div>
 
                 <div class="set-group">
-                  <div class="set-group__title">最近一次操作</div>
                   <div class="set-card">
                     <button class="set-row-item is-action" type="button" @click="goBackups">
-                      <span class="set-row-item__label set-row-item__label--icon"><span class="set-tile set-tile--teal" aria-hidden="true"><Archive :size="13" :stroke-width="2.2" /></span>备份历史</span>
-                      <span class="set-row-item__value">在备份中查看</span>
-                      <ChevronRight :size="13" class="set-chevron" />
+                      <span class="set-row-item__label">备份历史</span>
+                      <span class="set-row-item__value">在「备份」中查看与恢复</span>
+                      <ChevronRight :size="13" class="set-chevron" aria-hidden="true" />
                     </button>
-                    <div class="set-row-item">
-                      <span class="set-row-item__label set-row-item__label--icon"><span class="set-tile set-tile--gray" aria-hidden="true"><RotateCcw :size="13" :stroke-width="2.2" /></span>上次保存</span>
-                      <span class="set-row-item__value">{{ savedAt ? formatDateTime(new Date(savedAt)) : "尚未在本次会话中保存" }}</span>
-                    </div>
                   </div>
                 </div>
               </section>
             </Transition>
-
-            <footer class="set-footline">
-              <span v-if="restartRequired" class="set-footline__warn"><RotateCcw :size="12" aria-hidden="true" />有变更待重启生效</span>
-              <span v-else-if="saveOk" class="set-footline__ok"><Check :size="12" aria-hidden="true" />{{ saveOk }}</span>
-              <span v-else>设置会自动校验并保存在本机</span>
-            </footer>
           </div>
         </div>
       </main>
