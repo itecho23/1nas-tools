@@ -241,6 +241,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.TAG }}
+          fetch-depth: 0
 
       - name: Download release artifacts
         uses: actions/download-artifact@v4
@@ -256,23 +257,25 @@ jobs:
 
       - name: Render release notes
         env:
+          TAG: ${{ env.TAG }}
           VERSION: ${{ needs.build.outputs.version }}
           REPO: ${{ github.repository }}
           IMAGE: ${{ needs.image.outputs.image }}:${{ needs.build.outputs.version }}
-        run: |
-          sed -e "s|@VERSION@|${VERSION}|g" \
-              -e "s|@REPO@|${REPO}|g" \
-              -e "s|@IMAGE@|${IMAGE}|g" \
-              deploy/release-notes.tmpl > "$RUNNER_TEMP/notes.md"
+          OUTPUT: ${{ runner.temp }}/notes.md
+        run: bash deploy/generate-release-notes.sh
 
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
-          flags=(--verify-tag --title "1NAS-TOOLS ${VERSION}" --notes-file "$RUNNER_TEMP/notes.md")
-          if [ "${{ needs.build.outputs.prerelease }}" = "true" ]; then flags+=(--prerelease); fi
-          gh release create "$TAG" "${flags[@]}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "1NAS-TOOLS ${VERSION}" --notes-file "$RUNNER_TEMP/notes.md"
+          else
+            flags=(--verify-tag --title "1NAS-TOOLS ${VERSION}" --notes-file "$RUNNER_TEMP/notes.md")
+            if [ "${{ needs.build.outputs.prerelease }}" = "true" ]; then flags+=(--prerelease); fi
+            gh release create "$TAG" "${flags[@]}"
+          fi
 
       - name: Upload release assets
         env:
