@@ -7,6 +7,7 @@ import {
   Check,
   ChevronRight,
   Copy,
+  Download,
   HardDrive,
   Info,
   Minus,
@@ -17,11 +18,13 @@ import {
   Search,
   Shield,
   ShieldAlert,
+  Upload,
   X,
   ArrowDownToLine,
   ExternalLink,
 } from "lucide-vue-next";
 import {
+  ApiError,
   ackModeChange,
   apiErrorMessage,
   checkPanelUpdate,
@@ -32,6 +35,7 @@ import {
   getUpdateHistory,
   refreshCatalog,
   updateSettings,
+  uploadUpdatePackage,
   type CatalogSourceStatus,
   type PanelUpdateStatus,
   type EffectiveSettings,
@@ -57,7 +61,7 @@ import {
   triggerText,
   updateResultText,
 } from "@/lib/updateText";
-import { formatDateTime } from "@/utils/format";
+import { formatBytes, formatDateTime } from "@/utils/format";
 
 type SectionId = "about" | "updates" | "appearance" | "access" | "storage" | "backup";
 type SectionIcon = typeof Info;
@@ -89,6 +93,7 @@ const form = reactive({
   updatesEnabled: true,
   checkIntervalHours: 6,
   mirrors: [] as string[],
+  downloadMirrors: [] as string[],
   autoUpdateEnabled: false,
   autoUpdateStart: "03:00",
   autoUpdateEnd: "05:00",
@@ -229,6 +234,7 @@ function snapshot() {
     updatesEnabled: form.updatesEnabled,
     checkIntervalHours: form.checkIntervalHours,
     mirrors: form.mirrors.map((item) => item.trim()).filter(Boolean),
+    downloadMirrors: form.downloadMirrors.map((item) => item.trim()).filter(Boolean),
     autoUpdateEnabled: form.autoUpdateEnabled,
     autoUpdateStart: form.autoUpdateStart,
     autoUpdateEnd: form.autoUpdateEnd,
@@ -288,6 +294,7 @@ function syncForm(settings: EffectiveSettings) {
   form.updatesEnabled = settings.updates.enabled;
   form.checkIntervalHours = settings.updates.checkIntervalHours;
   form.mirrors = [...settings.updates.mirrors];
+  form.downloadMirrors = [...settings.updates.downloadMirrors];
   form.autoUpdateEnabled = settings.updates.autoUpdate.enabled;
   form.autoUpdateStart = settings.updates.autoUpdate.windowStart || "03:00";
   form.autoUpdateEnd = settings.updates.autoUpdate.windowEnd || "05:00";
@@ -432,6 +439,7 @@ async function saveSettings() {
           enabled: form.updatesEnabled,
           checkIntervalHours: form.checkIntervalHours,
           mirrors: form.mirrors.map((item) => item.trim()).filter(Boolean),
+          downloadMirrors: form.downloadMirrors.map((item) => item.trim()).filter(Boolean),
           autoUpdate: {
             enabled: form.autoUpdateEnabled,
             windowStart: form.autoUpdateStart,
@@ -491,6 +499,7 @@ const catalogCheckError = ref("");
 const panelCheckError = ref("");
 const intervalPresets = [3, 6, 12, 24];
 const mirrorPlaceholder = "https://mirror.example.com/1nas-tools/";
+const downloadMirrorPlaceholder = "https://ghfast.top/";
 
 async function loadUpdateStatus() {
   const [catalog, panel] = await Promise.allSettled([getCatalogSource(), getPanelUpdate()]);
@@ -783,6 +792,157 @@ function removeMirror(index: number) {
   form.mirrors.splice(index, 1);
 }
 
+function addDownloadMirror() {
+  if (form.downloadMirrors.length >= 5) return;
+  form.downloadMirrors.push("");
+}
+
+function removeDownloadMirror(index: number) {
+  form.downloadMirrors.splice(index, 1);
+}
+
+/* ---------- 备用更新方式：手动上传离线安装包（native 部署） ---------- */
+
+const isNativeInstall = computed(
+  () => (panelStatus.value?.installMode || hostState.host?.paths?.installMode) === "native",
+);
+
+const hostArch = computed(() => {
+  const raw = (panelStatus.value?.arch || hostState.host?.platform?.arch || "").trim().toLowerCase();
+  if (raw === "x86_64" || raw === "x64") return "amd64";
+  if (raw === "aarch64") return "arm64";
+  return raw;
+});
+
+const expectedAsset = computed(() => {
+  const assets = panelStatus.value?.latest?.assets;
+  if (!assets || !hostArch.value) return null;
+  return assets[`linux_${hostArch.value}`] ?? null;
+});
+
+const quickDownloadLinks = computed(() => {
+  const url = expectedAsset.value?.url?.trim();
+  if (!url) return [];
+  const links: { label: string; href: string }[] = [];
+  const seen = new Set<string>();
+  const pushLink = (label: string, href: string) => {
+    if (!href || seen.has(href)) return;
+    seen.add(href);
+    links.push({ label, href });
+  };
+  let isGitHub = false;
+  try {
+    isGitHub = new URL(url).hostname.toLowerCase() === "github.com";
+  } catch {
+    isGitHub = false;
+  }
+  if (isGitHub) {
+    for (const rawMirror of form.downloadMirrors) {
+      const mirror = rawMirror.trim();
+      if (!mirror || !/^https:\/\//i.test(mirror)) continue;
+      const base = mirror.endsWith("/") ? mirror : `${mirror}/`;
+      pushLink(`自定义镜像 (${shortSource(base)})`, `${base}${url}`);
+    }
+    pushLink("加速镜像 1 (ghfast.top)", `https://ghfast.top/${url}`);
+    pushLink("加速镜像 2 (gh-proxy.com)", `https://gh-proxy.com/${url}`);
+    pushLink("加速镜像 3 (ghproxy.net)", `https://ghproxy.net/${url}`);
+    pushLink("GitHub 直连", url);
+  } else {
+    pushLink("下载安装包", url);
+  }
+  return links;
+});
+
+const offlineUploadOpen = ref(false);
+const offlineSigOpen = ref(false);
+const uploadArchive = ref<File | null>(null);
+const uploadSums = ref<File | null>(null);
+const uploadSig = ref<File | null>(null);
+const uploadArchiveInput = ref<HTMLInputElement | null>(null);
+const uploadSumsInput = ref<HTMLInputElement | null>(null);
+const uploadSigInput = ref<HTMLInputElement | null>(null);
+const uploadingPackage = ref(false);
+const uploadProgress = ref(0);
+const uploadError = ref("");
+
+// 在线下载失败或超时时自动展开手动上传入口，方便改用浏览器下载安装包后上传更新。
+watch(
+  () => heroState.value === "result" && (resultFailed.value || selfUpdate.phase.value === "timeout"),
+  (failed) => {
+    if (failed && isNativeInstall.value) offlineUploadOpen.value = true;
+  },
+);
+
+function onPickUploadArchive(event: Event) {
+  const input = event.target as HTMLInputElement;
+  uploadArchive.value = input.files?.[0] ?? null;
+  uploadError.value = "";
+}
+
+function onPickUploadSums(event: Event) {
+  const input = event.target as HTMLInputElement;
+  uploadSums.value = input.files?.[0] ?? null;
+  uploadError.value = "";
+}
+
+function onPickUploadSig(event: Event) {
+  const input = event.target as HTMLInputElement;
+  uploadSig.value = input.files?.[0] ?? null;
+  uploadError.value = "";
+}
+
+function clearUploadFiles() {
+  uploadArchive.value = null;
+  uploadSums.value = null;
+  uploadSig.value = null;
+  if (uploadArchiveInput.value) uploadArchiveInput.value.value = "";
+  if (uploadSumsInput.value) uploadSumsInput.value.value = "";
+  if (uploadSigInput.value) uploadSigInput.value.value = "";
+}
+
+async function submitOfflineUpload() {
+  if (!uploadArchive.value || uploadingPackage.value || updateInProgress.value) return;
+  if ((uploadSums.value && !uploadSig.value) || (!uploadSums.value && uploadSig.value)) {
+    uploadError.value = "完全离线校验需同时上传 SHA256SUMS 与 SHA256SUMS.sig";
+    return;
+  }
+  uploadingPackage.value = true;
+  uploadProgress.value = 0;
+  uploadError.value = "";
+  try {
+    const response = await uploadUpdatePackage(
+      {
+        archive: uploadArchive.value,
+        sums: uploadSums.value,
+        signature: uploadSig.value,
+        csrfToken: authState.csrfToken,
+      },
+      (percent) => {
+        uploadProgress.value = percent;
+      },
+    );
+    clearUploadFiles();
+    selfUpdate.adopt(response);
+    message.success("安装包已校验通过，正在启动更新");
+  } catch (cause) {
+    if (cause instanceof ApiError && cause.status === 401) {
+      void router.replace({ path: "/login", query: { redirect: "/settings?section=updates" } });
+      return;
+    }
+    if (cause instanceof ApiError && cause.code === "E_UPDATE_IN_PROGRESS") {
+      const state = cause.details?.state as UpdateState | undefined;
+      if (state) {
+        selfUpdate.attach(state);
+        return;
+      }
+    }
+    uploadError.value = apiErrorMessage(cause);
+  } finally {
+    uploadingPackage.value = false;
+    uploadProgress.value = 0;
+  }
+}
+
 /* ---------- 外观快捷入口 ---------- */
 
 const themeOptions: { id: ThemeMode; label: string; caption: string; preview: "dark" | "light" | "auto" }[] = [
@@ -824,7 +984,12 @@ const csrfReady = computed(() => Boolean(authState.csrfToken));
  *  已配置镜像或根本没有可用更新源（自行构建）时默认展开，避免把需要处理的问题藏起来。 */
 const sourcesOpen = ref(false);
 watch(
-  () => (loaded.value ? loaded.value.updates.mirrors.length > 0 || loaded.value.updates.defaultSources.length === 0 : false),
+  () =>
+    loaded.value
+      ? loaded.value.updates.mirrors.length > 0 ||
+        loaded.value.updates.downloadMirrors.length > 0 ||
+        loaded.value.updates.defaultSources.length === 0
+      : false,
   (needsAttention) => {
     if (needsAttention) sourcesOpen.value = true;
   },
@@ -834,9 +999,11 @@ watch(
 const sourcesSummary = computed(() => {
   const official = loaded.value?.updates.defaultSources.length ?? 0;
   const mirrors = form.mirrors.filter((item) => item.trim()).length;
+  const downloadMirrors = form.downloadMirrors.filter((item) => item.trim()).length;
   const parts: string[] = [];
   if (official) parts.push("官方源");
-  if (mirrors) parts.push(`${mirrors} 个镜像`);
+  if (mirrors) parts.push(`${mirrors} 个发布镜像`);
+  if (downloadMirrors) parts.push(`${downloadMirrors} 个下载加速`);
   return parts.length ? parts.join(" + ") : "未配置";
 });
 
@@ -1321,7 +1488,178 @@ onBeforeUnmount(() => {
                     </div>
                   </div>
                   <p v-if="!canApplyUpdate" class="set-group__foot is-warn">{{ applyBlockedReason || "当前环境不支持立即更新，请使用上面的命令。" }}</p>
-                  <p v-else class="set-group__foot">立即更新只重启面板；应用与数据不受影响，失败会自动回滚。</p>
+                  <p v-else class="set-group__foot">立即更新只重启面板；应用与数据不受影响，失败会自动回滚。下载时如遇 GitHub 超时会自动切换内置加速镜像。</p>
+                </div>
+
+                <!-- 备用更新方式：手动下载并上传离线安装包（native 部署专用；在线下载失败时自动展开） -->
+                <div v-if="isNativeInstall && heroState !== 'active'" class="set-group">
+                  <button
+                    class="set-disclosure"
+                    type="button"
+                    :aria-expanded="offlineUploadOpen"
+                    aria-controls="set-offline-upload-body"
+                    @click="offlineUploadOpen = !offlineUploadOpen"
+                  >
+                    <ChevronRight :size="13" :stroke-width="2.4" class="set-disclosure__chevron" aria-hidden="true" />
+                    <span class="set-disclosure__title">备用更新方式：上传安装包</span>
+                    <span class="set-group__meta">网络受限或离线环境可用</span>
+                  </button>
+                  <div v-show="offlineUploadOpen" id="set-offline-upload-body" class="set-group__body">
+                    <div class="set-card">
+                      <div v-if="expectedAsset" class="set-row-item set-row-item--wrap">
+                        <span class="set-row-item__label">
+                          推荐安装包
+                          <small>
+                            当前主机架构 linux_{{ hostArch }}
+                            <template v-if="expectedAsset.size > 0"> · {{ formatBytes(expectedAsset.size) }}</template>
+                          </small>
+                        </span>
+                        <span class="set-row-item__value is-mono" :title="expectedAsset.name">{{ expectedAsset.name }}</span>
+                      </div>
+                      <div v-if="quickDownloadLinks.length" class="set-row-item set-row-item--wrap">
+                        <span class="set-row-item__label">
+                          浏览器快速下载
+                          <small>服务器直连较慢时，可先用当前浏览器通过加速镜像下载到本机再上传。</small>
+                        </span>
+                        <div class="set-upload-links">
+                          <a
+                            v-for="link in quickDownloadLinks"
+                            :key="link.href"
+                            class="set-btn set-btn--ghost set-upload-link"
+                            :href="link.href"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            <Download :size="12" aria-hidden="true" />
+                            <span>{{ link.label }}</span>
+                          </a>
+                        </div>
+                      </div>
+                      <div class="set-row-item set-row-item--wrap">
+                        <span class="set-row-item__label">
+                          安装包（.tar.gz）
+                          <small v-if="uploadArchive">{{ uploadArchive.name }} · {{ formatBytes(uploadArchive.size) }}</small>
+                          <small v-else>选择 1nas-tools_&lt;版本&gt;_linux_{{ hostArch || "amd64" }}.tar.gz</small>
+                        </span>
+                        <div class="set-upload-picker">
+                          <input
+                            ref="uploadArchiveInput"
+                            class="sr-only"
+                            type="file"
+                            accept=".tar.gz,.tgz,application/gzip,application/x-gzip"
+                            :disabled="uploadingPackage"
+                            aria-label="选择 .tar.gz 更新安装包"
+                            @change="onPickUploadArchive"
+                          >
+                          <button
+                            class="set-btn"
+                            type="button"
+                            :disabled="uploadingPackage"
+                            @click="uploadArchiveInput?.click()"
+                          >
+                            <Upload :size="13" aria-hidden="true" />
+                            <span>{{ uploadArchive ? "重新选择" : "选择安装包" }}</span>
+                          </button>
+                        </div>
+                      </div>
+                      <div class="set-row-item set-row-item--wrap">
+                        <span class="set-row-item__label">
+                          完全离线签名文件（可选）
+                          <small v-if="panelStatus?.latest">面板已缓存最新签名清单，通常无需额外上传。</small>
+                          <small v-else>面板尚未联网检查更新，完全离线升级请同时附带 SHA256SUMS 与 SHA256SUMS.sig。</small>
+                        </span>
+                        <button
+                          class="set-link"
+                          type="button"
+                          :aria-expanded="offlineSigOpen"
+                          @click="offlineSigOpen = !offlineSigOpen"
+                        >
+                          {{ offlineSigOpen ? "收起" : "附加签名文件" }}
+                        </button>
+                      </div>
+                      <template v-if="offlineSigOpen">
+                        <div class="set-row-item set-row-item--wrap">
+                          <span class="set-row-item__label">
+                            SHA256SUMS
+                            <small>{{ uploadSums ? uploadSums.name : "发布页中的校验和清单文件" }}</small>
+                          </span>
+                          <div class="set-upload-picker">
+                            <input
+                              ref="uploadSumsInput"
+                              class="sr-only"
+                              type="file"
+                              :disabled="uploadingPackage"
+                              aria-label="选择 SHA256SUMS 文件"
+                              @change="onPickUploadSums"
+                            >
+                            <button
+                              class="set-btn set-btn--ghost"
+                              type="button"
+                              :disabled="uploadingPackage"
+                              @click="uploadSumsInput?.click()"
+                            >
+                              {{ uploadSums ? "重新选择" : "选择 SHA256SUMS" }}
+                            </button>
+                          </div>
+                        </div>
+                        <div class="set-row-item set-row-item--wrap">
+                          <span class="set-row-item__label">
+                            SHA256SUMS.sig
+                            <small>{{ uploadSig ? uploadSig.name : "对应的 Ed25519 签名文件" }}</small>
+                          </span>
+                          <div class="set-upload-picker">
+                            <input
+                              ref="uploadSigInput"
+                              class="sr-only"
+                              type="file"
+                              :disabled="uploadingPackage"
+                              aria-label="选择 SHA256SUMS.sig 文件"
+                              @change="onPickUploadSig"
+                            >
+                            <button
+                              class="set-btn set-btn--ghost"
+                              type="button"
+                              :disabled="uploadingPackage"
+                              @click="uploadSigInput?.click()"
+                            >
+                              {{ uploadSig ? "重新选择" : "选择 .sig 签名" }}
+                            </button>
+                          </div>
+                        </div>
+                      </template>
+                      <div class="set-row-item set-upload-footer">
+                        <div v-if="uploadingPackage" class="set-upload-progress" role="status">
+                          <RefreshCw :size="13" class="set-spin" aria-hidden="true" />
+                          <span>{{ uploadProgress >= 100 ? "正在校验 Ed25519 签名并启动更新…" : `正在上传安装包 ${uploadProgress}%…` }}</span>
+                        </div>
+                        <span v-else class="set-row-item__label">
+                          <small>所有上传的安装包都会经过内置公钥 Ed25519 签名与 SHA-256 校验，通过后自动安装并在失败时回滚。</small>
+                        </span>
+                        <div class="set-upload-actions">
+                          <button
+                            v-if="uploadArchive && !uploadingPackage"
+                            class="set-btn set-btn--ghost"
+                            type="button"
+                            @click="clearUploadFiles"
+                          >
+                            清空
+                          </button>
+                          <button
+                            class="set-btn set-btn--primary"
+                            type="button"
+                            :disabled="!uploadArchive || uploadingPackage || updateInProgress"
+                            @click="submitOfflineUpload"
+                          >
+                            <Upload :size="13" aria-hidden="true" />
+                            <span>{{ uploadingPackage ? "上传中…" : "上传并立即更新" }}</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                    <p v-if="uploadError" class="set-inline-error" role="alert">
+                      <ShieldAlert :size="13" aria-hidden="true" />{{ uploadError }}
+                    </p>
+                  </div>
                 </div>
 
                 <!-- apple-design：按依赖顺序合并「自动检查」与「自动更新」：先检查，再安装 -->
@@ -1481,6 +1819,45 @@ onBeforeUnmount(() => {
                       </button>
                     </div>
                     <p class="set-group__foot">按顺序尝试，前一个失败时使用下一个。镜像只影响下载速度，所有内容仍须通过签名校验。</p>
+
+                    <div class="set-subhead">
+                      <span>安装包下载加速镜像</span>
+                      <span class="set-group__meta">优先于直连与内置加速源</span>
+                    </div>
+                    <div class="set-card">
+                      <div v-for="(mirror, index) in form.downloadMirrors" :key="index" class="set-row-item set-mirror">
+                        <NInput
+                          v-model:value="form.downloadMirrors[index]"
+                          size="small"
+                          class="mono-input"
+                          :theme-overrides="fieldTheme"
+                          :placeholder="downloadMirrorPlaceholder"
+                          :input-props="{ 'aria-label': `安装包下载镜像 ${index + 1}` }"
+                        />
+                        <button
+                          class="set-root__remove"
+                          type="button"
+                          :aria-label="`移除安装包下载镜像 ${index + 1}`"
+                          title="移除"
+                          @click="removeDownloadMirror(index)"
+                        >
+                          <Minus :size="11" :stroke-width="3.2" aria-hidden="true" />
+                        </button>
+                      </div>
+                      <div v-if="!form.downloadMirrors.length" class="set-row-item set-row-item--muted">
+                        <span class="set-row-item__label">
+                          使用默认下载策略
+                          <small>直连 GitHub 失败、超时或限速时，自动依次切换内置加速镜像并支持断点续传。</small>
+                        </span>
+                      </div>
+                    </div>
+                    <div class="set-group__add">
+                      <button class="set-add" type="button" :disabled="form.downloadMirrors.length >= 5" @click="addDownloadMirror">
+                        <span class="set-add__icon" aria-hidden="true"><Plus :size="13" :stroke-width="2.4" /></span>
+                        <span>添加下载加速镜像</span>
+                      </button>
+                    </div>
+                    <p class="set-group__foot">仅支持 HTTPS 前缀（如 https://ghfast.top/ 或自建反向代理）。所有安装包均经 Ed25519 签名与 SHA-256 校验。</p>
                   </div>
                 </div>
 

@@ -1108,6 +1108,8 @@ export interface UpdateSettings {
   checkIntervalHours: number;
   /** 用户添加的镜像地址（发布根目录，例如 https://mirror.example/1nas/）。 */
   mirrors: string[];
+  /** 用户添加的安装包下载加速镜像前缀（例如 https://ghfast.top/），下载安装包时优先尝试。 */
+  downloadMirrors: string[];
   /** 官方构建内置的更新源（GitHub Pages、jsDelivr），只读。 */
   defaultSources: string[];
   autoUpdate: AutoUpdate;
@@ -1133,7 +1135,7 @@ export interface SettingsUpdateRequest {
   backup?: Partial<BackupSettings>;
   audit?: Partial<AuditSettings>;
   files?: { roots: SettingsRoot[] };
-  updates?: Partial<Pick<UpdateSettings, "enabled" | "checkIntervalHours" | "mirrors">> & {
+  updates?: Partial<Pick<UpdateSettings, "enabled" | "checkIntervalHours" | "mirrors" | "downloadMirrors">> & {
     autoUpdate?: Partial<Pick<AutoUpdate, "enabled" | "windowStart" | "windowEnd">>;
   };
 }
@@ -1229,6 +1231,7 @@ export function normalizeSettingsPayload(payload: unknown): SettingsResult {
         enabled: firstBool(true, updates.enabled),
         checkIntervalHours: firstNumber(updates.checkIntervalHours, 6),
         mirrors: strings(updates.mirrors),
+        downloadMirrors: strings(updates.downloadMirrors),
         defaultSources: strings(updates.defaultSources),
         autoUpdate: {
           enabled: firstBool(false, autoUpdate.enabled),
@@ -1279,12 +1282,26 @@ export interface CatalogSourceStatus {
   attempts?: SourceAttempt[];
 }
 
+export interface PanelAsset {
+  name: string;
+  url: string;
+  sha256: string;
+  size: number;
+}
+
+export interface PanelChecksums {
+  url: string;
+  signatureUrl: string;
+}
+
 export interface PanelRelease {
   version: string;
   publishedAt?: string;
   notesUrl?: string;
   image?: string;
   upgradeCommand: string;
+  assets?: Record<string, PanelAsset>;
+  checksums?: PanelChecksums;
 }
 
 /** 自动更新的判定结果（internal/selfupdate.Decide 写入 PanelStatus.autoUpdate）。 */
@@ -1360,6 +1377,8 @@ export interface PanelStatus {
   attempts?: SourceAttempt[];
   /** 当前 Install_Mode。 */
   installMode?: string;
+  /** 面板运行架构（如 amd64、arm64）。 */
+  arch?: string;
   /** 按 Install_Mode 选取的手动更新命令。 */
   upgradeCommand?: string;
   canApply?: boolean;
@@ -1417,6 +1436,50 @@ export function applyUpdate(version: string, csrfToken: string | null): Promise<
     method: "POST",
     body: { version },
     csrfToken,
+  });
+}
+
+/**
+ * 离线 / 手动上传安装包更新（POST /system/update/upload）。
+ * 使用 XHR 上报真实上传进度；服务端完成 Ed25519 签名与 SHA-256 校验后返回 202 ApplyUpdateResponse。
+ */
+export function uploadUpdatePackage(
+  options: {
+    archive: File;
+    sums?: File | null;
+    signature?: File | null;
+    csrfToken: string | null;
+  },
+  onProgress?: (percent: number) => void,
+): Promise<ApplyUpdateResponse> {
+  return new Promise((resolve, reject) => {
+    const form = new FormData();
+    form.append("archive", options.archive, options.archive.name);
+    if (options.sums) form.append("sums", options.sums, options.sums.name);
+    if (options.signature) form.append("signature", options.signature, options.signature.name);
+
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API_BASE}/system/update/upload`);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader("Accept", "application/json");
+    if (options.csrfToken) xhr.setRequestHeader("X-CSRF-Token", options.csrfToken);
+    xhr.upload.onprogress = (event) => {
+      if (!event.lengthComputable || !onProgress) return;
+      onProgress(Math.max(1, Math.min(100, Math.round((event.loaded / event.total) * 100))));
+    };
+    xhr.onerror = () => reject(new ApiError(0, "E_NETWORK", "无法连接 1NAS-TOOLS 管理器，安装包上传失败"));
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          resolve(JSON.parse(xhr.responseText) as ApplyUpdateResponse);
+        } catch {
+          reject(new ApiError(xhr.status, "E_INVALID_RESPONSE", "服务端返回了无效的更新状态"));
+        }
+        return;
+      }
+      reject(parseUploadError(xhr));
+    };
+    xhr.send(form);
   });
 }
 

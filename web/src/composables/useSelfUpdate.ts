@@ -335,6 +335,29 @@ export function useSelfUpdate(options: SelfUpdateOptions = {}) {
     }
   }
 
+  /**
+   * 接管外部触发（例如离线安装包上传 POST /system/update/upload）返回的 202 更新任务。
+   * 与 attach 不同：如果上一次更新已结束（如在线下载失败），adopt 会清理旧结果并开始轮询新任务。
+   */
+  function adopt(response: ApplyUpdateResponse | null | undefined): void {
+    const state = response?.state ?? null;
+    if (!state || busy.value) return;
+    reset();
+    stopped = false;
+    updateId.value = response?.updateId || state.id || "";
+    current.value = state;
+    target.value = state.to || "";
+    startedAt.value = now();
+    deadline.value = 0;
+    if (isTerminalPhase(state.phase)) {
+      phase.value = "finishing";
+      void finish();
+      return;
+    }
+    phase.value = "running";
+    schedulePoll(0);
+  }
+
   return {
     phase,
     current,
@@ -349,6 +372,7 @@ export function useSelfUpdate(options: SelfUpdateOptions = {}) {
     busy,
     finished,
     attach,
+    adopt,
     start,
     reset,
     stop,

@@ -118,6 +118,7 @@ type Server struct {
 	webFS       fs.FS
 	catalogUpd  *updates.CatalogUpdater
 	panelUpd    *updates.PanelChecker
+	trustedKeys signing.Keyring
 	stopUpdates context.CancelFunc
 	stopBackups context.CancelFunc
 	hostOpts    host.Options
@@ -397,6 +398,7 @@ func (s *Server) routes() http.Handler {
 	mux.Handle("GET /api/v1/system/update", s.requireAuth(http.HandlerFunc(s.handleSystemUpdate)))
 	mux.Handle("POST /api/v1/system/update/check", s.requireAuth(s.requireCSRF(http.HandlerFunc(s.handleSystemUpdateCheck))))
 	mux.Handle("POST /api/v1/system/update/apply", s.requireAuth(s.requireCSRF(http.HandlerFunc(s.handleSystemUpdateApply))))
+	mux.Handle("POST /api/v1/system/update/upload", s.requireAuth(s.requireCSRF(http.HandlerFunc(s.handleSystemUpdateUpload))))
 	mux.Handle("GET /api/v1/system/update/history", s.requireAuth(http.HandlerFunc(s.handleSystemUpdateHistory)))
 	mux.Handle("POST /api/v1/system/update/history/seen", s.requireAuth(s.requireCSRF(http.HandlerFunc(s.handleSystemUpdateHistorySeen))))
 	mux.Handle("GET /api/v1/host/browse", s.requireAuth(http.HandlerFunc(s.handleHostBrowse)))

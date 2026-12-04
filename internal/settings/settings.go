@@ -168,6 +168,7 @@ type Updates struct {
 	Enabled            bool       `json:"enabled"`
 	CheckIntervalHours int        `json:"checkIntervalHours"`
 	Mirrors            []string   `json:"mirrors"`
+	DownloadMirrors    []string   `json:"downloadMirrors"`
 	DefaultSources     []string   `json:"defaultSources"`
 	AutoUpdate         AutoUpdate `json:"autoUpdate"`
 }
@@ -235,6 +236,7 @@ type UpdatesPatch struct {
 	Enabled            *bool            `json:"enabled"`
 	CheckIntervalHours *int             `json:"checkIntervalHours"`
 	Mirrors            *[]string        `json:"mirrors"`
+	DownloadMirrors    *[]string        `json:"downloadMirrors"`
 	AutoUpdate         *AutoUpdatePatch `json:"autoUpdate"`
 }
 
@@ -324,12 +326,15 @@ func (s *Service) Get(ctx context.Context) (*Settings, error) {
 	if err != nil {
 		return nil, err
 	}
-	updates := Updates{Enabled: true, CheckIntervalHours: DefaultCheckHours, Mirrors: []string{}, AutoUpdate: DefaultAutoUpdate()}
+	updates := Updates{Enabled: true, CheckIntervalHours: DefaultCheckHours, Mirrors: []string{}, DownloadMirrors: []string{}, AutoUpdate: DefaultAutoUpdate()}
 	if err := s.loadSection(ctx, KeyUpdates, &updates); err != nil {
 		return nil, err
 	}
 	if updates.Mirrors == nil {
 		updates.Mirrors = []string{}
+	}
+	if updates.DownloadMirrors == nil {
+		updates.DownloadMirrors = []string{}
 	}
 	updates.AutoUpdate = normalizeAutoUpdate(updates.AutoUpdate)
 	updates.DefaultSources = append([]string{}, s.defaultSources...)
@@ -544,6 +549,13 @@ func (s *Service) Update(ctx context.Context, patch Patch) (*Settings, bool, err
 			}
 			current.Updates.Mirrors = mirrors
 		}
+		if patch.Updates.DownloadMirrors != nil {
+			mirrors, err := NormalizeDownloadMirrors(*patch.Updates.DownloadMirrors)
+			if err != nil {
+				return nil, false, err
+			}
+			current.Updates.DownloadMirrors = mirrors
+		}
 		if patch.Updates.AutoUpdate != nil {
 			auto, err := s.applyAutoUpdate(ctx, current.Updates.AutoUpdate, *patch.Updates.AutoUpdate)
 			if err != nil {
@@ -586,8 +598,9 @@ func (s *Service) persist(ctx context.Context, value *Settings) error {
 			Enabled            bool       `json:"enabled"`
 			CheckIntervalHours int        `json:"checkIntervalHours"`
 			Mirrors            []string   `json:"mirrors"`
+			DownloadMirrors    []string   `json:"downloadMirrors"`
 			AutoUpdate         AutoUpdate `json:"autoUpdate"`
-		}{value.Updates.Enabled, value.Updates.CheckIntervalHours, value.Updates.Mirrors, value.Updates.AutoUpdate}},
+		}{value.Updates.Enabled, value.Updates.CheckIntervalHours, value.Updates.Mirrors, value.Updates.DownloadMirrors, value.Updates.AutoUpdate}},
 	}
 	for _, section := range sections {
 		body, err := json.Marshal(section.value)
@@ -954,6 +967,41 @@ func NormalizeMirrors(input []string) ([]string, error) {
 	}
 	if len(out) > MaxUpdateMirrors {
 		return nil, &ValidationError{Code: "E_INVALID_REQUEST", Field: "updates.mirrors", Message: fmt.Sprintf("最多添加 %d 个镜像地址", MaxUpdateMirrors)}
+	}
+	return out, nil
+}
+
+// NormalizeDownloadMirrors validates user-supplied GitHub Release download
+// mirrors / acceleration prefixes: absolute https:// URLs without credentials,
+// query or fragment, normalized to end with "/".
+func NormalizeDownloadMirrors(input []string) ([]string, error) {
+	out := []string{}
+	seen := map[string]bool{}
+	for index, raw := range input {
+		field := fmt.Sprintf("updates.downloadMirrors[%d]", index)
+		value := strings.TrimSpace(raw)
+		if value == "" {
+			continue
+		}
+		parsed, err := url.Parse(value)
+		if err != nil || parsed.Scheme != "https" || parsed.Host == "" {
+			return nil, &ValidationError{Code: "E_INVALID_REQUEST", Field: field, Message: "下载镜像地址必须是 https:// 开头的完整地址", Details: map[string]any{"url": value}}
+		}
+		if parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" || len(value) > 512 {
+			return nil, &ValidationError{Code: "E_INVALID_REQUEST", Field: field, Message: "下载镜像地址不能包含账号、查询参数或锚点", Details: map[string]any{"url": value}}
+		}
+		if !strings.HasSuffix(parsed.Path, "/") {
+			parsed.Path += "/"
+		}
+		normalized := parsed.String()
+		if seen[normalized] {
+			continue
+		}
+		seen[normalized] = true
+		out = append(out, normalized)
+	}
+	if len(out) > MaxUpdateMirrors {
+		return nil, &ValidationError{Code: "E_INVALID_REQUEST", Field: "updates.downloadMirrors", Message: fmt.Sprintf("最多添加 %d 个下载镜像地址", MaxUpdateMirrors)}
 	}
 	return out, nil
 }

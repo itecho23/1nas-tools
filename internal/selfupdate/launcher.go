@@ -29,6 +29,10 @@ type NativeLaunchOptions struct {
 	HealthURL string
 	// Executable is the binary to copy; empty uses os.Executable().
 	Executable string
+	// ExtraEnv carries additional KEY=VALUE environment pairs (such as
+	// HTTP_PROXY, HTTPS_PROXY, NO_PROXY, PANEL_RELEASE_MIRRORS) forwarded to
+	// the transient systemd unit via --setenv.
+	ExtraEnv []string
 
 	Runner NativeRunner
 }
@@ -85,6 +89,13 @@ func LaunchNative(ctx context.Context, opts NativeLaunchOptions) error {
 		"--quiet",
 		"--property=After=" + opts.Service + ".service",
 		"--setenv=PANEL_DATA_DIR=" + opts.DataDir,
+	}
+	for _, entry := range opts.ExtraEnv {
+		if strings.Contains(entry, "=") {
+			args = append(args, "--setenv="+entry)
+		}
+	}
+	args = append(args,
 		helperPath,
 		"self-update",
 		"--mode", "native",
@@ -92,7 +103,7 @@ func LaunchNative(ctx context.Context, opts NativeLaunchOptions) error {
 		"--state", opts.StatePath,
 		"--service", opts.Service,
 		"--health", opts.HealthURL,
-	}
+	)
 
 	_, stderr, err := opts.Runner.Run(ctx, "systemd-run", args...)
 	if err == nil {

@@ -317,6 +317,7 @@ html[data-theme="white"] :is(.set-panel--split, .fm-window, .ia-window, .tm-wind
 
 .set-update-progress__phase {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   margin-top: 12px;
@@ -324,6 +325,63 @@ html[data-theme="white"] :is(.set-panel--split, .fm-window, .ia-window, .tm-wind
   border-top: 1px solid var(--set-card-border);
   color: var(--aw-text-2);
   font-size: 12px;
+}
+
+.set-subhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-top: 14px;
+  padding: 0 4px;
+  color: var(--aw-text);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.set-upload-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.set-upload-link {
+  text-decoration: none;
+  font-size: 12px;
+  padding: 0 9px;
+  height: 26px;
+}
+
+.set-upload-picker {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.set-upload-footer {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px 12px;
+}
+
+.set-upload-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--aw-accent);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.set-upload-actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }
 
 /* 更新记录：时间 + 触发方式 | from → to | 结果 */

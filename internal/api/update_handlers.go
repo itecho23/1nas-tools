@@ -45,6 +45,7 @@ func (s *Server) startUpdates(opts Options, builtin *catalog.Catalog) error {
 		}
 		keys = embedded
 	}
+	s.trustedKeys = keys
 	fetcher := updates.Fetcher{UserAgent: "1NAS-TOOLS/" + s.version}
 	if opts.UpdateFetcher != nil {
 		fetcher = *opts.UpdateFetcher
@@ -412,6 +413,10 @@ func (s *Server) applyUpdate(ctx context.Context, target, trigger string) (*self
 			checksums := *status.Latest.Checksums
 			state.Checksums = &checksums
 		}
+		if cfg, cfgErr := s.settingsSvc.Get(ctx); cfgErr == nil && cfg != nil {
+			state.DownloadMirrors = append([]string(nil), cfg.Updates.DownloadMirrors...)
+			state.PublicationMirrors = append([]string(nil), cfg.Updates.Mirrors...)
+		}
 	} else {
 		state.Image = status.Latest.Image
 	}
@@ -461,6 +466,7 @@ func (s *Server) launchUpdate(ctx context.Context, state *selfupdate.UpdateState
 			Target:     state.To,
 			StatePath:  s.selfStore.CurrentPath(),
 			HealthURL:  s.healthURL(),
+			ExtraEnv:   nativeUpdateForwardEnv(),
 		})
 	case installmode.ModeDocker:
 		self := s.currentSelf(ctx)
@@ -491,6 +497,23 @@ func (s *Server) launchUpdate(ctx context.Context, state *selfupdate.UpdateState
 	default:
 		return errors.New("无法识别部署方式")
 	}
+}
+
+// nativeUpdateForwardEnv collects non-empty proxy and release-mirror settings
+// from the panel's environment so systemd-run forwards them to Update_Helper.
+func nativeUpdateForwardEnv() []string {
+	keys := []string{
+		"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
+		"http_proxy", "https_proxy", "no_proxy",
+		selfupdate.EnvReleaseMirrors,
+	}
+	var out []string
+	for _, key := range keys {
+		if value := strings.TrimSpace(os.Getenv(key)); value != "" {
+			out = append(out, key+"="+value)
+		}
+	}
+	return out
 }
 
 // failUpdate records a Helper start failure as failed in history and removes

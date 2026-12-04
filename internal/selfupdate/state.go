@@ -28,6 +28,7 @@ const (
 	HistoryFileName = "history.json"
 	LockFileName    = "lock"
 	StagingDirName  = "staging"
+	UploadsDirName  = "uploads"
 
 	// MaxHistory is the number of records kept in history.json
 	// (Requirement 12.12); the UI shows the latest 10.
@@ -64,23 +65,38 @@ const (
 	PhaseFailed      = "failed"
 )
 
+// LocalPackageSpec describes a pre-uploaded release archive stored under
+// <Data_Dir>/updates/uploads/<updateID>/ for offline or fallback native
+// updates. The Update_Helper still verifies Ed25519 signatures and SHA-256
+// digests against the built-in trusted keyring before touching the system.
+type LocalPackageSpec struct {
+	ArchivePath     string `json:"archivePath"`
+	SumsPath        string `json:"sumsPath,omitempty"`
+	SignaturePath   string `json:"signaturePath,omitempty"`
+	ManifestPath    string `json:"manifestPath,omitempty"`
+	ManifestSigPath string `json:"manifestSigPath,omitempty"`
+}
+
 // UpdateState is updates/current.json: the update in progress.
 type UpdateState struct {
-	ID          string             `json:"id"`
-	Mode        string             `json:"mode"`
-	Trigger     string             `json:"trigger"`
-	From        string             `json:"from"`
-	To          string             `json:"to"`
-	Phase       string             `json:"phase"`
-	Method      string             `json:"method,omitempty"`
-	StartedAt   time.Time          `json:"startedAt"`
-	HeartbeatAt time.Time          `json:"heartbeatAt"`
-	FinishedAt  *time.Time         `json:"finishedAt,omitempty"`
-	Error       string             `json:"error,omitempty"`
-	Log         string             `json:"log,omitempty"`
-	Asset       *updates.Asset     `json:"asset,omitempty"`
-	Checksums   *updates.Checksums `json:"checksums,omitempty"`
-	Image       string             `json:"image,omitempty"`
+	ID                 string             `json:"id"`
+	Mode               string             `json:"mode"`
+	Trigger            string             `json:"trigger"`
+	From               string             `json:"from"`
+	To                 string             `json:"to"`
+	Phase              string             `json:"phase"`
+	Method             string             `json:"method,omitempty"`
+	StartedAt          time.Time          `json:"startedAt"`
+	HeartbeatAt        time.Time          `json:"heartbeatAt"`
+	FinishedAt         *time.Time         `json:"finishedAt,omitempty"`
+	Error              string             `json:"error,omitempty"`
+	Log                string             `json:"log,omitempty"`
+	Asset              *updates.Asset     `json:"asset,omitempty"`
+	Checksums          *updates.Checksums `json:"checksums,omitempty"`
+	Image              string             `json:"image,omitempty"`
+	DownloadMirrors    []string           `json:"downloadMirrors,omitempty"`
+	PublicationMirrors []string           `json:"publicationMirrors,omitempty"`
+	LocalPackage       *LocalPackageSpec  `json:"localPackage,omitempty"`
 }
 
 // Terminal reports whether the update reached a final phase.
@@ -239,6 +255,9 @@ func (s *Store) LockPath() string { return filepath.Join(s.dir, LockFileName) }
 
 // StagingDir returns the helper's staging directory.
 func (s *Store) StagingDir() string { return filepath.Join(s.dir, StagingDirName) }
+
+// UploadsDir returns the directory holding user-uploaded fallback release packages.
+func (s *Store) UploadsDir() string { return filepath.Join(s.dir, UploadsDirName) }
 
 // Ensure creates the updates and staging directories.
 func (s *Store) Ensure() error {

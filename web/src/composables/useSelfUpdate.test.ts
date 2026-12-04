@@ -165,4 +165,57 @@ describe("useSelfUpdate", () => {
     // 版本没有变化（回滚）时不刷新页面。
     expect(reload).not.toHaveBeenCalled();
   });
+
+  it("adopts a fallback upload response even after a previous update failed", async () => {
+    let stage: "failed" | "upload-verifying" | "upload-done" = "failed";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/system/update/apply")) {
+          return json({ updateId: "u-fail", state: state("starting", "u-fail", "0.5.0") }, 202);
+        }
+        if (url.includes("/system/update/history")) {
+          if (stage === "failed") return json({ records: [record("failed", "u-fail", "0.5.0")] });
+          return json({ records: [record("succeeded", "u-upload", "0.5.0")] });
+        }
+        if (url.endsWith("/system/update")) {
+          if (stage === "failed") return json({ current: state("failed", "u-fail", "0.5.0") });
+          if (stage === "upload-verifying") {
+            stage = "upload-done";
+            return json({ current: state("verifying", "u-upload", "0.5.0") });
+          }
+          return json({ current: state("succeeded", "u-upload", "0.5.0") });
+        }
+        if (url.endsWith("/healthz")) {
+          return json({ status: "ok", version: stage === "failed" ? "0.4.0" : "0.5.0" });
+        }
+        throw new Error(`unexpected fetch: ${url}`);
+      }),
+    );
+
+    const reload = vi.fn();
+    const update = useSelfUpdate({ initialVersion: "0.4.0", reload, onUnauthorized: vi.fn() });
+
+    // 先触发一次在线更新并失败结束（phase === "done"）。
+    await update.start("0.5.0");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(update.phase.value).toBe("done");
+    expect(update.current.value?.phase).toBe("failed");
+    expect(reload).not.toHaveBeenCalled();
+
+    // 紧接着通过离线上传获得 202 响应，adopt 应清空失败结果并轮询新更新直到成功刷新。
+    stage = "upload-verifying";
+    update.adopt({ updateId: "u-upload", state: state("starting", "u-upload", "0.5.0") });
+    expect(update.phase.value).toBe("running");
+    expect(update.updateId.value).toBe("u-upload");
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(update.current.value?.phase).toBe("verifying");
+
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(update.phase.value).toBe("done");
+    expect(update.current.value?.phase).toBe("succeeded");
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
 });

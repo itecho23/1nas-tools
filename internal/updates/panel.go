@@ -98,6 +98,7 @@ type PanelStatus struct {
 
 	// Derived per request from the cached check result.
 	InstallMode        string            `json:"installMode"`
+	Arch               string            `json:"arch,omitempty"`
 	UpgradeCommand     string            `json:"upgradeCommand"`
 	CanApply           bool              `json:"canApply"`
 	ApplyBlockedReason string            `json:"applyBlockedReason,omitempty"`
@@ -163,9 +164,11 @@ type PanelChecker struct {
 	opts  PanelOptions
 	runMu sync.Mutex
 
-	mu         sync.Mutex
-	status     PanelStatus
-	autoStatus *AutoUpdateStatus
+	mu           sync.Mutex
+	status       PanelStatus
+	autoStatus   *AutoUpdateStatus
+	rawManifest  []byte
+	rawSignature []byte
 }
 
 // NewPanelChecker returns a checker for the running panel version.
@@ -220,6 +223,18 @@ func (p *PanelChecker) Status(ctx context.Context) PanelStatus {
 	return status
 }
 
+// SignedManifest returns defensive copies of the most recently verified
+// panel/latest.json payload and its detached Ed25519 signature, or false if no
+// check has succeeded yet.
+func (p *PanelChecker) SignedManifest() (body, sig []byte, ok bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.rawManifest) == 0 || len(p.rawSignature) == 0 {
+		return nil, nil, false
+	}
+	return append([]byte(nil), p.rawManifest...), append([]byte(nil), p.rawSignature...), true
+}
+
 // SetAutoStatus replaces the automatic-update decision returned in
 // PanelStatus.AutoUpdate. The scheduler in internal/selfupdate calls it after
 // every evaluation; a nil value clears it.
@@ -238,6 +253,7 @@ func (p *PanelChecker) SetAutoStatus(status *AutoUpdateStatus) {
 // the current environment rather than on the cached check result.
 func (p *PanelChecker) decorate(status *PanelStatus) {
 	status.InstallMode = string(p.opts.Mode)
+	status.Arch = p.opts.Arch
 	status.UpgradeCommand = SelectUpgradeCommand(status.Latest, p.opts.Mode)
 	status.MajorChange = false
 	if status.Latest != nil {
@@ -424,7 +440,7 @@ func (p *PanelChecker) checkLocked(ctx context.Context) (PanelStatus, bool, erro
 	p.status.Checking = true
 	p.mu.Unlock()
 
-	release, attempts, err := p.fetch(ctx, p.opts.Config(ctx).Sources)
+	release, rawManifest, rawSig, attempts, err := p.fetch(ctx, p.opts.Config(ctx).Sources)
 	now := p.opts.Now().UTC()
 	p.mu.Lock()
 	p.status.Checking = false
@@ -435,6 +451,8 @@ func (p *PanelChecker) checkLocked(ctx context.Context) (PanelStatus, bool, erro
 	} else {
 		p.status.LastError = ""
 		p.status.Latest = release
+		p.rawManifest = rawManifest
+		p.rawSignature = rawSig
 		newer, cmpErr := version.CompareSemver(release.Version, p.opts.Version)
 		p.status.Available = cmpErr == nil && newer > 0
 	}
@@ -442,49 +460,49 @@ func (p *PanelChecker) checkLocked(ctx context.Context) (PanelStatus, bool, erro
 	return p.Status(ctx), true, err
 }
 
-func (p *PanelChecker) fetch(ctx context.Context, sources []string) (*Release, []SourceAttempt, error) {
+func (p *PanelChecker) fetch(ctx context.Context, sources []string) (*Release, []byte, []byte, []SourceAttempt, error) {
 	if len(p.opts.Keys) == 0 {
-		return nil, nil, signing.ErrNoTrustedKeys
+		return nil, nil, nil, nil, signing.ErrNoTrustedKeys
 	}
 	if len(sources) == 0 {
-		return nil, nil, errors.New("没有配置更新源")
+		return nil, nil, nil, nil, errors.New("没有配置更新源")
 	}
 	var attempts []SourceAttempt
 	for _, source := range sources {
-		release, err := p.trySource(ctx, source)
+		release, body, sig, err := p.trySource(ctx, source)
 		if err == nil {
-			return release, attempts, nil
+			return release, body, sig, attempts, nil
 		}
 		if ctx.Err() != nil {
-			return nil, attempts, ctx.Err()
+			return nil, nil, nil, attempts, ctx.Err()
 		}
 		attempts = append(attempts, SourceAttempt{Source: source, Error: err.Error()})
 	}
-	return nil, attempts, fmt.Errorf("无法获取最新版本信息：%s", attempts[len(attempts)-1].Error)
+	return nil, nil, nil, attempts, fmt.Errorf("无法获取最新版本信息：%s", attempts[len(attempts)-1].Error)
 }
 
-func (p *PanelChecker) trySource(ctx context.Context, source string) (*Release, error) {
+func (p *PanelChecker) trySource(ctx context.Context, source string) (*Release, []byte, []byte, error) {
 	latestURL, err := join(source, "panel/latest.json")
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
 	body, err := p.opts.Fetcher.Get(ctx, latestURL, 64<<10)
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
 	sig, err := p.opts.Fetcher.Get(ctx, latestURL+".sig", maxSignatureBytes)
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
 	if _, err := signing.VerifyDetached(body, sig, p.opts.Keys); err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
 	var release Release
 	if err := json.Unmarshal(body, &release); err != nil {
-		return nil, fmt.Errorf("latest.json 格式错误: %w", err)
+		return nil, nil, nil, fmt.Errorf("latest.json 格式错误: %w", err)
 	}
 	if _, err := version.ParseSemver(release.Version); err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
 	if release.NotesURL != "" {
 		parsed, err := url.Parse(release.NotesURL)
@@ -501,7 +519,7 @@ func (p *PanelChecker) trySource(ctx context.Context, source string) (*Release, 
 	if strings.TrimSpace(release.UpgradeCommand) == "" {
 		release.UpgradeCommand = DefaultUpgradeCommand
 	}
-	return &release, nil
+	return &release, body, sig, nil
 }
 
 // Run performs background checks until ctx is cancelled.

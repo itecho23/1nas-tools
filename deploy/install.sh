@@ -33,6 +33,7 @@ MCowBQYDK2VwAyEAs3Vjb2UrrUJg8DuGG7M990lCPpT+WKf63rxwCkkOxyY=
 INSTALLER_KEY_1_RAW='s3Vjb2UrrUJg8DuGG7M990lCPpT+WKf63rxwCkkOxyY='
 
 BASE_URL_DEFAULT='https://github.com/itecho23/1nas-tools/releases'
+GITHUB_PROXY_FALLBACKS_DEFAULT='https://ghfast.top/ https://gh-proxy.com/ https://ghproxy.net/ https://ghproxy.homeboyc.cn/ https://github.akams.cn/'
 DOCKER_DOC_URL='https://github.com/itecho23/1nas-tools#docker'
 SERVICE_NAME='1nas-tools'
 DEFAULT_INSTALL_DIR='/opt/1nas-tools'
@@ -47,6 +48,8 @@ ROOT=
 SUBCOMMAND=
 REQUESTED_VERSION=
 BASE_URL=$BASE_URL_DEFAULT
+MIRROR_EXPLICIT=0
+ACTIVE_PROXY=
 INSTALL_DIR=$DEFAULT_INSTALL_DIR
 CONFIG_DIR=$DEFAULT_CONFIG_DIR
 DATA_DIR=$DEFAULT_DATA_DIR
@@ -440,7 +443,8 @@ apply_option() {
 			exit 2
 			;;
 		esac
-		BASE_URL=$_opt_value
+		BASE_URL=${_opt_value%/}
+		MIRROR_EXPLICIT=1
 		;;
 	install--prefix)
 		validate_dir_arg --prefix "$_opt_value"
@@ -857,19 +861,79 @@ write_embedded_keys() {
 	printf '%s\n' "$INSTALLER_KEY_1_RAW" >"$_key_dir/$INSTALLER_KEY_1_ID.pub"
 }
 
-download_file() {
+download_once() {
 	_url=$1
 	_dest=$2
 	if [ "$DOWNLOADER" = curl ]; then
-		curl -fL --retry 3 --connect-timeout 15 -o "$_dest" "$_url"
+		curl -fL --retry 2 --connect-timeout 15 --speed-time 25 --speed-limit 10240 -o "$_dest" "$_url"
 	else
-		wget -q --tries=3 --timeout=15 -O "$_dest" "$_url"
+		wget -q --tries=2 --timeout=25 -O "$_dest" "$_url"
 	fi
+}
+
+# looks_like_html 拦截公共代理返回 HTTP 200 的 HTML 错误页或限流页。
+looks_like_html() {
+	_head=$(head -c 64 "$1" 2>/dev/null | tr 'A-Z' 'a-z' || true)
+	case $_head in
+	*'<!doctype html'* | *'<html'*) return 0 ;;
+	*) return 1 ;;
+	esac
+}
+
+download_file() {
+	_orig_url=$1
+	_dest=$2
+	if [ -n "$ACTIVE_PROXY" ] && [ "$MIRROR_EXPLICIT" -eq 0 ]; then
+		case $_orig_url in
+		https://github.com/*)
+			if download_once "${ACTIVE_PROXY}${_orig_url}" "$_dest" && [ -s "$_dest" ] && ! looks_like_html "$_dest"; then
+				return 0
+			fi
+			rm -f "$_dest" || true
+			ACTIVE_PROXY=
+			;;
+		esac
+	fi
+
+	if download_once "$_orig_url" "$_dest" && [ -s "$_dest" ]; then
+		if [ "$MIRROR_EXPLICIT" -ne 0 ] || ! looks_like_html "$_dest"; then
+			return 0
+		fi
+		rm -f "$_dest" || true
+	fi
+
+	if [ "$MIRROR_EXPLICIT" -ne 0 ]; then
+		return 1
+	fi
+	case $_orig_url in
+	https://github.com/*) ;;
+	*) return 1 ;;
+	esac
+
+	_proxies=${PANEL_RELEASE_MIRRORS:-$GITHUB_PROXY_FALLBACKS_DEFAULT}
+	case $_proxies in
+	off | none | false | 0 | disabled) return 1 ;;
+	esac
+	_proxies=$(printf '%s' "$_proxies" | tr ',' ' ')
+	for _proxy in $_proxies; do
+		case $_proxy in
+		https://*) ;;
+		*) continue ;;
+		esac
+		_proxy="${_proxy%/}/"
+		warn "直连下载失败，尝试备用镜像 ${_proxy}"
+		if download_once "${_proxy}${_orig_url}" "$_dest" && [ -s "$_dest" ] && ! looks_like_html "$_dest"; then
+			ACTIVE_PROXY=$_proxy
+			return 0
+		fi
+		rm -f "$_dest" || true
+	done
+	return 1
 }
 
 download_or_die() {
 	if ! download_file "$1" "$2"; then
-		die "下载失败：$1"
+		die "下载失败：$1（已尝试备用镜像，请检查网络或使用 --mirror 指定可用镜像）"
 	fi
 }
 
@@ -2229,6 +2293,8 @@ init_defaults() {
 	SUBCOMMAND=
 	REQUESTED_VERSION=
 	BASE_URL=$BASE_URL_DEFAULT
+	MIRROR_EXPLICIT=0
+	ACTIVE_PROXY=
 	INSTALL_DIR=$DEFAULT_INSTALL_DIR
 	CONFIG_DIR=$DEFAULT_CONFIG_DIR
 	DATA_DIR=$DEFAULT_DATA_DIR

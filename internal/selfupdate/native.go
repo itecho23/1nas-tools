@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -126,10 +127,20 @@ type NativeOptions struct {
 	// Keys verifies SHA256SUMS.sig; defaults to signing.TrustedKeys.
 	Keys signing.Keyring
 
+	// ReleaseMirrors overrides built-in GitHub release fallback proxies.
+	// Nil uses ReleaseMirrorsFromEnv(); an empty non-nil slice disables them.
+	ReleaseMirrors []string
+	// Arch overrides runtime.GOARCH for local manifest verification (tests).
+	Arch string
+
 	Now               func() time.Time
 	HeartbeatInterval time.Duration
 	PollInterval      time.Duration
 	HealthTimeout     time.Duration
+	IdleTimeout       time.Duration
+	SlowCheckAfter    time.Duration
+	MinFallbackSpeed  int64
+	AttemptTimeout    time.Duration
 	LogLines          int
 	HTTPClient        *http.Client
 
@@ -154,11 +165,11 @@ func (o NativeOptions) withDefaults() NativeOptions {
 	if o.Runner == nil {
 		o.Runner = ExecNativeRunner{}
 	}
-	if o.Download == nil {
-		o.Download = NewHTTPDownloadFunc(o.HTTPClient)
-	}
 	if o.Health == nil && o.HealthURL != "" {
 		o.Health = NewHTTPHealthChecker(o.HTTPClient, o.HealthURL)
+	}
+	if o.Arch == "" {
+		o.Arch = runtime.GOARCH
 	}
 	if o.Now == nil {
 		o.Now = time.Now
@@ -190,10 +201,11 @@ func (o NativeOptions) fault(point string) error {
 	return o.Fault(point)
 }
 
-// NewHTTPDownloadFunc returns the production downloader, restricted to HTTPS.
+// NewHTTPDownloadFunc returns an HTTPS-only downloader tuned for release
+// artifacts (no tight whole-body timeout, up to 8 HTTPS redirects).
 func NewHTTPDownloadFunc(client *http.Client) NativeDownloadFunc {
 	if client == nil {
-		client = updates.NewHTTPClient()
+		client = NewArtifactHTTPClient()
 	}
 	return func(ctx context.Context, rawURL string, dest io.Writer, limit int64) (int64, error) {
 		parsed, err := url.Parse(rawURL)
@@ -213,6 +225,9 @@ func NewHTTPDownloadFunc(client *http.Client) NativeDownloadFunc {
 		defer func() { _ = resp.Body.Close() }()
 		if resp.StatusCode != http.StatusOK {
 			return 0, fmt.Errorf("下载 %s 返回 HTTP %d", parsed.Redacted(), resp.StatusCode)
+		}
+		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(resp.Header.Get("Content-Type"))), "text/html") {
+			return 0, fmt.Errorf("镜像 %s 返回 HTML 页面而非发布文件", parsed.Redacted())
 		}
 		if resp.ContentLength > limit {
 			return 0, fmt.Errorf("下载 %s 超过大小上限", parsed.Redacted())
@@ -402,9 +417,26 @@ func (h *nativeHelper) setState(phase, errMsg string, finished bool) {
 
 func (h *nativeHelper) setLog(text string) {
 	h.mu.Lock()
-	defer h.mu.Unlock()
 	h.state.Log = text
-	_ = h.store.WriteCurrent(h.state)
+	state := h.state
+	h.mu.Unlock()
+	_ = h.store.WriteCurrent(state)
+}
+
+func (h *nativeHelper) setMethod(method string) {
+	h.mu.Lock()
+	h.state.Method = method
+	h.state.HeartbeatAt = h.opts.Now().UTC()
+	state := h.state
+	h.mu.Unlock()
+	_ = h.store.WriteCurrent(state)
+}
+
+func (h *nativeHelper) builtinReleaseMirrors() []string {
+	if h.opts.ReleaseMirrors != nil {
+		return h.opts.ReleaseMirrors
+	}
+	return ReleaseMirrorsFromEnv()
 }
 
 // binaryPath is <Install_Dir>/bin/<BinaryName>.
@@ -418,6 +450,41 @@ func (h *nativeHelper) dataDir() string { return filepath.Dir(h.store.Dir()) }
 
 func (h *nativeHelper) cleanupStaging() {
 	_ = os.RemoveAll(h.stagingDir())
+	if h.state.LocalPackage != nil {
+		if uploadDir, ok := h.safeUploadSubdir(h.state.LocalPackage.ArchivePath); ok {
+			_ = os.RemoveAll(uploadDir)
+		}
+	}
+}
+
+// safeUploadSubdir returns the immediate subdirectory under <Data_Dir>/updates/uploads/
+// containing path, or ("", false) when path is outside UploadsDir.
+func (h *nativeHelper) safeUploadSubdir(target string) (string, bool) {
+	uploadsRoot := filepath.Clean(h.store.UploadsDir())
+	cleanTarget := filepath.Clean(target)
+	rel, err := filepath.Rel(uploadsRoot, cleanTarget)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return "", false
+	}
+	parts := strings.Split(rel, string(filepath.Separator))
+	if len(parts) < 2 || parts[0] == "" || parts[0] == "." || parts[0] == ".." {
+		return "", false
+	}
+	return filepath.Join(uploadsRoot, parts[0]), true
+}
+
+func (h *nativeHelper) validateUploadPath(target string) error {
+	if _, ok := h.safeUploadSubdir(target); !ok {
+		return fmt.Errorf("本地更新文件路径无效：%q", target)
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		return fmt.Errorf("读取本地更新文件失败：%w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("本地更新文件不是普通文件：%q", filepath.Base(target))
+	}
+	return nil
 }
 
 func (h *nativeHelper) run(ctx context.Context) NativeResult {
@@ -450,9 +517,31 @@ func (h *nativeHelper) run(ctx context.Context) NativeResult {
 }
 
 // download fetches SHA256SUMS, its signature and the release archive from the
-// signed manifest stored in current.json.
+// signed manifest stored in current.json (automatically falling back across
+// configured download mirrors and built-in GitHub accelerators), or prepares a
+// pre-uploaded local package when LocalPackage is set.
 func (h *nativeHelper) download(ctx context.Context) error {
 	h.setState(PhaseDownloading, "", false)
+
+	if local := h.state.LocalPackage; local != nil {
+		if err := h.store.Ensure(); err != nil {
+			return err
+		}
+		if err := h.validateUploadPath(local.ArchivePath); err != nil {
+			return err
+		}
+		for _, extra := range []string{local.SumsPath, local.SignaturePath, local.ManifestPath, local.ManifestSigPath} {
+			if extra != "" {
+				if err := h.validateUploadPath(extra); err != nil {
+					return err
+				}
+			}
+		}
+		h.archivePath = local.ArchivePath
+		h.setMethod("native · 本地安装包")
+		return nil
+	}
+
 	asset, checksums := h.state.Asset, h.state.Checksums
 	if asset == nil || checksums == nil {
 		return errors.New("更新状态缺少发布信息")
@@ -470,20 +559,47 @@ func (h *nativeHelper) download(ctx context.Context) error {
 		return err
 	}
 
+	var attemptLogs []string
+	preferredKey := ""
+
 	if err := h.opts.fault(faultDownloadSums); err != nil {
 		return fmt.Errorf("下载 SHA256SUMS 失败：%w", err)
 	}
 	sumsPath := filepath.Join(h.stagingDir(), "SHA256SUMS")
-	if err := h.fetchToFile(ctx, checksums.URL, sumsPath); err != nil {
+	sumsKey, err := h.fetchWithFallback(ctx, "SHA256SUMS", checksums.URL, sumsPath, false, preferredKey, &attemptLogs, func(path string) error {
+		data, readErr := os.ReadFile(path)
+		if readErr != nil {
+			return readErr
+		}
+		_, parseErr := release.ParseSums(data)
+		return parseErr
+	})
+	if err != nil {
 		return fmt.Errorf("下载 SHA256SUMS 失败：%w", err)
 	}
+	preferredKey = sumsKey
 
 	if err := h.opts.fault(faultDownloadSignature); err != nil {
 		return fmt.Errorf("下载 SHA256SUMS.sig 失败：%w", err)
 	}
 	sigPath := filepath.Join(h.stagingDir(), "SHA256SUMS.sig")
-	if err := h.fetchToFile(ctx, checksums.SignatureURL, sigPath); err != nil {
+	sigKey, err := h.fetchWithFallback(ctx, "SHA256SUMS.sig", checksums.SignatureURL, sigPath, false, preferredKey, &attemptLogs, func(path string) error {
+		sumsBytes, readErr := os.ReadFile(sumsPath)
+		if readErr != nil {
+			return readErr
+		}
+		sigBytes, readErr := os.ReadFile(path)
+		if readErr != nil {
+			return readErr
+		}
+		_, verifyErr := release.VerifySums(sumsBytes, sigBytes, h.opts.Keys)
+		return verifyErr
+	})
+	if err != nil {
 		return fmt.Errorf("下载 SHA256SUMS.sig 失败：%w", err)
+	}
+	if sigKey != "" {
+		preferredKey = sigKey
 	}
 
 	name, err := archiveName(asset.Name)
@@ -494,14 +610,116 @@ func (h *nativeHelper) download(ctx context.Context) error {
 		return fmt.Errorf("下载安装包失败：%w", err)
 	}
 	archivePath := filepath.Join(h.stagingDir(), name)
-	if err := h.fetchToFile(ctx, asset.URL, archivePath); err != nil {
+	if _, err := h.fetchWithFallback(ctx, name, asset.URL, archivePath, true, preferredKey, &attemptLogs, func(path string) error {
+		if strings.TrimSpace(asset.SHA256) == "" {
+			return nil
+		}
+		return release.VerifyFile(map[string]string{name: asset.SHA256}, name, path)
+	}); err != nil {
 		return fmt.Errorf("下载安装包失败：%w", err)
 	}
 	h.archivePath = archivePath
 	return nil
 }
 
-// fetchToFile downloads rawURL into a new file below staging.
+// fetchWithFallback tries each candidate mirror in order. When more than one
+// candidate exists and validate is non-nil (and no test fault injection is
+// active), mirror responses that fail format/checksum validation are discarded
+// so broken or HTML-intercepted mirrors seamlessly fail over to the next source.
+func (h *nativeHelper) fetchWithFallback(
+	ctx context.Context,
+	label string,
+	originURL string,
+	dest string,
+	isArchive bool,
+	preferredKey string,
+	logs *[]string,
+	validate func(path string) error,
+) (string, error) {
+	candidates := BuildDownloadCandidates(originURL, h.state.DownloadMirrors, h.state.PublicationMirrors, h.builtinReleaseMirrors())
+	if len(candidates) == 0 {
+		return "", fmt.Errorf("发布信息中的下载地址 %q 无效", originURL)
+	}
+	candidates = preferCandidateKey(candidates, preferredKey)
+
+	validatePerSource := len(candidates) > 1 && validate != nil && h.opts.Fault == nil
+	var lastErr error
+	for idx, cand := range candidates {
+		hasMore := idx < len(candidates)-1
+		if len(candidates) > 1 || cand.Key != "direct" {
+			h.setMethod("native · " + cand.Label)
+		}
+		err := h.fetchCandidate(ctx, cand, dest, isArchive, hasMore)
+		if err == nil && validatePerSource {
+			if valErr := validate(dest); valErr != nil {
+				_ = os.Remove(dest)
+				err = fmt.Errorf("镜像 %s 内容校验未通过：%w", cand.Label, valErr)
+			}
+		}
+		if err == nil {
+			*logs = append(*logs, fmt.Sprintf("✓ %s：%s", label, cand.Label))
+			if idx > 0 {
+				h.setLog(strings.Join(*logs, "\n"))
+			}
+			return cand.Key, nil
+		}
+		lastErr = err
+		*logs = append(*logs, fmt.Sprintf("✗ %s（%s）：%v", label, cand.Label, err))
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	if len(*logs) > 0 {
+		h.setLog(strings.Join(*logs, "\n"))
+	}
+	if len(candidates) == 1 {
+		return "", lastErr
+	}
+	return "", fmt.Errorf("已尝试 %d 个下载源均失败（最后错误：%w）；可在「软件更新」添加下载镜像或手动上传安装包", len(candidates), lastErr)
+}
+
+func (h *nativeHelper) fetchCandidate(ctx context.Context, cand DownloadCandidate, dest string, isArchive, hasMore bool) error {
+	if h.opts.Download != nil {
+		return h.fetchToFile(ctx, cand.URL, dest)
+	}
+	attemptTimeout := h.opts.AttemptTimeout
+	if attemptTimeout <= 0 {
+		if isArchive {
+			attemptTimeout = archiveAttemptTimeout
+		} else {
+			attemptTimeout = smallFileAttemptTimeout
+		}
+	}
+	cfg := downloadConfig{
+		client:            h.opts.HTTPClient,
+		idleTimeout:       h.opts.IdleTimeout,
+		attemptTimeout:    attemptTimeout,
+		hasMoreCandidates: hasMore,
+		allowResume:       isArchive,
+		expectBinary:      isArchive,
+	}
+	if isArchive {
+		cfg.slowCheckAfter = h.opts.SlowCheckAfter
+		if cfg.slowCheckAfter <= 0 {
+			cfg.slowCheckAfter = artifactSlowCheckAfter
+		}
+		cfg.minFallbackSpeed = h.opts.MinFallbackSpeed
+		if cfg.minFallbackSpeed <= 0 {
+			cfg.minFallbackSpeed = artifactMinFallbackSpeed
+		}
+		cfg.onProgress = func(downloaded, total int64) {
+			if total > 0 {
+				h.setMethod(fmt.Sprintf("native · %s（%s / %s）", cand.Label, formatBytesHuman(downloaded), formatBytesHuman(total)))
+			} else {
+				h.setMethod(fmt.Sprintf("native · %s（已下载 %s）", cand.Label, formatBytesHuman(downloaded)))
+			}
+		}
+	}
+	_, err := downloadToFileResilient(ctx, cand.URL, dest, NativeMaxArtifactSize, cfg)
+	return err
+}
+
+// fetchToFile downloads rawURL into a new file below staging using opts.Download.
 func (h *nativeHelper) fetchToFile(ctx context.Context, rawURL, dest string) error {
 	file, err := os.OpenFile(dest, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o640)
 	if err != nil {
@@ -528,6 +746,9 @@ func (h *nativeHelper) fetchToFile(ctx context.Context, rawURL, dest string) err
 // verify checks the signature, the archive digest and the manifest version.
 func (h *nativeHelper) verify() error {
 	h.setState(PhaseVerifying, "", false)
+	if local := h.state.LocalPackage; local != nil {
+		return h.verifyLocal(local)
+	}
 	asset := h.state.Asset
 	sumsPath := filepath.Join(h.stagingDir(), "SHA256SUMS")
 	sigPath := filepath.Join(h.stagingDir(), "SHA256SUMS.sig")
@@ -582,6 +803,107 @@ func (h *nativeHelper) verify() error {
 		return fmt.Errorf("安装包版本 %s 与目标版本 %s 不一致", archiveVersion, h.target)
 	}
 	return nil
+}
+
+// verifyLocal cryptographically verifies a user-uploaded archive against the
+// built-in Ed25519 keyring using either uploaded SHA256SUMS + SHA256SUMS.sig
+// or the cached signed panel/latest.json + panel/latest.json.sig.
+func (h *nativeHelper) verifyLocal(local *LocalPackageSpec) error {
+	if err := h.validateUploadPath(local.ArchivePath); err != nil {
+		return err
+	}
+	name, err := archiveName(filepath.Base(local.ArchivePath))
+	if err != nil {
+		return err
+	}
+	archiveVersion, err := versionFromArchiveName(name)
+	if err != nil {
+		return err
+	}
+	if cmp, err := version.CompareSemver(archiveVersion, h.target); err != nil || cmp != 0 {
+		return fmt.Errorf("安装包版本 %s 与目标版本 %s 不一致", archiveVersion, h.target)
+	}
+
+	switch {
+	case local.SumsPath != "" && local.SignaturePath != "":
+		if err := h.validateUploadPath(local.SumsPath); err != nil {
+			return err
+		}
+		if err := h.validateUploadPath(local.SignaturePath); err != nil {
+			return err
+		}
+		sumsBytes, err := os.ReadFile(local.SumsPath)
+		if err != nil {
+			return fmt.Errorf("读取 SHA256SUMS 失败：%w", err)
+		}
+		sigBytes, err := os.ReadFile(local.SignaturePath)
+		if err != nil {
+			return fmt.Errorf("读取 SHA256SUMS.sig 失败：%w", err)
+		}
+		sums, err := release.ParseSums(sumsBytes)
+		if err != nil {
+			return err
+		}
+		if err := h.opts.fault(faultVerifySignature); err != nil {
+			return fmt.Errorf("SHA256SUMS 签名校验失败：%w", err)
+		}
+		if _, err := release.VerifySums(sumsBytes, sigBytes, h.opts.Keys); err != nil {
+			return fmt.Errorf("SHA256SUMS 签名校验失败：%w", err)
+		}
+		if err := h.opts.fault(faultVerifyDigest); err != nil {
+			return fmt.Errorf("安装包摘要校验失败：%w", err)
+		}
+		if err := release.VerifyFile(sums, name, h.archivePath); err != nil {
+			return err
+		}
+		return nil
+
+	case local.ManifestPath != "" && local.ManifestSigPath != "":
+		if err := h.validateUploadPath(local.ManifestPath); err != nil {
+			return err
+		}
+		if err := h.validateUploadPath(local.ManifestSigPath); err != nil {
+			return err
+		}
+		manifestBytes, err := os.ReadFile(local.ManifestPath)
+		if err != nil {
+			return fmt.Errorf("读取发布清单失败：%w", err)
+		}
+		sigBytes, err := os.ReadFile(local.ManifestSigPath)
+		if err != nil {
+			return fmt.Errorf("读取发布清单签名失败：%w", err)
+		}
+		if err := h.opts.fault(faultVerifySignature); err != nil {
+			return fmt.Errorf("发布清单签名校验失败：%w", err)
+		}
+		if _, err := signing.VerifyDetached(manifestBytes, sigBytes, h.opts.Keys); err != nil {
+			return fmt.Errorf("发布清单签名校验失败：%w", err)
+		}
+		var rel updates.Release
+		if err := json.Unmarshal(manifestBytes, &rel); err != nil {
+			return fmt.Errorf("发布清单格式错误：%w", err)
+		}
+		if cmp, err := version.CompareSemver(rel.Version, h.target); err != nil || cmp != 0 {
+			return fmt.Errorf("发布清单版本 %s 与目标版本 %s 不一致", rel.Version, h.target)
+		}
+		asset := updates.SelectAsset(&rel, "linux", h.opts.Arch)
+		if asset == nil {
+			return fmt.Errorf("发布清单缺少 linux_%s 安装包信息", h.opts.Arch)
+		}
+		if asset.Name != name {
+			return fmt.Errorf("上传文件名 %s 与发布清单中的 %s 不一致", name, asset.Name)
+		}
+		if err := h.opts.fault(faultVerifyDigest); err != nil {
+			return fmt.Errorf("安装包摘要校验失败：%w", err)
+		}
+		if err := release.VerifyFile(map[string]string{name: asset.SHA256}, name, h.archivePath); err != nil {
+			return err
+		}
+		return nil
+
+	default:
+		return errors.New("本地更新包缺少签名校验文件")
+	}
 }
 
 // extract unpacks only <topdir>/1nas-tools from the archive.
