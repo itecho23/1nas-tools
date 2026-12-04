@@ -15,7 +15,6 @@ import (
 	"github.com/itecho23/1nas-tools/internal/backup"
 	"github.com/itecho23/1nas-tools/internal/catalog"
 	"github.com/itecho23/1nas-tools/internal/compose"
-	"github.com/itecho23/1nas-tools/internal/hostfs"
 	"github.com/itecho23/1nas-tools/internal/instances"
 	"github.com/itecho23/1nas-tools/internal/model"
 	"github.com/itecho23/1nas-tools/internal/tasks"
@@ -165,7 +164,7 @@ func (s *Server) runInstanceUpdateTask(ctx context.Context, task model.Task, run
 			return errors.New(derr.message)
 		}
 		plan = built
-		fs, err := hostfs.New(hostfs.Options{HostRoot: s.cfg.HostRoot, DataDir: s.cfg.DataDir, DockerRoot: s.hostCapabilities(stepCtx).Docker.RootDir})
+		fs, err := s.newHostFS(stepCtx, s.hostCapabilities(stepCtx).Docker.RootDir)
 		if err != nil {
 			return err
 		}
@@ -313,7 +312,7 @@ func (s *Server) runInstanceUpdateTask(ctx context.Context, task model.Task, run
 // installed package's backup.paths, resolved to panel-visible paths.
 func (s *Server) backupSources(detail instances.Detail, app catalog.App) ([]backup.Source, error) {
 	sources := []backup.Source{{Name: "compose", HostPath: detail.ComposeDir, Path: detail.ComposeDir}}
-	fs, err := hostfs.New(hostfs.Options{HostRoot: s.cfg.HostRoot, DataDir: s.cfg.DataDir})
+	fs, err := s.newHostFS(context.Background(), "")
 	if err != nil {
 		return nil, err
 	}

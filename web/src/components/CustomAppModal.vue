@@ -46,6 +46,7 @@ import {
   type Task,
 } from "@/api/client";
 import { authState } from "@/stores/auth";
+import { hostState } from "@/stores/host";
 
 const props = defineProps<{
   show: boolean;
@@ -54,6 +55,10 @@ const props = defineProps<{
   /** 由应用中心快捷入口打开时，直接聚焦镜像输入框。 */
   initialMode?: "form" | "compose";
 }>();
+
+const isDockerPanel = computed(
+  () => (hostState.host?.install?.mode || hostState.host?.paths?.installMode) === "docker",
+);
 
 const emit = defineEmits<{
   "update:show": [value: boolean];
@@ -961,7 +966,13 @@ defineExpose({ instanceId, phase });
               </div>
             </div>
             <p class="cm-tip">
-              <Lock :size="12" /> 容器以普通权限运行，端口与挂载由后端统一分配与校验；PUID/PGID 用于让容器写入与宿主用户一致的目录。
+              <Lock :size="12" />
+              <template v-if="isDockerPanel">
+                当前面板运行在 Docker 中，应用会通过宿主机 Docker 引擎部署为宿主机同级容器；填写的挂载路径均对应宿主机真实路径。
+              </template>
+              <template v-else>
+                容器以普通权限运行，端口与挂载由后端统一分配与校验；PUID/PGID 用于让容器写入与宿主用户一致的目录。
+              </template>
             </p>
           </section>
 
@@ -977,7 +988,7 @@ defineExpose({ instanceId, phase });
         <footer class="wizard-foot cm-foot">
           <div class="wizard-foot__note">
             <Container :size="13" />
-            全部为 Docker Compose 部署，成功后可在桌面与「启动台」管理
+            {{ isDockerPanel ? "通过宿主机 Docker 引擎直接部署为宿主机同级容器，成功后可在桌面与「启动台」管理" : "全部为 Docker Compose 部署，成功后可在桌面与「启动台」管理" }}
           </div>
           <div class="wizard-foot__actions">
             <NButton @click="setShow(false)">取消</NButton>

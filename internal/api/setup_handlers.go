@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/itecho23/1nas-tools/internal/auth"
 	"github.com/itecho23/1nas-tools/internal/datalayout"
+	"github.com/itecho23/1nas-tools/internal/installmode"
 	"github.com/itecho23/1nas-tools/internal/model"
 	"github.com/itecho23/1nas-tools/internal/store"
 )
@@ -60,7 +62,7 @@ func (s *Server) handleSetupStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	if initialized {
 		if dataRoot, ok, err := s.store.GetSetting(r.Context(), "data_root"); err == nil && ok {
-			response.DataRoot = dataRoot
+			response.DataRoot = s.pathMapper(r.Context()).ToHost(dataRoot)
 		}
 	}
 	writeJSON(w, http.StatusOK, response)
@@ -90,12 +92,12 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, CodeWeakPassword, fmt.Sprintf("密码至少需要 %d 位", auth.MinPasswordLength), map[string]any{"minLength": auth.MinPasswordLength})
 		return
 	}
-	dataRoot, mountedDataRoot, err := s.resolveWritableDir(req.DataRoot, datalayout.AppDataDir(s.cfg.DataDir), "dataRoot")
+	dataRoot, mountedDataRoot, err := s.resolveWritableDir(r.Context(), req.DataRoot, datalayout.AppDataDir(s.cfg.DataDir), "dataRoot")
 	if err != nil {
 		writeValidationError(w, err)
 		return
 	}
-	backupDir, mountedBackupDir, err := s.resolveWritableDir(req.BackupDir, datalayout.BackupsDir(s.cfg.DataDir), "backupDir")
+	backupDir, mountedBackupDir, err := s.resolveWritableDir(r.Context(), req.BackupDir, datalayout.BackupsDir(s.cfg.DataDir), "backupDir")
 	if err != nil {
 		writeValidationError(w, err)
 		return
@@ -193,14 +195,22 @@ func writeValidationError(w http.ResponseWriter, err error) {
 }
 
 // resolveWritableDir validates a user supplied absolute host path and makes
-// sure it is creatable and writable. Empty input falls back to a manager path.
-func (s *Server) resolveWritableDir(input, fallback, field string) (string, string, error) {
+// sure it is creatable and writable. Empty input falls back to a manager path
+// (mapped to the real host path in Docker mode so deployed sibling containers
+// always bind-mount host directories).
+func (s *Server) resolveWritableDir(ctx context.Context, input, fallback, field string) (string, string, error) {
 	logical := strings.TrimSpace(input)
 	provided := logical != ""
 	mounted := ""
+	viaDirectMount := false
+	mapper := s.pathMapper(ctx)
+	hostDataDir := mapper.ToHost(s.cfg.DataDir)
 	if logical == "" {
-		logical = fallback
 		mounted = fallback
+		logical = mapper.ToHost(fallback)
+		if logical == "" {
+			logical = fallback
+		}
 	} else {
 		if !filepath.IsAbs(logical) {
 			return "", "", &validationError{code: CodeInvalidDataRoot, message: field + " 必须是绝对路径", details: map[string]any{"field": field}}
@@ -214,13 +224,28 @@ func (s *Server) resolveWritableDir(input, fallback, field string) (string, stri
 				return "", "", &validationError{code: CodeInvalidDataRoot, message: field + " 不能指向系统目录：" + clean, details: map[string]any{"field": field, "forbidden": forbidden}}
 			}
 		}
-		if clean == s.cfg.DataDir || strings.HasPrefix(clean, s.cfg.DataDir+"/") {
+		allowedSubdir := func(base string) bool {
+			if base == "" {
+				return false
+			}
+			if field == "dataRoot" && pathWithin(clean, datalayout.AppDataDir(base)) {
+				return true
+			}
+			if field == "backupDir" && pathWithin(clean, datalayout.BackupsDir(base)) {
+				return true
+			}
+			return false
+		}
+		if (pathWithin(clean, s.cfg.DataDir) && !allowedSubdir(s.cfg.DataDir)) ||
+			(hostDataDir != "" && pathWithin(clean, hostDataDir) && !allowedSubdir(hostDataDir)) {
 			return "", "", &validationError{code: CodeInvalidDataRoot, message: field + " 不能位于管理器数据目录内", details: map[string]any{"field": field}}
 		}
-		logical = clean
-		mounted = clean
-		if s.cfg.HostRoot != "" {
-			mounted = filepath.Join(s.cfg.HostRoot, strings.TrimPrefix(clean, "/"))
+		logical = s.normalizeDeployHostPath(ctx, clean)
+		mounted, viaDirectMount = s.containerWritablePath(ctx, logical)
+		if !viaDirectMount && s.installDetection.Mode == installmode.ModeDocker && s.cfg.HostRoot != "" {
+			if _, statErr := os.Stat(s.cfg.HostRoot); statErr != nil {
+				return "", "", &validationError{code: CodeDataRootNotWritable, message: field + " 无法在容器内写入：未挂载 /host 且该目录未挂载进面板容器，请留空使用默认目录或挂载该目录", details: map[string]any{"field": field, "path": logical}}
+			}
 		}
 	}
 	if err := os.MkdirAll(mounted, 0o750); err != nil {
@@ -230,7 +255,7 @@ func (s *Server) resolveWritableDir(input, fallback, field string) (string, stri
 	if err != nil {
 		return "", "", &validationError{code: CodeDataRootNotWritable, message: fmt.Sprintf("%s 无法解析：%v", field, err), details: map[string]any{"field": field, "path": logical}}
 	}
-	if provided && s.cfg.HostRoot != "" {
+	if provided && !viaDirectMount && s.cfg.HostRoot != "" {
 		hostRootResolved, err := filepath.EvalSymlinks(s.cfg.HostRoot)
 		if err == nil && !pathWithin(resolved, hostRootResolved) {
 			return "", "", &validationError{code: CodeInvalidDataRoot, message: field + " 解析符号链接后超出 /host 范围", details: map[string]any{"field": field, "path": logical}}

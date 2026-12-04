@@ -1,12 +1,15 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"syscall"
+
+	"github.com/itecho23/1nas-tools/internal/installmode"
 )
 
 // setupBrowseResponse lists the sub-directories of one host path so the setup
@@ -72,26 +75,72 @@ func (s *Server) browseHostDir(w http.ResponseWriter, r *http.Request) {
 	if hostRoot == "" {
 		hostRoot = "/"
 	}
-	mounted := filepath.Join(hostRoot, strings.TrimPrefix(logical, "/"))
-	// Symlinks must not lead the picker outside the host root.
-	resolved, err := filepath.EvalSymlinks(mounted)
-	if err != nil {
-		writeError(w, http.StatusNotFound, CodeNotFound, "目录不存在", map[string]any{"path": logical})
-		return
+
+	resolved := ""
+	viaDirectMount := false
+	directMountRW := false
+	if s.installDetection.Mode == installmode.ModeDocker {
+		if path, base, rw, ok := s.resolveDockerBrowseMount(r.Context(), logical); ok {
+			eval, err := filepath.EvalSymlinks(path)
+			if err != nil {
+				writeError(w, http.StatusNotFound, CodeNotFound, "目录不存在", map[string]any{"path": logical})
+				return
+			}
+			if baseResolved, err := filepath.EvalSymlinks(base); err == nil && !pathWithin(eval, baseResolved) {
+				writeError(w, http.StatusBadRequest, CodeInvalidRequest, "目录超出宿主范围", nil)
+				return
+			}
+			resolved = eval
+			viaDirectMount = true
+			directMountRW = rw
+		}
 	}
-	if rootResolved, err := filepath.EvalSymlinks(hostRoot); err == nil && !pathWithin(resolved, rootResolved) {
-		writeError(w, http.StatusBadRequest, CodeInvalidRequest, "目录超出宿主范围", nil)
-		return
+
+	if !viaDirectMount {
+		mounted := filepath.Join(hostRoot, strings.TrimPrefix(logical, "/"))
+		// Symlinks must not lead the picker outside the host root.
+		eval, err := filepath.EvalSymlinks(mounted)
+		if err != nil {
+			if s.installDetection.Mode == installmode.ModeDocker {
+				if entries := s.virtualMountBrowseEntries(r.Context(), logical); len(entries) > 0 {
+					resp := setupBrowseResponse{Path: logical, Writable: false, Entries: entries}
+					if logical != "/" {
+						resp.Parent = filepath.Dir(logical)
+					}
+					writeJSON(w, http.StatusOK, resp)
+					return
+				}
+			}
+			writeError(w, http.StatusNotFound, CodeNotFound, "目录不存在", map[string]any{"path": logical})
+			return
+		}
+		if rootResolved, err := filepath.EvalSymlinks(hostRoot); err == nil && !pathWithin(eval, rootResolved) {
+			writeError(w, http.StatusBadRequest, CodeInvalidRequest, "目录超出宿主范围", nil)
+			return
+		}
+		resolved = eval
 	}
+
 	dir, err := os.ReadDir(resolved)
 	if err != nil {
 		writeError(w, http.StatusNotFound, CodeNotFound, "无法读取目录", map[string]any{"path": logical})
 		return
 	}
 
+	writable := syscall.Access(resolved, 0x2) == nil
+	if viaDirectMount {
+		writable = directMountRW && writable
+	} else if !writable && s.installDetection.Mode == installmode.ModeDocker && logical != "/" {
+		if fs, fsErr := s.newHostFS(r.Context(), ""); fsErr == nil {
+			if info, checkErr := fs.Check(logical); checkErr == nil {
+				writable = info.Writable
+			}
+		}
+	}
+
 	response := setupBrowseResponse{
 		Path:     logical,
-		Writable: syscall.Access(resolved, 0x2) == nil,
+		Writable: writable,
 		Entries:  []setupBrowseEntry{},
 	}
 	if logical != "/" {
@@ -125,4 +174,81 @@ func (s *Server) browseHostDir(w http.ResponseWriter, r *http.Request) {
 		return strings.ToLower(response.Entries[i].Name) < strings.ToLower(response.Entries[j].Name)
 	})
 	writeJSON(w, http.StatusOK, response)
+}
+
+func (s *Server) resolveDockerBrowseMount(ctx context.Context, logical string) (containerPath, baseDest string, rw, ok bool) {
+	self := s.currentSelf(ctx)
+	mapper := installmode.NewPathMapper(s.installDetection, s.cfg.HostRoot, s.cfg.DataDir, self)
+	hostDataDir := mapper.ToHost(s.cfg.DataDir)
+	if hostDataDir == "" {
+		hostDataDir = s.cfg.DataDir
+	}
+	bestLen := -1
+	for _, m := range collectContainerBindMounts(self, s.cfg.DataDir, hostDataDir) {
+		if m.Source == "/" || m.Destination == "/" {
+			continue
+		}
+		if s.cfg.HostRoot != "" && s.cfg.HostRoot != "/" && filepath.Clean(m.Destination) == filepath.Clean(s.cfg.HostRoot) {
+			continue
+		}
+		if pathWithin(logical, m.Source) && (len(m.Source) > bestLen || (len(m.Source) == bestLen && m.RW && !rw)) {
+			rel, err := filepath.Rel(m.Source, logical)
+			if err != nil {
+				continue
+			}
+			target := m.Destination
+			if rel != "." {
+				target = filepath.Join(m.Destination, rel)
+			}
+			bestLen = len(m.Source)
+			containerPath = target
+			baseDest = m.Destination
+			rw = m.RW
+			ok = true
+		}
+	}
+	return containerPath, baseDest, rw, ok
+}
+
+// virtualMountBrowseEntries synthesizes intermediate directories leading to the
+// panel container's bind mounts when /host is not mounted in Docker mode.
+func (s *Server) virtualMountBrowseEntries(ctx context.Context, logical string) []setupBrowseEntry {
+	self := s.currentSelf(ctx)
+	mapper := installmode.NewPathMapper(s.installDetection, s.cfg.HostRoot, s.cfg.DataDir, self)
+	hostDataDir := mapper.ToHost(s.cfg.DataDir)
+	if hostDataDir == "" {
+		hostDataDir = s.cfg.DataDir
+	}
+	prefix := logical
+	if prefix != "/" {
+		prefix += "/"
+	}
+	seen := map[string]bool{}
+	var entries []setupBrowseEntry
+	for _, m := range collectContainerBindMounts(self, s.cfg.DataDir, hostDataDir) {
+		if m.Source == "/" || m.Destination == "/" {
+			continue
+		}
+		if s.cfg.HostRoot != "" && s.cfg.HostRoot != "/" && filepath.Clean(m.Destination) == filepath.Clean(s.cfg.HostRoot) {
+			continue
+		}
+		if !strings.HasPrefix(m.Source, prefix) || m.Source == logical {
+			continue
+		}
+		rest := strings.TrimPrefix(m.Source, prefix)
+		seg := strings.SplitN(rest, "/", 2)[0]
+		if seg == "" || seen[seg] {
+			continue
+		}
+		child := filepath.Join(logical, seg)
+		if hiddenBrowsePath(child) {
+			continue
+		}
+		seen[seg] = true
+		entries = append(entries, setupBrowseEntry{Name: seg, Path: child})
+	}
+	sort.Slice(entries, func(i, j int) bool {
+		return strings.ToLower(entries[i].Name) < strings.ToLower(entries[j].Name)
+	})
+	return entries
 }

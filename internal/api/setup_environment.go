@@ -89,9 +89,10 @@ func (s *Server) handleSetupEnvironment(w http.ResponseWriter, r *http.Request) 
 	}
 
 	dataDir := s.cfg.DataDir
+	mapper := s.pathMapper(r.Context())
 	response.Default = setupDefaultStorage{
-		DataRoot:  datalayout.AppDataDir(dataDir),
-		BackupDir: datalayout.BackupsDir(dataDir),
+		DataRoot:  mapper.ToHost(datalayout.AppDataDir(dataDir)),
+		BackupDir: mapper.ToHost(datalayout.BackupsDir(dataDir)),
 	}
 	if info, err := host.DiskUsage(dataDir); err == nil {
 		response.Default.TotalBytes = info.TotalBytes

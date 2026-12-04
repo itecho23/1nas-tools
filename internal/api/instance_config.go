@@ -741,18 +741,25 @@ func (s *Server) planInstanceConfig(ctx context.Context, detail instances.Detail
 			return nil, &deploymentError{code: CodePathInvalid, message: "挂载的容器内路径重复：" + mount.Target, details: map[string]any{"target": mount.Target}}
 		}
 		seenTarget[mount.Target] = true
+		target.DataRoot = s.normalizeDeployHostPath(ctx, target.DataRoot)
+		target.StorageRoot = s.normalizeDeployHostPath(ctx, target.StorageRoot)
 		extraMount := isExtraMount(app, mount)
 		if extraMount {
-			extraMounts = append(extraMounts, renderer.ExtraMount{Name: mount.Role, HostPath: mount.HostPath, Target: mount.Target, Mode: mount.Mode})
+			extraMounts = append(extraMounts, renderer.ExtraMount{Name: mount.Role, HostPath: s.normalizeDeployHostPath(ctx, mount.HostPath), Target: mount.Target, Mode: mount.Mode})
 			continue
 		}
 		if mount.Type == "volume" {
 			continue
 		}
-		if cleaned, err := hostfs.ValidateHostPath(mount.HostPath); err == nil {
+		hostPath := s.normalizeDeployHostPath(ctx, mount.HostPath)
+		if hostfs.IsDockerSocketPath(hostPath) {
+			mountOverrides[declaredMountRole(app, mount)] = hostPath
+			continue
+		}
+		if cleaned, err := hostfs.ValidateHostPath(hostPath); err == nil {
 			mountOverrides[declaredMountRole(app, mount)] = cleaned
-		} else if strings.Contains(mount.HostPath, "${") {
-			mountOverrides[declaredMountRole(app, mount)] = mount.HostPath
+		} else if strings.Contains(hostPath, "${") {
+			mountOverrides[declaredMountRole(app, mount)] = hostPath
 		} else {
 			return nil, &deploymentError{code: CodePathInvalid, message: fmt.Sprintf("挂载 %s 的宿主路径无效：%v", mount.Role, err), details: map[string]any{"mount": mount.Role, "path": mount.HostPath}}
 		}
@@ -781,7 +788,7 @@ func (s *Server) planInstanceConfig(ctx context.Context, detail instances.Detail
 	}
 
 	capabilities := s.hostCapabilities(ctx)
-	fs, err := hostfs.New(hostfs.Options{HostRoot: s.cfg.HostRoot, DataDir: s.cfg.DataDir, DockerRoot: capabilities.Docker.RootDir})
+	fs, err := s.newHostFS(ctx, capabilities.Docker.RootDir)
 	if err != nil {
 		return nil, &deploymentError{code: CodeHostUnavailable, message: "无法访问宿主文件系统：" + err.Error()}
 	}
@@ -1246,7 +1253,7 @@ func (s *Server) runInstanceConfigTask(ctx context.Context, task model.Task, run
 		})
 		retErr = withRollback(retErr, summary)
 	}()
-	fs, err := hostfs.New(hostfs.Options{HostRoot: s.cfg.HostRoot, DataDir: s.cfg.DataDir, DockerRoot: s.hostCapabilities(ctx).Docker.RootDir})
+	fs, err := s.newHostFS(ctx, s.hostCapabilities(ctx).Docker.RootDir)
 	if err != nil {
 		return tasks.Fail(CodeHostUnavailable, "无法访问宿主文件系统："+err.Error())
 	}

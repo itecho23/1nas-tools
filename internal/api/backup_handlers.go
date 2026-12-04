@@ -12,7 +12,6 @@ import (
 
 	"github.com/itecho23/1nas-tools/internal/backup"
 	"github.com/itecho23/1nas-tools/internal/compose"
-	"github.com/itecho23/1nas-tools/internal/hostfs"
 	"github.com/itecho23/1nas-tools/internal/instances"
 	"github.com/itecho23/1nas-tools/internal/model"
 	"github.com/itecho23/1nas-tools/internal/tasks"
@@ -299,7 +298,7 @@ func (s *Server) restoreTargets(detail instances.Detail, manifest *backup.Manife
 	for _, mount := range detail.Mounts {
 		byRole[mount.Role] = mount.HostPath
 	}
-	fs, err := hostfs.New(hostfs.Options{HostRoot: s.cfg.HostRoot, DataDir: s.cfg.DataDir})
+	fs, err := s.newHostFS(context.Background(), "")
 	if err != nil {
 		return nil, err
 	}

@@ -30,6 +30,7 @@ import {
   type Task,
 } from "@/api/client";
 import { authState } from "@/stores/auth";
+import { hostState } from "@/stores/host";
 
 const props = defineProps<{
   show: boolean;
@@ -72,6 +73,9 @@ const form = reactive({
 });
 
 const bodyRef = ref<HTMLElement | null>(null);
+const isDockerPanel = computed(
+  () => (hostState.host?.install?.mode || hostState.host?.paths?.installMode) === "docker",
+);
 
 let idempotencyKey = "";
 
@@ -534,9 +538,13 @@ const portProtocol = (protocol: string) => (protocol === "http" ? "tcp" : protoc
             </div>
             <div class="wizard-note wizard-note--plain">
               <HardDrive :size="16" />
-              <div>
+              <div v-if="isDockerPanel">
+                <strong>将直接部署到宿主机 Docker（同级容器）</strong>
+                <p>面板通过宿主机 Docker 引擎创建应用容器，所有路径均对应宿主机真实路径；默认应用数据目录可直接读写与备份，其他宿主机目录也可直接挂载给应用。</p>
+              </div>
+              <div v-else>
                 <strong>路径由后端 HostFS 校验</strong>
-                <p>必须为绝对路径；系统目录、管理器数据目录与符号链接逃逸会被拒绝。</p>
+                <p>必须为绝对路径；系统目录、管理器内部目录与符号链接逃逸会被拒绝，默认应用数据目录可直接使用。</p>
               </div>
             </div>
           </div>

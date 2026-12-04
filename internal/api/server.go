@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -101,6 +102,9 @@ type Options struct {
 	// DisableBackupScheduler skips the scheduled-backup goroutine (tests
 	// drive checkBackupSchedule directly).
 	DisableBackupScheduler bool
+	// HostRootReadOnly forces HostFS to treat HostRoot as a read-only mirror
+	// in Docker mode (used by tests on platforms without Linux mountinfo).
+	HostRootReadOnly bool
 }
 
 // Server is the HTTP API server.
@@ -141,6 +145,7 @@ type Server struct {
 	installDetection installmode.Detection
 	dockerAPI        installmode.DockerAPI
 	procFS           fs.FS
+	hostRootReadOnly bool
 	selfMu           sync.Mutex
 	self             installmode.SelfInspect
 	selfAt           time.Time
@@ -206,7 +211,14 @@ func New(opts Options) (*Server, error) {
 	mirrors := opts.Mirrors
 	executor := opts.Compose
 	if executor == nil {
-		created, err := compose.NewShellExecutor(compose.ShellOptions{Logger: logger})
+		var extraEnv map[string]string
+		if dockerHost := strings.TrimSpace(opts.Config.DockerHost); dockerHost != "" {
+			extraEnv = map[string]string{"DOCKER_HOST": dockerHost}
+		}
+		created, err := compose.NewShellExecutor(compose.ShellOptions{
+			Logger:   logger,
+			ExtraEnv: extraEnv,
+		})
 		if err != nil {
 			return nil, fmt.Errorf("api: 初始化 Compose 执行器失败: %w", err)
 		}
@@ -276,14 +288,15 @@ func New(opts Options) (*Server, error) {
 			MinFreeBytes:  opts.Config.Doctor.MinFreeBytes,
 			WarnFreeBytes: opts.Config.Doctor.WarnFreeBytes,
 		},
-		tasks:        taskService,
-		instances:    instanceService,
-		compose:      executor,
-		mirrors:      mirrors,
-		settingsSvc:  settingsService,
-		filesSvc:     filesService,
-		discovery:    discoveryService,
-		pendingPorts: map[string][]ports.Binding{},
+		tasks:            taskService,
+		instances:        instanceService,
+		compose:          executor,
+		mirrors:          mirrors,
+		settingsSvc:      settingsService,
+		filesSvc:         filesService,
+		discovery:        discoveryService,
+		pendingPorts:     map[string][]ports.Binding{},
+		hostRootReadOnly: opts.HostRootReadOnly,
 	}
 	server.selfStore = opts.SelfUpdateStore
 	if server.selfStore == nil {

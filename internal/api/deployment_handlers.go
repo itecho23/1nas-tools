@@ -190,6 +190,7 @@ func (s *Server) handleDeployments(w http.ResponseWriter, r *http.Request) {
 	if dataRoot == "" {
 		dataRoot, _, _ = s.store.GetSetting(r.Context(), "data_root")
 	}
+	dataRoot = s.normalizeDeployHostPath(r.Context(), dataRoot)
 	if dataRoot == "" {
 		writeError(w, http.StatusBadRequest, CodeDeploymentInvalid, "dataRoot 不能为空", map[string]any{"field": "dataRoot"})
 		return
@@ -198,6 +199,9 @@ func (s *Server) handleDeployments(w http.ResponseWriter, r *http.Request) {
 	if storageRoot == "" {
 		storageRoot, _, _ = s.store.GetSetting(r.Context(), "storage_root")
 	}
+	storageRoot = s.normalizeDeployHostPath(r.Context(), storageRoot)
+	req.Mounts = s.normalizeMountMap(r.Context(), req.Mounts)
+	req.ExtraMounts = s.normalizeExtraMounts(r.Context(), req.ExtraMounts)
 	tz := strings.TrimSpace(req.TZ)
 	if tz == "" {
 		tz = "Asia/Shanghai"
@@ -213,11 +217,7 @@ func (s *Server) handleDeployments(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, ports.CodeBindAnyConfirm, "绑定 0.0.0.0/:: 会暴露到所有网卡，需要显式确认", map[string]any{"hostIp": hostIP})
 		return
 	}
-	fs, err := hostfs.New(hostfs.Options{
-		HostRoot:   s.cfg.HostRoot,
-		DataDir:    s.cfg.DataDir,
-		DockerRoot: capabilities.Docker.RootDir,
-	})
+	fs, err := s.newHostFS(r.Context(), capabilities.Docker.RootDir)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, CodeHostUnavailable, "无法访问宿主文件系统："+err.Error(), nil)
 		return
@@ -233,13 +233,15 @@ func (s *Server) handleDeployments(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, CodePathInvalid, "storageRoot 不可用："+err.Error(), map[string]any{"field": "storageRoot", "path": storageRoot})
 			return
 		}
-		if !info.Exists || !info.IsDir {
-			writeError(w, http.StatusBadRequest, CodePathInvalid, "storageRoot 不存在或不是目录："+storageRoot, map[string]any{"field": "storageRoot", "path": storageRoot})
-			return
-		}
-		if !info.Writable {
-			writeError(w, http.StatusBadRequest, CodePathInvalid, "storageRoot 不可写："+storageRoot, map[string]any{"field": "storageRoot", "path": storageRoot})
-			return
+		if !info.HostOnly {
+			if !info.Exists || !info.IsDir {
+				writeError(w, http.StatusBadRequest, CodePathInvalid, "storageRoot 不存在或不是目录："+storageRoot, map[string]any{"field": "storageRoot", "path": storageRoot})
+				return
+			}
+			if !info.Writable {
+				writeError(w, http.StatusBadRequest, CodePathInvalid, "storageRoot 不可写："+storageRoot, map[string]any{"field": "storageRoot", "path": storageRoot})
+				return
+			}
 		}
 	}
 
@@ -552,6 +554,9 @@ func (s *Server) preflightMounts(fs *hostfs.FS, app *catalog.App, plan *renderer
 		if mount.Type == "volume" {
 			continue
 		}
+		if hostfs.IsDockerSocketPath(mount.HostPath) {
+			continue
+		}
 		spec, ok := app.Mounts[mount.Name]
 		if !ok {
 			continue
@@ -559,6 +564,9 @@ func (s *Server) preflightMounts(fs *hostfs.FS, app *catalog.App, plan *renderer
 		info, err := fs.Check(mount.HostPath)
 		if err != nil {
 			return &deploymentError{code: CodePathInvalid, message: fmt.Sprintf("挂载 %s 的宿主路径无效：%v", mount.Name, err), details: map[string]any{"mount": mount.Name, "path": mount.HostPath}}
+		}
+		if info.HostOnly {
+			continue
 		}
 		if !info.Exists {
 			if !spec.Create {
@@ -590,6 +598,9 @@ func (s *Server) preflightMounts(fs *hostfs.FS, app *catalog.App, plan *renderer
 func (s *Server) ensureMountDirs(fs *hostfs.FS, app *catalog.App, plan *renderer.Plan, owner *hostfs.Owner) error {
 	for _, mount := range plan.Mounts {
 		if mount.Type == "volume" {
+			continue
+		}
+		if hostfs.IsDockerSocketPath(mount.HostPath) {
 			continue
 		}
 		spec, ok := app.Mounts[mount.Name]
@@ -664,7 +675,7 @@ func (s *Server) runDeploymentTask(ctx context.Context, task model.Task, run *ta
 		}
 		return renderer.RenderDir(&app, cat.AppDir(app.ID), params)
 	}
-	fs, err := hostfs.New(hostfs.Options{HostRoot: s.cfg.HostRoot, DataDir: s.cfg.DataDir})
+	fs, err := s.newHostFS(ctx, "")
 	if err != nil {
 		return tasks.Fail(CodeHostUnavailable, "无法访问宿主文件系统："+err.Error())
 	}

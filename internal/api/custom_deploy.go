@@ -99,6 +99,7 @@ func (s *Server) handleCustomDeployment(w http.ResponseWriter, r *http.Request) 
 	if dataRoot == "" {
 		dataRoot, _, _ = s.store.GetSetting(r.Context(), "data_root")
 	}
+	dataRoot = s.normalizeDeployHostPath(r.Context(), dataRoot)
 	if dataRoot == "" {
 		writeError(w, http.StatusBadRequest, CodeDeploymentInvalid, "dataRoot 不能为空", map[string]any{"field": "dataRoot"})
 		return
@@ -107,6 +108,9 @@ func (s *Server) handleCustomDeployment(w http.ResponseWriter, r *http.Request) 
 	if storageRoot == "" {
 		storageRoot, _, _ = s.store.GetSetting(r.Context(), "storage_root")
 	}
+	storageRoot = s.normalizeDeployHostPath(r.Context(), storageRoot)
+	req.Mounts = s.normalizeMountMap(r.Context(), req.Mounts)
+	req.ExtraMounts = s.normalizeExtraMounts(r.Context(), req.ExtraMounts)
 	tz := strings.TrimSpace(req.TZ)
 	if tz == "" {
 		tz = "Asia/Shanghai"
@@ -123,11 +127,7 @@ func (s *Server) handleCustomDeployment(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	capabilities := s.hostCapabilities(r.Context())
-	fs, err := hostfs.New(hostfs.Options{
-		HostRoot:   s.cfg.HostRoot,
-		DataDir:    s.cfg.DataDir,
-		DockerRoot: capabilities.Docker.RootDir,
-	})
+	fs, err := s.newHostFS(r.Context(), capabilities.Docker.RootDir)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, CodeHostUnavailable, "无法访问宿主文件系统："+err.Error(), nil)
 		return
@@ -139,7 +139,7 @@ func (s *Server) handleCustomDeployment(w http.ResponseWriter, r *http.Request) 
 	}
 	if storageRoot != "" {
 		info, err := fs.Check(storageRoot)
-		if err != nil || !info.Exists || !info.IsDir || !info.Writable {
+		if err != nil || (!info.HostOnly && (!info.Exists || !info.IsDir || !info.Writable)) {
 			writeError(w, http.StatusBadRequest, CodePathInvalid, "storageRoot 不存在、不是目录或不可写："+storageRoot, map[string]any{"field": "storageRoot", "path": storageRoot})
 			return
 		}

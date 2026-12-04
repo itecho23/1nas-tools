@@ -53,24 +53,48 @@ var defaultDeniedPaths = []string{
 // Options configures a host filesystem view.
 type Options struct {
 	// HostRoot is the path where the host filesystem is visible, usually
-	// /host in a container and / when the panel runs natively. Required;
-	// callers pass cfg.HostRoot.
+	// /host in a container and / when the panel runs natively. Required unless
+	// DockerMode is true (containers started without -v /:/host:ro can still
+	// deploy host containers through /var/run/docker.sock).
 	HostRoot string
 	// DataDir is the manager data directory. Host paths pointing at it are
-	// rejected. Required; callers pass cfg.DataDir.
+	// rejected except for its dedicated appdata subdirectory
+	// (<DataDir>/appdata/...). Required; callers pass cfg.DataDir (or the
+	// host-mapped data directory in Docker mode).
 	DataDir string
+	// ExtraDataDirs lists additional manager data directory paths (for example
+	// the container-side DataDir when it differs from the host path) that obey
+	// the same protection rule as DataDir.
+	ExtraDataDirs []string
 	// DockerRoot is the host Docker data-root reported by the Docker daemon.
 	// It is denied together with its subtree.
 	DockerRoot string
 	// ExtraDenied lists additional host paths that must be rejected.
 	ExtraDenied []string
+	// Mounts lists the host bind mounts directly mounted into the panel
+	// container (inspected in Docker mode). Matching paths resolve through the
+	// direct bind mount rather than the read-only /host mirror.
+	Mounts []BindMount
+	// DockerMode enables Docker-out-of-Docker (sibling container) semantics:
+	// missing /host does not fail initialization, read-only /host mirrors are
+	// checked against the real host mount table, and missing directories on
+	// non-writable /host paths can be delegated to the host Docker daemon.
+	DockerMode bool
+	// HostRootReadOnly forces HostRoot to be treated as a read-only mirror
+	// (useful in tests on platforms without /proc/self/mountinfo). When false
+	// in DockerMode, mountinfo is inspected automatically.
+	HostRootReadOnly bool
 }
 
 // FS is a safe view of the host filesystem.
 type FS struct {
-	hostRoot string
-	dataDir  string
-	denied   []string
+	hostRoot         string
+	dataDir          string
+	extraDataDirs    []string
+	denied           []string
+	mounts           []normalizedMount
+	dockerMode       bool
+	hostRootReadOnly bool
 }
 
 // Owner is an optional numeric owner applied to a newly created directory.
@@ -85,7 +109,7 @@ type PathInfo struct {
 	HostPath string "json:\"hostPath\""
 	// ResolvedHostPath is the canonical host path after symlink resolution.
 	ResolvedHostPath string "json:\"resolvedHostPath\""
-	// InternalPath is the manager-visible path (/host/...).
+	// InternalPath is the manager-visible path (/host/... or a direct bind mount).
 	InternalPath string      "json:\"-\""
 	Exists       bool        "json:\"exists\""
 	IsDir        bool        "json:\"isDir\""
@@ -93,6 +117,18 @@ type PathInfo struct {
 	UID          int         "json:\"uid\""
 	GID          int         "json:\"gid\""
 	Writable     bool        "json:\"writable\""
+	// HostOnly is true when running in Docker mode without /host mounted and
+	// the path is outside the panel container's bind mounts (the host Docker
+	// daemon still mounts it directly on the host).
+	HostOnly bool "json:\"hostOnly,omitempty\""
+	// HostReadOnlyView is true when the path was inspected through a read-only
+	// /host mount rather than a direct read-write container mount.
+	HostReadOnlyView bool "json:\"hostReadOnlyView,omitempty\""
+	// DeferredToHostDocker is true when EnsureDir verified the path is safe on
+	// the host but could not mkdir directly from the container (read-only /host
+	// or unmounted /host), delegating directory creation to the host Docker
+	// daemon during compose up.
+	DeferredToHostDocker bool "json:\"deferredToHostDocker,omitempty\""
 }
 
 // DiskUsage describes free space for the filesystem backing a host path.
@@ -114,35 +150,57 @@ type PathVars struct {
 
 // New creates a host filesystem view rooted at opts.HostRoot. The root is
 // resolved with EvalSymlinks so every later comparison uses a canonical path.
-// Both HostRoot and DataDir are required.
+// DataDir is always required; HostRoot is required outside DockerMode.
 func New(opts Options) (*FS, error) {
+	resolved := ""
 	hostRoot := strings.TrimSpace(opts.HostRoot)
 	if hostRoot == "" {
-		return nil, errors.New("hostfs: 宿主根目录不能为空")
-	}
-	absolute, err := filepath.Abs(hostRoot)
-	if err != nil {
-		return nil, fmt.Errorf("hostfs: 无法解析宿主根目录 %q: %w", hostRoot, err)
-	}
-	info, err := os.Stat(absolute)
-	if err != nil {
-		return nil, fmt.Errorf("hostfs: 无法访问宿主根目录 %s: %w", absolute, err)
-	}
-	if !info.IsDir() {
-		return nil, fmt.Errorf("hostfs: 宿主根目录 %s 不是目录", absolute)
-	}
-	resolved, err := filepath.EvalSymlinks(absolute)
-	if err != nil {
-		return nil, fmt.Errorf("hostfs: 无法解析宿主根目录 %s: %w", absolute, err)
+		if !opts.DockerMode {
+			return nil, errors.New("hostfs: 宿主根目录不能为空")
+		}
+	} else {
+		absolute, err := filepath.Abs(hostRoot)
+		if err != nil {
+			if !opts.DockerMode {
+				return nil, fmt.Errorf("hostfs: 无法解析宿主根目录 %q: %w", hostRoot, err)
+			}
+		} else if info, err := os.Stat(absolute); err != nil {
+			if !opts.DockerMode {
+				return nil, fmt.Errorf("hostfs: 无法访问宿主根目录 %s: %w", absolute, err)
+			}
+		} else if !info.IsDir() {
+			if !opts.DockerMode {
+				return nil, fmt.Errorf("hostfs: 宿主根目录 %s 不是目录", absolute)
+			}
+		} else if eval, err := filepath.EvalSymlinks(absolute); err != nil {
+			if !opts.DockerMode {
+				return nil, fmt.Errorf("hostfs: 无法解析宿主根目录 %s: %w", absolute, err)
+			}
+		} else {
+			resolved = eval
+		}
 	}
 	dataDir := strings.TrimSpace(opts.DataDir)
 	if dataDir == "" {
 		return nil, errors.New("hostfs: 数据目录不能为空")
 	}
 	if !filepath.IsAbs(dataDir) {
+		var err error
 		dataDir, err = filepath.Abs(dataDir)
 		if err != nil {
 			return nil, fmt.Errorf("hostfs: 无法解析数据目录 %q: %w", dataDir, err)
+		}
+	}
+	dataDir = filepath.Clean(dataDir)
+	extraDataDirs := make([]string, 0, len(opts.ExtraDataDirs))
+	for _, extra := range opts.ExtraDataDirs {
+		extra = strings.TrimSpace(extra)
+		if extra == "" || !filepath.IsAbs(extra) {
+			continue
+		}
+		cleaned := filepath.Clean(extra)
+		if cleaned != dataDir {
+			extraDataDirs = append(extraDataDirs, cleaned)
 		}
 	}
 	denied := make([]string, 0, len(opts.ExtraDenied)+1)
@@ -162,10 +220,18 @@ func New(opts Options) (*FS, error) {
 		}
 		denied = append(denied, filepath.Clean(extra))
 	}
+	hostRootRO := opts.HostRootReadOnly
+	if !hostRootRO && opts.DockerMode && resolved != "" && resolved != "/" {
+		hostRootRO = detectReadOnlyMount(resolved)
+	}
 	return &FS{
-		hostRoot: resolved,
-		dataDir:  filepath.Clean(dataDir),
-		denied:   denied,
+		hostRoot:         resolved,
+		dataDir:          dataDir,
+		extraDataDirs:    extraDataDirs,
+		denied:           denied,
+		mounts:           normalizeBindMounts(opts.Mounts, resolved),
+		dockerMode:       opts.DockerMode,
+		hostRootReadOnly: hostRootRO,
 	}, nil
 }
 
@@ -225,8 +291,26 @@ func pathWithin(path, root string) bool {
 	return path == root || strings.HasPrefix(path, root+string(filepath.Separator))
 }
 
-// Translate converts a host path to the manager-visible /host path. It applies
-// lexical validation and denial rules but does not resolve symlinks.
+type resolvedTarget struct {
+	internal     string
+	resolvedHost string
+	viaHostRoot  bool
+	viaMount     *normalizedMount
+	hostOnly     bool
+}
+
+func (fs *FS) matchMount(hostPath string) *normalizedMount {
+	for i := range fs.mounts {
+		if pathWithin(hostPath, fs.mounts[i].source) {
+			return &fs.mounts[i]
+		}
+	}
+	return nil
+}
+
+// Translate converts a host path to the manager-visible path (preferring a
+// matching direct container bind mount before falling back to HostRoot). It
+// applies lexical validation and denial rules without resolving symlinks.
 func (fs *FS) Translate(hostPath string) (string, error) {
 	cleaned, err := ValidateHostPath(hostPath)
 	if err != nil {
@@ -235,6 +319,23 @@ func (fs *FS) Translate(hostPath string) (string, error) {
 	if err := fs.checkDenied(cleaned); err != nil {
 		return "", err
 	}
+	if mount := fs.matchMount(cleaned); mount != nil {
+		rel, err := filepath.Rel(mount.source, cleaned)
+		if err != nil {
+			return "", fmt.Errorf("hostfs: 无法计算 %q 相对挂载路径: %w", hostPath, err)
+		}
+		internal := mount.destination
+		if rel != "." {
+			internal = filepath.Join(mount.destination, rel)
+		}
+		if err := ensureWithinBase(internal, mount.destination); err != nil {
+			return "", err
+		}
+		return internal, nil
+	}
+	if fs.hostRoot == "" {
+		return "", fmt.Errorf("hostfs: 路径 %s 未挂载到面板容器且未挂载 /host，无法在容器内直接访问", cleaned)
+	}
 	internal := filepath.Join(fs.hostRoot, strings.TrimPrefix(cleaned, "/"))
 	if err := fs.ensureWithinRoot(internal); err != nil {
 		return "", err
@@ -242,12 +343,16 @@ func (fs *FS) Translate(hostPath string) (string, error) {
 	return internal, nil
 }
 
-func (fs *FS) ensureWithinRoot(path string) error {
-	relative, err := filepath.Rel(fs.hostRoot, path)
+func ensureWithinBase(path, base string) error {
+	relative, err := filepath.Rel(base, path)
 	if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) || filepath.IsAbs(relative) {
-		return fmt.Errorf("hostfs: 路径 %s 逃逸出宿主根目录 %s", path, fs.hostRoot)
+		return fmt.Errorf("hostfs: 路径 %s 逃逸出宿主根目录 %s", path, base)
 	}
 	return nil
+}
+
+func (fs *FS) ensureWithinRoot(path string) error {
+	return ensureWithinBase(path, fs.hostRoot)
 }
 
 func (fs *FS) checkDenied(hostPath string) error {
@@ -264,49 +369,133 @@ func (fs *FS) checkDenied(hostPath string) error {
 			return fmt.Errorf("hostfs: 路径 %s 位于保留目录 %s（Docker data-root 或额外禁止目录），禁止使用", hostPath, denied)
 		}
 	}
-	if fs.dataDir != "" && pathWithin(hostPath, fs.dataDir) {
-		return fmt.Errorf("hostfs: 路径 %s 位于管理器数据目录 %s，禁止使用", hostPath, fs.dataDir)
+	if err := checkDataDirDenied(hostPath, fs.dataDir); err != nil {
+		return err
+	}
+	for _, extra := range fs.extraDataDirs {
+		if err := checkDataDirDenied(hostPath, extra); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+// checkDataDirDenied protects panel state (panel.db, secret.key, compose/,
+// backups/, updates/, tasks/) under dataDir while explicitly allowing the
+// dedicated application data subtree (<dataDir>/appdata/...).
+func checkDataDirDenied(hostPath, dataDir string) error {
+	if dataDir == "" || !pathWithin(hostPath, dataDir) {
+		return nil
+	}
+	if pathWithin(hostPath, datalayout.AppDataDir(dataDir)) {
+		return nil
+	}
+	return fmt.Errorf("hostfs: 路径 %s 位于管理器数据目录 %s，禁止使用", hostPath, dataDir)
 }
 
 // resolve validates a host path, resolves symlinks in its deepest existing
 // ancestor and returns the canonical internal path and canonical host path.
 func (fs *FS) resolve(hostPath string) (string, string, error) {
-	internal, err := fs.Translate(hostPath)
+	target, err := fs.resolveTarget(hostPath)
 	if err != nil {
 		return "", "", err
+	}
+	if target.hostOnly {
+		return "", target.resolvedHost, fmt.Errorf("hostfs: 路径 %s 未挂载到面板容器，无法在容器内直接读写（如需在面板内备份/恢复，请将该目录挂载进面板容器）", target.resolvedHost)
+	}
+	return target.internal, target.resolvedHost, nil
+}
+
+func (fs *FS) resolveTarget(hostPath string) (resolvedTarget, error) {
+	cleaned, err := ValidateHostPath(hostPath)
+	if err != nil {
+		return resolvedTarget{}, err
+	}
+	if err := fs.checkDenied(cleaned); err != nil {
+		return resolvedTarget{}, err
+	}
+	if mount := fs.matchMount(cleaned); mount != nil {
+		rel, err := filepath.Rel(mount.source, cleaned)
+		if err != nil {
+			return resolvedTarget{}, fmt.Errorf("hostfs: 无法计算 %q 相对挂载路径: %w", hostPath, err)
+		}
+		internal := mount.destination
+		if rel != "." {
+			internal = filepath.Join(mount.destination, rel)
+		}
+		resolved, err := resolveWithinBase(hostPath, internal, mount.destination)
+		if err != nil {
+			return resolvedTarget{}, err
+		}
+		relToDest, err := filepath.Rel(mount.destination, resolved)
+		if err != nil {
+			return resolvedTarget{}, fmt.Errorf("hostfs: 无法计算 %q 的相对路径: %w", hostPath, err)
+		}
+		resolvedHost := mount.source
+		if relToDest != "." {
+			resolvedHost = filepath.Join(mount.source, relToDest)
+		}
+		if err := fs.checkDenied(resolvedHost); err != nil {
+			return resolvedTarget{}, fmt.Errorf("hostfs: 路径 %q 的解析结果 %s 被拒绝: %w", hostPath, resolvedHost, err)
+		}
+		return resolvedTarget{
+			internal:     resolved,
+			resolvedHost: resolvedHost,
+			viaMount:     mount,
+		}, nil
+	}
+	if fs.hostRoot == "" {
+		return resolvedTarget{
+			resolvedHost: cleaned,
+			hostOnly:     true,
+		}, nil
+	}
+	internal := filepath.Join(fs.hostRoot, strings.TrimPrefix(cleaned, "/"))
+	resolved, err := resolveWithinBase(hostPath, internal, fs.hostRoot)
+	if err != nil {
+		return resolvedTarget{}, err
+	}
+	relative, err := filepath.Rel(fs.hostRoot, resolved)
+	if err != nil {
+		return resolvedTarget{}, fmt.Errorf("hostfs: 无法计算 %q 的相对路径: %w", hostPath, err)
+	}
+	resolvedHost := "/" + filepath.ToSlash(relative)
+	if err := fs.checkDenied(resolvedHost); err != nil {
+		return resolvedTarget{}, fmt.Errorf("hostfs: 路径 %q 的解析结果 %s 被拒绝: %w", hostPath, resolvedHost, err)
+	}
+	return resolvedTarget{
+		internal:     resolved,
+		resolvedHost: resolvedHost,
+		viaHostRoot:  true,
+	}, nil
+}
+
+func resolveWithinBase(hostPath, internal, base string) (string, error) {
+	if err := ensureWithinBase(internal, base); err != nil {
+		return "", err
 	}
 	candidate := internal
 	var missing []string
 	for {
 		resolved, err := filepath.EvalSymlinks(candidate)
 		if err == nil {
-			if err := fs.ensureWithinRoot(resolved); err != nil {
-				return "", "", fmt.Errorf("hostfs: 路径 %q 的符号链接逃逸出宿主根目录", hostPath)
+			if err := ensureWithinBase(resolved, base); err != nil {
+				return "", fmt.Errorf("hostfs: 路径 %q 的符号链接逃逸出宿主根目录", hostPath)
 			}
 			for index := len(missing) - 1; index >= 0; index-- {
 				resolved = filepath.Join(resolved, missing[index])
 			}
-			if err := fs.ensureWithinRoot(resolved); err != nil {
-				return "", "", err
+			if err := ensureWithinBase(resolved, base); err != nil {
+				return "", err
 			}
-			relative, err := filepath.Rel(fs.hostRoot, resolved)
-			if err != nil {
-				return "", "", fmt.Errorf("hostfs: 无法计算 %q 的相对路径: %w", hostPath, err)
-			}
-			resolvedHost := "/" + filepath.ToSlash(relative)
-			if err := fs.checkDenied(resolvedHost); err != nil {
-				return "", "", fmt.Errorf("hostfs: 路径 %q 的解析结果 %s 被拒绝: %w", hostPath, resolvedHost, err)
-			}
-			return resolved, resolvedHost, nil
+			return resolved, nil
 		}
 		if !os.IsNotExist(err) {
-			return "", "", fmt.Errorf("hostfs: 无法解析路径 %q: %w", hostPath, err)
+			return "", fmt.Errorf("hostfs: 无法解析路径 %q: %w", hostPath, err)
 		}
 		parent := filepath.Dir(candidate)
 		if parent == candidate {
-			return "", "", fmt.Errorf("hostfs: 无法解析路径 %q", hostPath)
+			return "", fmt.Errorf("hostfs: 无法解析路径 %q", hostPath)
 		}
 		missing = append(missing, filepath.Base(candidate))
 		candidate = parent
@@ -316,18 +505,26 @@ func (fs *FS) resolve(hostPath string) (string, string, error) {
 // Check inspects a host path. A missing path is reported with Exists=false and
 // no error so callers can decide whether to create it.
 func (fs *FS) Check(hostPath string) (PathInfo, error) {
-	internal, resolvedHost, err := fs.resolve(hostPath)
+	target, err := fs.resolveTarget(hostPath)
 	if err != nil {
 		return PathInfo{}, err
 	}
 	info := PathInfo{
 		HostPath:         hostPath,
-		ResolvedHostPath: resolvedHost,
-		InternalPath:     internal,
+		ResolvedHostPath: target.resolvedHost,
+		InternalPath:     target.internal,
+		HostOnly:         target.hostOnly,
 	}
-	stat, err := os.Stat(internal)
+	if target.hostOnly {
+		info.Writable = true
+		return info, nil
+	}
+	stat, err := os.Stat(target.internal)
 	if err != nil {
 		if os.IsNotExist(err) {
+			if target.viaHostRoot && fs.dockerMode && fs.hostRootReadOnly {
+				info.HostReadOnlyView = true
+			}
 			return info, nil
 		}
 		return PathInfo{}, fmt.Errorf("hostfs: 无法读取路径 %q: %w", hostPath, err)
@@ -339,13 +536,38 @@ func (fs *FS) Check(hostPath string) (PathInfo, error) {
 		info.UID = owner.UID
 		info.GID = owner.GID
 	}
+	if target.viaHostRoot && fs.dockerMode && fs.hostRootReadOnly {
+		info.HostReadOnlyView = true
+		if hostWritable, known := hostMountWritable(fs.hostRoot, target.resolvedHost); known {
+			info.Writable = hostWritable
+		} else {
+			info.Writable = true
+		}
+		return info, nil
+	}
 	if stat.IsDir() {
-		if writable, err := probeDirWritable(internal); err == nil {
+		writable, probeErr := probeDirWritable(target.internal)
+		if probeErr == nil {
 			info.Writable = writable
+		} else if target.viaHostRoot && fs.dockerMode && errors.Is(probeErr, syscall.EROFS) {
+			info.HostReadOnlyView = true
+			if hostWritable, known := hostMountWritable(fs.hostRoot, target.resolvedHost); known {
+				info.Writable = hostWritable
+			} else {
+				info.Writable = true
+			}
 		}
 	} else {
-		if writable, err := probeFileWritable(internal); err == nil {
+		writable, probeErr := probeFileWritable(target.internal)
+		if probeErr == nil {
 			info.Writable = writable
+		} else if target.viaHostRoot && fs.dockerMode && errors.Is(probeErr, syscall.EROFS) {
+			info.HostReadOnlyView = true
+			if hostWritable, known := hostMountWritable(fs.hostRoot, target.resolvedHost); known {
+				info.Writable = hostWritable
+			} else {
+				info.Writable = true
+			}
 		}
 	}
 	return info, nil
@@ -357,6 +579,9 @@ func (fs *FS) CheckWritable(hostPath string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	if info.HostOnly {
+		return true, nil
+	}
 	if !info.Exists {
 		return false, fmt.Errorf("hostfs: 路径不存在: %s", hostPath)
 	}
@@ -364,13 +589,29 @@ func (fs *FS) CheckWritable(hostPath string) (bool, error) {
 }
 
 // EnsureDir creates a host directory with the given mode when missing. An
-// existing directory is only checked, never chowned or chmodded.
+// existing directory is only checked, never chowned or chmodded. In Docker
+// mode, paths outside writable container mounts that live on a writable host
+// filesystem (via read-only /host or without /host) are delegated to the host
+// Docker daemon instead of failing with EROFS.
 func (fs *FS) EnsureDir(hostPath string, mode os.FileMode, owner *Owner) (PathInfo, error) {
 	if mode == 0 {
 		mode = DefaultDirMode
 	}
 	if mode.Perm() != mode || mode == 0 {
 		return PathInfo{}, fmt.Errorf("hostfs: 目录权限 %o 不合法", mode)
+	}
+	target, err := fs.resolveTarget(hostPath)
+	if err != nil {
+		return PathInfo{}, err
+	}
+	if target.hostOnly {
+		return PathInfo{
+			HostPath:             hostPath,
+			ResolvedHostPath:     target.resolvedHost,
+			Writable:             true,
+			HostOnly:             true,
+			DeferredToHostDocker: true,
+		}, nil
 	}
 	info, err := fs.Check(hostPath)
 	if err != nil {
@@ -382,25 +623,63 @@ func (fs *FS) EnsureDir(hostPath string, mode os.FileMode, owner *Owner) (PathIn
 		}
 		return info, nil
 	}
-	internal, _, err := fs.resolve(hostPath)
-	if err != nil {
+	if err := checkExistingAncestorIsDir(target.internal, hostPath); err != nil {
 		return PathInfo{}, err
 	}
-	if err := os.MkdirAll(internal, mode); err != nil {
+	if target.viaHostRoot && fs.dockerMode && fs.hostRootReadOnly {
+		if hostWritable, known := hostMountWritable(fs.hostRoot, target.resolvedHost); known && !hostWritable {
+			return PathInfo{}, fmt.Errorf("hostfs: 宿主路径 %s 所在文件系统为只读，无法创建目录", hostPath)
+		}
+		info.Writable = true
+		info.HostReadOnlyView = true
+		info.DeferredToHostDocker = true
+		return info, nil
+	}
+	if err := os.MkdirAll(target.internal, mode); err != nil {
+		if target.viaHostRoot && fs.dockerMode && errors.Is(err, syscall.EROFS) {
+			if hostWritable, known := hostMountWritable(fs.hostRoot, target.resolvedHost); known && !hostWritable {
+				return PathInfo{}, fmt.Errorf("hostfs: 宿主路径 %s 所在文件系统为只读，无法创建目录", hostPath)
+			}
+			info.Writable = true
+			info.HostReadOnlyView = true
+			info.DeferredToHostDocker = true
+			return info, nil
+		}
 		return PathInfo{}, fmt.Errorf("hostfs: 创建目录 %s 失败: %w", hostPath, err)
 	}
-	if err := os.Chmod(internal, mode); err != nil {
+	if err := os.Chmod(target.internal, mode); err != nil {
 		return PathInfo{}, fmt.Errorf("hostfs: 设置目录 %s 权限失败: %w", hostPath, err)
 	}
 	if owner != nil {
 		if owner.UID < 0 || owner.GID < 0 {
 			return PathInfo{}, errors.New("hostfs: 目录归属 UID/GID 不能为负数")
 		}
-		if err := os.Chown(internal, owner.UID, owner.GID); err != nil {
+		if err := os.Chown(target.internal, owner.UID, owner.GID); err != nil {
 			return PathInfo{}, fmt.Errorf("hostfs: 设置目录 %s 归属 %d:%d 失败: %w", hostPath, owner.UID, owner.GID, err)
 		}
 	}
 	return fs.Check(hostPath)
+}
+
+func checkExistingAncestorIsDir(internal, hostPath string) error {
+	cur := filepath.Dir(internal)
+	for {
+		stat, err := os.Stat(cur)
+		if err == nil {
+			if !stat.IsDir() {
+				return fmt.Errorf("hostfs: 路径 %s 的上级路径不是目录", hostPath)
+			}
+			return nil
+		}
+		if !os.IsNotExist(err) {
+			return fmt.Errorf("hostfs: 无法检查路径 %s 的上级目录: %w", hostPath, err)
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return nil
+		}
+		cur = parent
+	}
 }
 
 // DiskFree returns free space and inode counts for the filesystem backing a
