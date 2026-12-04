@@ -270,9 +270,9 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release edit "$TAG" --title "1NAS-TOOLS ${VERSION}" --notes-file "$RUNNER_TEMP/notes.md"
+            gh release edit "$TAG" --title "${TAG}" --notes-file "$RUNNER_TEMP/notes.md"
           else
-            flags=(--verify-tag --title "1NAS-TOOLS ${VERSION}" --notes-file "$RUNNER_TEMP/notes.md")
+            flags=(--verify-tag --title "${TAG}" --notes-file "$RUNNER_TEMP/notes.md")
             if [ "${{ needs.build.outputs.prerelease }}" = "true" ]; then flags+=(--prerelease); fi
             gh release create "$TAG" "${flags[@]}"
           fi
