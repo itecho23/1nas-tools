@@ -12,6 +12,7 @@ import (
 
 	"github.com/itecho23/1nas-tools/internal/catalog"
 	"github.com/itecho23/1nas-tools/internal/datalayout"
+	"github.com/itecho23/1nas-tools/internal/discovery"
 	"github.com/itecho23/1nas-tools/internal/hostfs"
 	"github.com/itecho23/1nas-tools/internal/model"
 	"github.com/itecho23/1nas-tools/internal/ports"
@@ -470,6 +471,26 @@ func writeSVG(w http.ResponseWriter, data []byte) {
 // instance as it was, so it can still be stopped or retried from the panel).
 func (s *Server) handleInstanceUninstall(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.PathValue("id"))
+	if discovery.IsExternalID(id) {
+		if _, err := s.findExternalApp(r.Context(), id, true); err != nil {
+			writeInstanceLookupError(w, id, err)
+			return
+		}
+		task, derr := s.createInstanceTask(r.Context(), tasks.CreateParams{
+			Type:           model.TaskTypeInstanceAction,
+			TargetID:       id,
+			Steps:          []string{stepValidate, stepApply, stepFinalize},
+			Payload:        instanceActionPayload{InstanceID: id, Action: actionUninstall},
+			IdempotencyKey: r.Header.Get("Idempotency-Key"),
+		})
+		if derr != nil {
+			writeTaskCreateError(w, derr)
+			return
+		}
+		s.recordAudit(r.Context(), model.AuditEvent{IP: clientIP(r), Action: "external.remove", Target: id, Result: "accepted"})
+		writeJSON(w, http.StatusAccepted, taskActionResponse{TaskID: task.ID, Status: task.Status})
+		return
+	}
 	detail, err := s.instances.Get(r.Context(), id)
 	if err != nil {
 		writeError(w, http.StatusNotFound, CodeInstanceNotFound, "实例不存在："+id, map[string]any{"instanceId": id})

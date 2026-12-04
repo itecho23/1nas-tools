@@ -25,6 +25,7 @@ export type InstancesStatus = "idle" | "ready" | "error" | "unsupported";
 export const hostState = reactive({
   host: null as HostCapabilities | null,
   instances: [] as InstanceDetail[],
+  hiddenExternalCount: 0,
   doctor: null as DoctorReport | null,
   networkHistory: [] as NetworkPoint[],
   networkHistoryLimit: NETWORK_HISTORY_LIMIT,
@@ -65,15 +66,17 @@ export async function refreshHostMetrics(): Promise<void> {
   }
 }
 
-export async function refreshInstances(): Promise<void> {
+export async function refreshInstances(options: { includeHidden?: boolean } = {}): Promise<void> {
   try {
-    const response = await listInstances();
+    const response = await listInstances(options);
     hostState.instances = response.instances ?? [];
+    hostState.hiddenExternalCount = response.hiddenExternalCount ?? 0;
     hostState.instancesAvailable = true;
     hostState.instancesStatus = "ready";
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) {
       hostState.instances = [];
+      hostState.hiddenExternalCount = 0;
       hostState.instancesAvailable = false;
       hostState.instancesStatus = "unsupported";
       return;
@@ -100,12 +103,14 @@ export async function refreshHostData(): Promise<void> {
   }
   if (instancesResult.status === "fulfilled") {
     hostState.instances = instancesResult.value.instances ?? [];
+    hostState.hiddenExternalCount = instancesResult.value.hiddenExternalCount ?? 0;
     hostState.instancesAvailable = true;
     hostState.instancesStatus = "ready";
   } else if (instancesResult.reason instanceof ApiError && instancesResult.reason.status === 404) {
     // Older panel builds may not expose the instances API yet; keep the empty
     // state honest instead of surfacing a scary runtime error.
     hostState.instances = [];
+    hostState.hiddenExternalCount = 0;
     hostState.instancesAvailable = false;
     hostState.instancesStatus = "unsupported";
   } else {
@@ -122,6 +127,7 @@ export async function refreshHostData(): Promise<void> {
 export function resetHostState(): void {
   hostState.host = null;
   hostState.instances = [];
+  hostState.hiddenExternalCount = 0;
   hostState.doctor = null;
   hostState.networkHistory = [];
   hostState.error = "";

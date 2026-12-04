@@ -15,6 +15,7 @@ import (
 
 	"github.com/itecho23/1nas-tools/internal/catalog"
 	"github.com/itecho23/1nas-tools/internal/compose"
+	"github.com/itecho23/1nas-tools/internal/discovery"
 	"github.com/itecho23/1nas-tools/internal/hostfs"
 	"github.com/itecho23/1nas-tools/internal/instances"
 	"github.com/itecho23/1nas-tools/internal/model"
@@ -33,25 +34,32 @@ const (
 // instanceConfigResponse is the editable runtime configuration of one
 // instance. Secret values are never part of the response: only their names.
 type instanceConfigResponse struct {
-	InstanceID    string            `json:"instanceId"`
-	AppID         string            `json:"appId"`
-	Name          string            `json:"name"`
-	Source        string            `json:"source"`
-	Status        string            `json:"status"`
-	HostIP        string            `json:"hostIp"`
-	AllowAnyBind  bool              `json:"allowAnyBind"`
-	PUID          int               `json:"puid"`
-	PGID          int               `json:"pgid"`
-	TZ            string            `json:"tz"`
-	DataRoot      string            `json:"dataRoot,omitempty"`
-	StorageRoot   string            `json:"storageRoot,omitempty"`
-	Ports         []configPort      `json:"ports"`
-	Mounts        []configMount     `json:"mounts"`
-	Env           map[string]string `json:"env"`
-	ExtraEnv      map[string]string `json:"extraEnv"`
-	SecretKeys    []string          `json:"secretKeys"`
-	Snapshot      bool              `json:"snapshot"`
-	ComposeMirror string            `json:"-"`
+	InstanceID        string                              `json:"instanceId"`
+	AppID             string                              `json:"appId"`
+	Name              string                              `json:"name"`
+	Source            string                              `json:"source"`
+	Status            string                              `json:"status"`
+	ReadOnly          bool                                `json:"readOnly,omitempty"`
+	Image             string                              `json:"image,omitempty"`
+	HostIP            string                              `json:"hostIp"`
+	AllowAnyBind      bool                                `json:"allowAnyBind"`
+	PUID              int                                 `json:"puid"`
+	PGID              int                                 `json:"pgid"`
+	TZ                string                              `json:"tz"`
+	DataRoot          string                              `json:"dataRoot,omitempty"`
+	StorageRoot       string                              `json:"storageRoot,omitempty"`
+	Ports             []configPort                        `json:"ports"`
+	Mounts            []configMount                       `json:"mounts"`
+	Env               map[string]string                   `json:"env"`
+	ExtraEnv          map[string]string                   `json:"extraEnv"`
+	SecretKeys        []string                            `json:"secretKeys"`
+	ExternalEnv       []discovery.EnvItem                 `json:"externalEnv,omitempty"`
+	Containers        []discovery.ContainerInspectSummary `json:"containers,omitempty"`
+	ComposeProject    string                              `json:"composeProject,omitempty"`
+	ComposeWorkingDir string                              `json:"composeWorkingDir,omitempty"`
+	ComposeFiles      []string                            `json:"composeFiles,omitempty"`
+	Snapshot          bool                                `json:"snapshot"`
+	ComposeMirror     string                              `json:"-"`
 }
 
 // instanceConfigRequest is the body of PUT /api/v1/instances/{id}/config.
@@ -93,6 +101,10 @@ type configPlan struct {
 // handleInstanceConfig returns the current editable configuration.
 func (s *Server) handleInstanceConfig(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.PathValue("id"))
+	if discovery.IsExternalID(id) {
+		s.handleExternalInstanceConfig(w, r, id)
+		return
+	}
 	detail, err := s.instances.Get(r.Context(), id)
 	if err != nil {
 		writeInstanceLookupError(w, id, err)
@@ -561,6 +573,10 @@ func parseComposeVolume(entry string) (string, string, string, bool) {
 // the updated compose document and queues the asynchronous re-apply task.
 func (s *Server) handleInstanceConfigUpdate(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.PathValue("id"))
+	if discovery.IsExternalID(id) {
+		writeError(w, http.StatusConflict, CodeTaskStateConflict, "外部 Docker 容器暂不支持直接修改配置重建，请通过原启动方式调整", map[string]any{"instanceId": id})
+		return
+	}
 	var req instanceConfigRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeDecodeError(w, err)

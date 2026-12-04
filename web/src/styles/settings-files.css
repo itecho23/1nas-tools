@@ -3745,6 +3745,162 @@ html[data-theme="white"] .ia-tag {
   color: #8944ab;
 }
 
+.ia-tag--external {
+  background: rgb(var(--amber-rgb, 255 159 10) / 0.18);
+  color: #ffb340;
+}
+
+html[data-theme="white"] .ia-tag--external {
+  color: #b25000;
+}
+
+.ia-tag--muted {
+  background: var(--fill-3);
+  color: var(--aw-text-3);
+}
+
+.ia-tile.is-hidden-ext,
+.ia-table__row.is-hidden-ext {
+  opacity: 0.58;
+}
+
+.ia-hidden-toggle {
+  display: inline-flex;
+  height: 26px;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--fill-4);
+  padding: 0 9px;
+  color: var(--aw-text-2);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ia-hidden-toggle:hover {
+  background: var(--fill-3);
+  color: var(--aw-text-strong);
+}
+
+.ia-hidden-toggle.is-active {
+  background: rgb(var(--blue-rgb) / 0.18);
+  color: var(--aw-accent);
+}
+
+.ia-ext-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 8px;
+  background: rgb(var(--amber-rgb, 255 159 10) / 0.12);
+  padding: 8px 11px;
+  margin-bottom: 12px;
+  color: var(--aw-text-2);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.ia-ext-banner svg {
+  flex: 0 0 auto;
+  color: #ff9f0a;
+}
+
+.ia-ext-pref-row {
+  gap: 12px;
+}
+
+.ia-ext-input {
+  width: min(260px, 58%);
+  flex: 0 1 auto;
+}
+
+.ia-ext-sub {
+  display: block;
+  margin-top: 2px;
+  color: var(--aw-text-3);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.ia-ext-loopback {
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: rgb(var(--amber-rgb, 255 159 10) / 0.16);
+  padding: 2px 8px;
+  color: #ffb340;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+html[data-theme="white"] .ia-ext-loopback {
+  color: #b25000;
+}
+
+.ia-ext-ctr-row {
+  align-items: flex-start;
+}
+
+.ia-ext-env {
+  margin-top: 12px;
+}
+
+.ia-ext-env__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.ia-ext-env__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 4px;
+  border-radius: 4px;
+  background: var(--fill-4);
+}
+
+.ia-ext-env__key {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--aw-text-strong);
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.ia-ext-env__key em {
+  color: var(--aw-text-3);
+  font-style: normal;
+  font-weight: 500;
+}
+
+.ia-ext-env__val {
+  color: var(--aw-text-2);
+  text-align: right;
+  word-break: break-all;
+}
+
+.ia-ext-env__val.is-masked {
+  color: var(--aw-text-3);
+  letter-spacing: 0.08em;
+}
+
+.ia-sheet__footer-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 /* App Store 式胶囊按钮：28px、--fill-3 底、蓝色粗体文字 */
 .ia-capsule {
   display: inline-flex;

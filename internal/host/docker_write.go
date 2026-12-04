@@ -185,6 +185,30 @@ func (c *DockerClient) ContainerStop(ctx context.Context, id string, timeout tim
 	return err
 }
 
+// ContainerRestart restarts a container, waiting up to timeout for graceful stop.
+func (c *DockerClient) ContainerRestart(ctx context.Context, id string, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout+30*time.Second)
+	defer cancel()
+	seconds := int(timeout / time.Second)
+	if seconds < 0 {
+		seconds = 0
+	}
+	path := "/containers/" + url.PathEscape(id) + fmt.Sprintf("/restart?t=%d", seconds)
+	_, err := c.httpRequest(ctx, c.longClient(), http.MethodPost, path, nil, nil)
+	return err
+}
+
+// ContainerLogs reads container logs via GET /containers/{id}/logs.
+func (c *DockerClient) ContainerLogs(ctx context.Context, id string, query url.Values) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	path := "/containers/" + url.PathEscape(strings.TrimSpace(id)) + "/logs"
+	if encoded := query.Encode(); encoded != "" {
+		path += "?" + encoded
+	}
+	return c.httpRequest(ctx, c.longClient(), http.MethodGet, path, nil, nil)
+}
+
 // ContainerRename renames a container.
 func (c *DockerClient) ContainerRename(ctx context.Context, id, newName string) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)

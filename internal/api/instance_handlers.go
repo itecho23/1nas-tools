@@ -10,35 +10,46 @@ import (
 	"strings"
 
 	"github.com/itecho23/1nas-tools/internal/compose"
+	"github.com/itecho23/1nas-tools/internal/discovery"
 	"github.com/itecho23/1nas-tools/internal/instances"
 	"github.com/itecho23/1nas-tools/internal/model"
 	"github.com/itecho23/1nas-tools/internal/tasks"
 )
 
-// instanceItem is one instance with its source ("builtin" catalog app or
-// "custom" Docker app deployed from the store) so clients can render the
-// matching icon, badge and, for custom apps, the icon colour.
+// instanceItem is one instance with its source ("builtin" catalog app,
+// "custom" Docker app deployed from the store, or "external" host Docker
+// container discovered seamlessly) so clients can render the matching icon,
+// badge and supported management capabilities.
 type instanceItem struct {
 	instances.Detail
-	Source  string      `json:"source"`
-	Custom  *customMeta `json:"custom,omitempty"`
-	IconURL string      `json:"iconUrl"`
+	Source       string                `json:"source"`
+	Custom       *customMeta           `json:"custom,omitempty"`
+	External     *externalMeta         `json:"external,omitempty"`
+	Capabilities *instanceCapabilities `json:"capabilities,omitempty"`
+	IconURL      string                `json:"iconUrl"`
 }
 
 type instanceListResponse struct {
-	Instances []instanceItem `json:"instances"`
-	Count     int            `json:"count"`
+	Instances           []instanceItem `json:"instances"`
+	Count               int            `json:"count"`
+	HiddenExternalCount int            `json:"hiddenExternalCount,omitempty"`
 }
 
 // decorateInstance annotates one instance with source metadata and converts
 // the user-visible paths of the detail to Host_Path.
 func (s *Server) decorateInstance(ctx context.Context, detail instances.Detail) instanceItem {
-	item := instanceItem{Detail: s.hostPathDetail(ctx, detail), Source: catalogSourceBuiltin, IconURL: "/api/v1/catalog/apps/" + detail.AppID + "/icon"}
+	item := instanceItem{
+		Detail:       s.hostPathDetail(ctx, detail),
+		Source:       catalogSourceBuiltin,
+		Capabilities: managedCapabilities(catalogSourceBuiltin),
+		IconURL:      "/api/v1/catalog/apps/" + detail.AppID + "/icon",
+	}
 	// The custom metadata lives next to the compose file, so it is read from
 	// the process-visible path before host path conversion.
 	if meta := customMetaFor(detail.ComposeDir); meta != nil {
 		item.Source = catalogSourceCustom
 		item.Custom = meta
+		item.Capabilities = managedCapabilities(catalogSourceCustom)
 		item.IconURL = "/api/v1/instances/" + detail.ID + "/icon"
 	}
 	return item
@@ -95,15 +106,40 @@ func (s *Server) handleInstances(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, CodeInternal, "读取实例列表失败", nil)
 		return
 	}
-	items := make([]instanceItem, 0, len(list))
+	includeHidden := parseBool(r.URL.Query().Get("includeHidden"))
+	externalApps := s.discoverExternalApps(r.Context(), list, false)
+	items := make([]instanceItem, 0, len(list)+len(externalApps))
 	for _, detail := range list {
 		items = append(items, s.decorateInstance(r.Context(), detail))
 	}
-	writeJSON(w, http.StatusOK, instanceListResponse{Instances: items, Count: len(items)})
+	hiddenCount := 0
+	for _, ext := range externalApps {
+		if ext.Hidden {
+			hiddenCount++
+			if !includeHidden {
+				continue
+			}
+		}
+		items = append(items, s.externalInstanceItem(r.Context(), ext))
+	}
+	writeJSON(w, http.StatusOK, instanceListResponse{
+		Instances:           items,
+		Count:               len(items),
+		HiddenExternalCount: hiddenCount,
+	})
 }
 
 func (s *Server) handleInstance(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.PathValue("id"))
+	if discovery.IsExternalID(id) {
+		app, err := s.findExternalApp(r.Context(), id, true)
+		if err != nil {
+			writeInstanceLookupError(w, id, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, s.externalInstanceItem(r.Context(), *app))
+		return
+	}
 	detail, err := s.instances.Get(r.Context(), id)
 	if err != nil {
 		if errors.Is(err, instances.ErrNotFound) {
@@ -128,6 +164,26 @@ func (s *Server) handleInstanceActions(w http.ResponseWriter, r *http.Request) {
 	case "start", "stop", "restart":
 	default:
 		writeError(w, http.StatusBadRequest, CodeInvalidRequest, "action 必须是 start、stop 或 restart", map[string]any{"action": req.Action})
+		return
+	}
+	if discovery.IsExternalID(id) {
+		if _, err := s.findExternalApp(r.Context(), id, true); err != nil {
+			writeInstanceLookupError(w, id, err)
+			return
+		}
+		task, derr := s.createInstanceTask(r.Context(), tasks.CreateParams{
+			Type:           model.TaskTypeInstanceAction,
+			TargetID:       id,
+			Steps:          []string{stepValidate, stepApply, stepFinalize},
+			Payload:        instanceActionPayload{InstanceID: id, Action: action},
+			IdempotencyKey: r.Header.Get("Idempotency-Key"),
+		})
+		if derr != nil {
+			writeTaskCreateError(w, derr)
+			return
+		}
+		s.recordAudit(r.Context(), model.AuditEvent{IP: clientIP(r), Action: "external." + action, Target: id, Result: "accepted"})
+		writeJSON(w, http.StatusAccepted, taskActionResponse{TaskID: task.ID, Status: task.Status})
 		return
 	}
 	detail, err := s.instances.Get(r.Context(), id)
@@ -159,11 +215,15 @@ func (s *Server) handleInstanceActions(w http.ResponseWriter, r *http.Request) {
 }
 
 // runInstanceActionTask executes start/stop/restart/uninstall through the
-// compose executor and updates the instance status on success.
+// compose executor (or Docker Engine API for discovered external workloads) and
+// updates the instance status on success.
 func (s *Server) runInstanceActionTask(ctx context.Context, task model.Task, run *tasks.Run) (retErr error) {
 	var payload instanceActionPayload
 	if err := json.Unmarshal([]byte(task.PayloadJSON), &payload); err != nil {
 		return tasks.Fail("E_TASK_PAYLOAD", "任务参数已损坏："+err.Error())
+	}
+	if discovery.IsExternalID(payload.InstanceID) {
+		return s.runExternalActionTask(ctx, run, payload)
 	}
 	detail, err := s.instances.Get(ctx, payload.InstanceID)
 	if err != nil {

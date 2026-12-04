@@ -18,15 +18,19 @@ import {
   ArrowRight,
   Check,
   CircleArrowUp,
+  Container,
   Copy,
   Ellipsis,
   ExternalLink,
+  Eye,
+  EyeOff,
   FolderOpen,
   Grid2X2,
   LayoutGrid,
   List,
   Lock,
   Minus,
+  Monitor,
   Play,
   Plus,
   Power,
@@ -62,17 +66,24 @@ import {
   listInstanceUpdates,
   startInstanceUpdate,
   uninstallInstance,
+  updateExternalInstance,
   type InstanceDetail,
   type InstanceUpdateItem,
   type InstanceUpdatePreview,
 } from "@/api/client";
 import { useModalKeyboard } from "@/composables/useFocusTrap";
 import { isTerminalStatus } from "@/composables/useTaskStream";
+import {
+  isExternalInstance,
+  isLoopbackBindIP,
+  resolveInstanceWebTarget,
+  validateExternalWebUrl,
+} from "@/lib/externalInstances";
 import { authState } from "@/stores/auth";
 import { hostState, refreshInstances } from "@/stores/host";
 import { formatDateTime } from "@/utils/format";
 
-type GroupId = "all" | "running" | "stopped" | "custom";
+type GroupId = "all" | "running" | "stopped" | "custom" | "external";
 type ViewMode = "grid" | "list";
 
 const route = useRoute();
@@ -105,6 +116,7 @@ let copyTimer: ReturnType<typeof setTimeout> | undefined;
 const group = ref<GroupId>("all");
 const viewMode = ref<ViewMode>("grid");
 const query = ref("");
+const showHiddenExternal = ref(false);
 const scrolled = ref(false);
 const canvas = ref<HTMLElement | null>(null);
 
@@ -142,7 +154,7 @@ async function followTask(taskId: string, instanceId: string): Promise<string> {
     message.warning("任务仍在后台执行，可稍后在任务列表中查看结果");
     return "";
   }
-  await refreshInstances().catch(() => undefined);
+  await refreshInstances({ includeHidden: showHiddenExternal.value }).catch(() => undefined);
   refreshedAt.value = new Date();
   if (selected.value) {
     const detail = await getInstance(selected.value.id).catch(() => null);
@@ -157,6 +169,10 @@ function actionLabel(action: string): string {
 }
 
 const instances = computed(() => hostState.instances);
+const visibleInstances = computed(() =>
+  showHiddenExternal.value ? instances.value : instances.value.filter((item) => !item.external?.hidden),
+);
+const hiddenExternalCount = computed(() => hostState.hiddenExternalCount);
 
 const statusLabels: Record<string, string> = {
   running: "运行中",
@@ -210,45 +226,62 @@ function isCustom(instance: InstanceDetail | null | undefined): boolean {
   return instance?.source === "custom" || Boolean(instance?.custom);
 }
 
+/** 外部 Docker 容器：从宿主机无感发现的非面板部署容器 / Compose 项目。 */
+function isExternal(instance: InstanceDetail | null | undefined): boolean {
+  return isExternalInstance(instance);
+}
+
+function appIconSrc(instance: InstanceDetail): string {
+  if (isCustom(instance) || isExternal(instance)) return instance.iconUrl || "";
+  return "";
+}
+
+function appIconColor(instance: InstanceDetail): string {
+  return instance.custom?.iconColor || instance.external?.iconColor || "";
+}
+
+function appIconUseCatalog(instance: InstanceDetail): boolean {
+  return !isExternal(instance) || Boolean(instance.iconUrl);
+}
+
 function portURL(port: { hostPort: number; protocol: string }): string {
   const scheme = port.protocol === "https" ? "https" : "http";
   return `${scheme}://${window.location.hostname}:${port.hostPort}`;
 }
 
-function primaryURL(instance: InstanceDetail): string {
-  const port = instance.ports?.[0];
-  if (!port) return "";
-  const scheme = port.protocol === "https" ? "https" : "http";
-  return `${scheme}://${window.location.hostname}:${port.hostPort}`;
+function webTarget(instance: InstanceDetail) {
+  return resolveInstanceWebTarget(instance, window.location.hostname);
 }
 
 function openWeb(instance: InstanceDetail) {
-  const url = primaryURL(instance);
-  if (!url) {
-    message.info("该实例没有暴露访问端口");
+  const target = webTarget(instance);
+  if (target.url) {
+    window.open(target.url, "_blank", "noopener,noreferrer");
     return;
   }
-  window.open(url, "_blank", "noopener,noreferrer");
-}
-
-function portSummary(instance: InstanceDetail): string {
-  const ports = instance.ports ?? [];
-  if (!ports.length) return "未暴露端口";
-  return ports.map((port) => `${port.hostPort}/${port.protocol.replace(/6$/, "")}`).join(" · ");
+  if (target.loopbackOnly && target.port) {
+    message.info(`「${instance.name}」仅监听本机 127.0.0.1:${target.port.hostPort}，可在详情中填写自定义访问地址`);
+    return;
+  }
+  message.info("该实例没有暴露访问端口");
 }
 
 function primaryPort(instance: InstanceDetail | null | undefined): string {
-  const port = instance?.ports?.[0];
-  return port ? String(port.hostPort) : "—";
+  if (!instance) return "—";
+  if (instance.external?.webUrl) return "自定义";
+  const port = instance.ports?.[0];
+  if (!port) return "—";
+  return isLoopbackBindIP(port.bindIp) ? `${port.hostPort} (本机)` : String(port.hostPort);
 }
 
 /* ---------- 分组 / 搜索 ---------- */
 
 const counts = computed(() => ({
-  all: instances.value.length,
-  running: instances.value.filter((item) => item.status === "running").length,
-  stopped: instances.value.filter((item) => item.status === "stopped").length,
-  custom: instances.value.filter((item) => isCustom(item)).length,
+  all: visibleInstances.value.length,
+  running: visibleInstances.value.filter((item) => item.status === "running").length,
+  stopped: visibleInstances.value.filter((item) => item.status === "stopped").length,
+  custom: visibleInstances.value.filter((item) => isCustom(item)).length,
+  external: visibleInstances.value.filter((item) => isExternal(item)).length,
 }));
 
 const groups: { id: GroupId; label: string; tone: string; icon: typeof List }[] = [
@@ -256,20 +289,29 @@ const groups: { id: GroupId; label: string; tone: string; icon: typeof List }[] 
   { id: "running", label: "运行中", tone: "green", icon: Play },
   { id: "stopped", label: "已停止", tone: "gray", icon: Square },
   { id: "custom", label: "自定义部署", tone: "violet", icon: Terminal },
+  { id: "external", label: "外部容器", tone: "orange", icon: Container },
 ];
 
 const groupLabel = computed(() => groups.find((item) => item.id === group.value)?.label ?? "全部应用");
 
 const filtered = computed(() => {
   const needle = query.value.trim().toLowerCase();
-  return instances.value.filter((instance) => {
+  return visibleInstances.value.filter((instance) => {
     if (group.value === "running" && instance.status !== "running") return false;
     if (group.value === "stopped" && instance.status !== "stopped") return false;
     if (group.value === "custom" && !isCustom(instance)) return false;
+    if (group.value === "external" && !isExternal(instance)) return false;
     if (!needle) return true;
-    return `${instance.name} ${instance.appId} ${instance.id}`.toLowerCase().includes(needle);
+    const extHaystack = `${instance.external?.image ?? ""} ${instance.external?.composeProject ?? ""} ${instance.external?.defaultName ?? ""}`;
+    return `${instance.name} ${instance.appId} ${instance.id} ${extHaystack}`.toLowerCase().includes(needle);
   });
 });
+
+async function toggleShowHiddenExternal() {
+  showHiddenExternal.value = !showHiddenExternal.value;
+  if (showHiddenExternal.value) group.value = "external";
+  await load();
+}
 
 function onScroll(event: Event) {
   const next = (event.target as HTMLElement).scrollTop > 4;
@@ -378,7 +420,7 @@ async function load() {
   loading.value = true;
   loadError.value = "";
   try {
-    await refreshInstances();
+    await refreshInstances({ includeHidden: showHiddenExternal.value });
     void loadUpdates();
     refreshedAt.value = new Date();
   } catch (error) {
@@ -395,6 +437,7 @@ async function openDetail(instance: InstanceDetail, tab: "info" | "logs" = "info
   if (switched) {
     configCache.value = null;
     resetEdit();
+    syncExternalPrefDraft(instance);
     void loadConfig(instance.id);
   }
   copiedKey.value = "";
@@ -402,7 +445,10 @@ async function openDetail(instance: InstanceDetail, tab: "info" | "logs" = "info
   detailLoading.value = true;
   try {
     const detail = await getInstance(instance.id);
-    if (selected.value?.id === instance.id) selected.value = detail;
+    if (selected.value?.id === instance.id) {
+      selected.value = detail;
+      if (!extPrefChanged.value) syncExternalPrefDraft(detail);
+    }
   } catch (error) {
     message.warning(apiErrorMessage(error));
   } finally {
@@ -502,7 +548,122 @@ const mountDraftChanged = computed(() => {
   });
 });
 const editProblem = computed(() => portDraftProblem.value || mountDraftProblem.value);
-const editChanged = computed(() => Boolean(configCache.value) && (portDraftChanged.value || mountDraftChanged.value));
+const editChanged = computed(
+  () => !isExternal(selected.value) && Boolean(configCache.value) && (portDraftChanged.value || mountDraftChanged.value),
+);
+
+/* ---------- 外部 Docker 容器的面板显示偏好（显示名称 / 访问地址 / 桌面显隐 / 面板隐藏） ---------- */
+
+const extNameDraft = ref("");
+const extWebUrlDraft = ref("");
+const extShowDesktopDraft = ref<number>(-1);
+const extPrefSaving = ref(false);
+const extPrefError = ref("");
+
+function externalDisplayNameOrigin(instance: InstanceDetail | null | undefined): string {
+  if (!instance?.external) return "";
+  return instance.name !== instance.external.defaultName ? instance.name : "";
+}
+
+function syncExternalPrefDraft(instance: InstanceDetail | null | undefined) {
+  extPrefError.value = "";
+  extPrefSaving.value = false;
+  if (!instance?.external) {
+    extNameDraft.value = "";
+    extWebUrlDraft.value = "";
+    extShowDesktopDraft.value = -1;
+    return;
+  }
+  extNameDraft.value = externalDisplayNameOrigin(instance);
+  extWebUrlDraft.value = instance.external.webUrl || "";
+  extShowDesktopDraft.value = instance.external.showDesktopMode ?? -1;
+}
+
+const extPrefProblem = computed(() => {
+  if (!isExternal(selected.value)) return "";
+  if (Array.from(extNameDraft.value.trim()).length > 64) return "显示名称不能超过 64 个字符";
+  return validateExternalWebUrl(extWebUrlDraft.value);
+});
+
+const extPrefChanged = computed(() => {
+  const cur = selected.value;
+  if (!cur?.external) return false;
+  return (
+    extNameDraft.value.trim() !== externalDisplayNameOrigin(cur) ||
+    extWebUrlDraft.value.trim() !== (cur.external.webUrl || "") ||
+    extShowDesktopDraft.value !== (cur.external.showDesktopMode ?? -1)
+  );
+});
+
+async function saveExternalPrefs() {
+  const cur = selected.value;
+  if (!cur || !isExternal(cur) || extPrefSaving.value || extPrefProblem.value || !extPrefChanged.value) return;
+  if (!authState.csrfToken) {
+    extPrefError.value = "会话缺少 CSRF token，请重新登录。";
+    return;
+  }
+  extPrefSaving.value = true;
+  extPrefError.value = "";
+  try {
+    const updated = await updateExternalInstance(
+      cur.id,
+      {
+        displayName: extNameDraft.value.trim(),
+        webUrl: extWebUrlDraft.value.trim(),
+        showDesktop: extShowDesktopDraft.value,
+      },
+      authState.csrfToken,
+    );
+    selected.value = updated;
+    syncExternalPrefDraft(updated);
+    await refreshInstances({ includeHidden: showHiddenExternal.value }).catch(() => undefined);
+    refreshedAt.value = new Date();
+    message.success("已保存外部容器偏好设置");
+  } catch (error) {
+    extPrefError.value = apiErrorMessage(error);
+  } finally {
+    extPrefSaving.value = false;
+  }
+}
+
+async function toggleExternalDesktop(instance: InstanceDetail) {
+  if (!isExternal(instance) || !authState.csrfToken) return;
+  const nextMode = instance.external?.showOnDesktop ? 0 : 1;
+  try {
+    const updated = await updateExternalInstance(instance.id, { showDesktop: nextMode }, authState.csrfToken);
+    if (selected.value?.id === instance.id) {
+      selected.value = updated;
+      syncExternalPrefDraft(updated);
+    }
+    await refreshInstances({ includeHidden: showHiddenExternal.value }).catch(() => undefined);
+    message.success(nextMode === 1 ? `已将「${updated.name}」显示在桌面` : `已将「${updated.name}」从桌面隐藏`);
+  } catch (error) {
+    message.error(apiErrorMessage(error));
+  }
+}
+
+async function toggleExternalHidden(instance: InstanceDetail) {
+  if (!isExternal(instance) || !authState.csrfToken) return;
+  const nextHidden = !instance.external?.hidden;
+  try {
+    const updated = await updateExternalInstance(instance.id, { hidden: nextHidden }, authState.csrfToken);
+    if (nextHidden && selected.value?.id === instance.id && !showHiddenExternal.value) {
+      detailOpen.value = false;
+      selected.value = null;
+    } else if (selected.value?.id === instance.id) {
+      selected.value = updated;
+      syncExternalPrefDraft(updated);
+    }
+    await refreshInstances({ includeHidden: showHiddenExternal.value }).catch(() => undefined);
+    message.success(
+      nextHidden
+        ? `已从面板隐藏「${updated.name}」（底层容器不受影响，可在外部容器分组恢复）`
+        : `已恢复显示「${updated.name}」`,
+    );
+  } catch (error) {
+    message.error(apiErrorMessage(error));
+  }
+}
 
 /** 把草稿恢复成服务器上的配置。 */
 function resetEdit() {
@@ -608,8 +769,8 @@ async function saveEdit() {
 /** 关闭设置窗口：有未保存的端口/挂载修改时先确认是否放弃。 */
 const confirmDiscard = ref(false);
 function requestCloseDetail() {
-  if (editSaving.value) return;
-  if (editChanged.value) {
+  if (editSaving.value || extPrefSaving.value) return;
+  if (editChanged.value || extPrefChanged.value) {
     confirmDiscard.value = true;
     return;
   }
@@ -625,6 +786,7 @@ function onDetailMaskClick(event: MouseEvent) {
 function discardAndClose() {
   confirmDiscard.value = false;
   resetEdit();
+  syncExternalPrefDraft(selected.value);
   detailOpen.value = false;
 }
 
@@ -634,6 +796,7 @@ watch(detailOpen, (open) => {
     detailTab.value = "info";
     configCache.value = null;
     resetEdit();
+    syncExternalPrefDraft(null);
   }
 });
 
@@ -667,10 +830,12 @@ function closeCardMenu() {
 }
 
 function canOpen(instance: InstanceDetail): boolean {
-  return instance.status === "running" && Boolean(instance.ports?.length);
+  return instance.status === "running" && Boolean(webTarget(instance).url);
 }
 
-async function handleCardMenu(key: "open" | "settings" | "logs" | "update" | "uninstall" | "restart" | "power") {
+async function handleCardMenu(
+  key: "open" | "settings" | "logs" | "update" | "uninstall" | "restart" | "power" | "desktop" | "hide",
+) {
   const instance = menuTarget.value;
   menuOpen.value = false;
   if (!instance) return;
@@ -678,15 +843,22 @@ async function handleCardMenu(key: "open" | "settings" | "logs" | "update" | "un
   else if (key === "settings") await openDetail(instance);
   else if (key === "logs") await openDetail(instance, "logs");
   else if (key === "update") await openUpdate(instance);
+  else if (key === "desktop") await toggleExternalDesktop(instance);
+  else if (key === "hide") await toggleExternalHidden(instance);
   else if (key === "uninstall") askUninstall(instance);
   else if (key === "restart") await runAction(instance, "restart");
   else if (key === "power") await runAction(instance, instance.status === "running" ? "stop" : "start");
 }
 
-/** 点击卡片：运行中直接打开；已停止先启动；没有端口时打开设置。 */
+/** 点击卡片：运行中且可访问直接打开；无外部可访问地址时打开详情；已停止先启动。 */
 async function launch(instance: InstanceDetail) {
   if (pendingId.value === instance.id) return;
-  if (!instance.ports?.length || instance.status === "uninstalled" || instance.status === "deploying") {
+  const target = webTarget(instance);
+  if ((!target.url && !target.loopbackOnly) || instance.status === "uninstalled" || instance.status === "deploying") {
+    await openDetail(instance);
+    return;
+  }
+  if (target.loopbackOnly && instance.status === "running") {
     await openDetail(instance);
     return;
   }
@@ -699,7 +871,8 @@ async function launch(instance: InstanceDetail) {
 }
 
 function launchTitle(instance: InstanceDetail): string {
-  if (!instance.ports?.length) return "设置";
+  const target = webTarget(instance);
+  if (!target.url) return "详情";
   if (instance.status === "running") return "打开";
   if (instance.status === "stopped" || instance.status === "failed") return "启动";
   return statusLabel(instance.status);
@@ -796,13 +969,13 @@ async function runUninstall() {
       await refreshInstances().catch(() => undefined);
       return;
     }
-    message.success(`已卸载「${instance.name}」`);
+    message.success(isExternal(instance) ? `已删除外部容器「${instance.name}」` : `已卸载「${instance.name}」`);
     uninstallTarget.value = null;
     if (selected.value?.id === instance.id) {
       detailOpen.value = false;
       selected.value = null;
     }
-    await refreshInstances();
+    await refreshInstances({ includeHidden: showHiddenExternal.value });
     refreshedAt.value = new Date();
   } catch (error) {
     uninstallError.value = apiErrorMessage(error);
@@ -958,6 +1131,18 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <div class="window-toolbar__actions">
+            <button
+              v-if="hiddenExternalCount > 0 || showHiddenExternal"
+              class="ia-hidden-toggle"
+              :class="{ 'is-active': showHiddenExternal }"
+              type="button"
+              :title="showHiddenExternal ? '收起已隐藏的外部容器' : '显示已隐藏的外部容器'"
+              @click="toggleShowHiddenExternal"
+            >
+              <EyeOff v-if="showHiddenExternal" :size="13" />
+              <Eye v-else :size="13" />
+              <span>{{ showHiddenExternal ? "收起已隐藏" : `已隐藏 (${hiddenExternalCount})` }}</span>
+            </button>
             <button class="fm-icon-btn" type="button" aria-label="刷新应用列表" title="刷新" :disabled="loading" @click="load">
               <RefreshCw :size="16" :class="{ 'set-spin': loading }" />
             </button>
@@ -1034,7 +1219,7 @@ onBeforeUnmount(() => {
               v-for="instance in filtered"
               :key="instance.id"
               class="ia-tile"
-              :class="{ 'is-menu': menuOpen && menuTarget?.id === instance.id }"
+              :class="{ 'is-menu': menuOpen && menuTarget?.id === instance.id, 'is-hidden-ext': instance.external?.hidden }"
               @contextmenu.prevent="openCardMenu(instance, $event)"
             >
               <button
@@ -1048,8 +1233,9 @@ onBeforeUnmount(() => {
                   <AppIcon
                     :id="instance.appId"
                     :instance="isCustom(instance) ? instance.id : ''"
-                    :src="isCustom(instance) ? instance.iconUrl || '' : ''"
-                    :color="instance.custom?.iconColor || ''"
+                    :src="appIconSrc(instance)"
+                    :catalog="appIconUseCatalog(instance)"
+                    :color="appIconColor(instance)"
                     :size="64"
                     :alt="instance.name"
                   />
@@ -1072,7 +1258,7 @@ onBeforeUnmount(() => {
               >
                 <Ellipsis :size="15" />
               </button>
-              <!-- 常用操作直接放在卡片底部：启动/停止 · 重启 · 日志 · 设置 -->
+              <!-- 常用操作直接放在卡片底部：启动/停止 · 重启 · 日志 · 设置/详情 -->
               <div class="ia-tile__bar" role="group" :aria-label="`${instance.name} 快捷操作`">
                 <button
                   v-if="instance.status === 'running'"
@@ -1116,11 +1302,21 @@ onBeforeUnmount(() => {
                 >
                   <ScrollText :size="14" /><span>日志</span>
                 </button>
-                <button class="ia-tile__act" type="button" title="设置" :aria-label="`${instance.name} 设置`" @click="openDetail(instance)">
-                  <Settings2 :size="14" /><span>设置</span>
+                <button
+                  class="ia-tile__act"
+                  type="button"
+                  :title="isExternal(instance) ? '详情' : '设置'"
+                  :aria-label="`${instance.name} ${isExternal(instance) ? '详情' : '设置'}`"
+                  @click="openDetail(instance)"
+                >
+                  <Settings2 :size="14" /><span>{{ isExternal(instance) ? "详情" : "设置" }}</span>
                 </button>
               </div>
-              <span v-if="isCustom(instance)" class="ia-tag ia-tile__tag">自定义</span>
+              <span v-if="instance.external?.hidden" class="ia-tag ia-tag--muted ia-tile__tag">已隐藏</span>
+              <span v-else-if="isExternal(instance)" class="ia-tag ia-tag--external ia-tile__tag">
+                {{ (instance.external?.containerCount ?? 1) > 1 ? `外部 · ${instance.external?.containerCount}` : "外部" }}
+              </span>
+              <span v-else-if="isCustom(instance)" class="ia-tag ia-tile__tag">自定义</span>
               <span v-if="updateFor(instance)" class="ia-tile__update" :title="`可更新到 ${updateFor(instance)?.latestVersion}`" aria-label="有可用更新" />
             </article>
           </div>
@@ -1137,6 +1333,7 @@ onBeforeUnmount(() => {
               v-for="instance in filtered"
               :key="instance.id"
               class="ia-table__row"
+              :class="{ 'is-hidden-ext': instance.external?.hidden }"
               role="row"
               @click="openDetail(instance)"
               @contextmenu.prevent="openCardMenu(instance, $event)"
@@ -1146,15 +1343,24 @@ onBeforeUnmount(() => {
                   <AppIcon
                     :id="instance.appId"
                     :instance="isCustom(instance) ? instance.id : ''"
-                    :src="isCustom(instance) ? instance.iconUrl || '' : ''"
-                    :color="instance.custom?.iconColor || ''"
+                    :src="appIconSrc(instance)"
+                    :catalog="appIconUseCatalog(instance)"
+                    :color="appIconColor(instance)"
                     :size="26"
                     :alt="instance.name"
                   />
                 </span>
                 <div class="ia-table__copy">
-                  <strong><span>{{ instance.name }}</span><em v-if="isCustom(instance)" class="ia-tag">自定义</em></strong>
-                  <span>{{ instance.appId }} · v{{ instance.templateVersion }}</span>
+                  <strong>
+                    <span>{{ instance.name }}</span>
+                    <em v-if="instance.external?.hidden" class="ia-tag ia-tag--muted">已隐藏</em>
+                    <em v-else-if="isExternal(instance)" class="ia-tag ia-tag--external">外部</em>
+                    <em v-else-if="isCustom(instance)" class="ia-tag">自定义</em>
+                  </strong>
+                  <span v-if="isExternal(instance)">
+                    <template v-if="(instance.external?.containerCount ?? 1) > 1">{{ instance.external?.containerCount }} 个容器 · </template>{{ instance.external?.image || instance.appId }}
+                  </span>
+                  <span v-else>{{ instance.appId }} · v{{ instance.templateVersion }}</span>
                 </div>
               </div>
               <span class="ia-status-text" :class="statusClass(instance.status)" role="cell">
@@ -1167,7 +1373,7 @@ onBeforeUnmount(() => {
                 <button
                   class="ia-capsule ia-capsule--sm"
                   type="button"
-                  :disabled="!instance.ports?.length || instance.status !== 'running'"
+                  :disabled="!canOpen(instance)"
                   @click="openWeb(instance)"
                 >
                   打开
@@ -1211,7 +1417,9 @@ onBeforeUnmount(() => {
           </div>
 
           <div v-if="selected" class="mi-tabs" role="tablist" aria-label="详情视图">
-            <button type="button" role="tab" :aria-selected="detailTab === 'info'" :class="{ 'is-on': detailTab === 'info' }" @click="detailTab = 'info'">设置</button>
+            <button type="button" role="tab" :aria-selected="detailTab === 'info'" :class="{ 'is-on': detailTab === 'info' }" @click="detailTab = 'info'">
+              {{ isExternal(selected) ? "详情" : "设置" }}
+            </button>
             <button
               type="button"
               role="tab"
@@ -1260,13 +1468,187 @@ onBeforeUnmount(() => {
               <RefreshCw v-if="pendingAction === 'restart'" :size="14" class="set-spin" />
               <RotateCw v-else :size="15" />
             </button>
-            <button class="mi-tool" type="button" title="在浏览器中打开" aria-label="在浏览器中打开" :disabled="!selected.ports?.length" @click="openWeb(selected)">
+            <button class="mi-tool" type="button" title="在浏览器中打开" aria-label="在浏览器中打开" :disabled="!webTarget(selected).url" @click="openWeb(selected)">
               <ExternalLink :size="15" />
             </button>
           </div>
         </header>
 
         <AppLogsPane v-if="selected && detailTab === 'logs'" :instance-id="selected.id" />
+
+        <div v-else-if="selected && isExternal(selected)" class="ia-sheet__body">
+          <!-- 外部容器头部 -->
+          <section class="mi-head">
+            <span class="mi-head__icon ia-icon" :class="`ia-icon--${iconTone(selected)}`">
+              <AppIcon
+                :id="selected.appId"
+                :src="appIconSrc(selected)"
+                :catalog="appIconUseCatalog(selected)"
+                :color="appIconColor(selected)"
+                :size="56"
+                :alt="selected.name"
+              />
+            </span>
+            <div class="mi-head__text">
+              <strong>{{ selected.name }}</strong>
+              <span>
+                {{ selected.external?.kind === "compose" ? `外部 Compose 项目 · ${selected.external.containerCount} 个容器` : "外部 Docker 容器" }}
+                <template v-if="selected.external?.image"> · {{ selected.external.image }}</template>
+              </span>
+              <span class="mi-status" :class="pendingId === selected.id ? 'is-pending' : 'is-' + selected.status"><i />{{ pendingId === selected.id ? pendingLabel : statusLabel(selected.status) }}</span>
+            </div>
+          </section>
+
+          <div class="ia-ext-banner">
+            <Container :size="14" aria-hidden="true" />
+            <span>由宿主机已有 Docker 无感导入：启停、重启与日志查看直接作用于原容器，不会修改或重建原有配置。</span>
+          </div>
+
+          <!-- 面板显示偏好（无需重启容器） -->
+          <h3 class="mi-title">面板显示设置</h3>
+          <div class="mi-group ia-ext-prefs">
+            <div class="mi-row ia-ext-pref-row">
+              <span class="mi-row__label">显示名称</span>
+              <input
+                v-model="extNameDraft"
+                class="mi-field ia-ext-input"
+                maxlength="64"
+                :placeholder="selected.external?.defaultName || '容器原名'"
+                aria-label="显示名称"
+              />
+            </div>
+            <div class="mi-row ia-ext-pref-row">
+              <span class="mi-row__label">自定义访问地址</span>
+              <input
+                v-model="extWebUrlDraft"
+                class="mi-field ia-ext-input"
+                spellcheck="false"
+                placeholder="可选，例如 https://git.example.com"
+                aria-label="自定义访问地址"
+              />
+            </div>
+            <div class="mi-row ia-ext-pref-row">
+              <span class="mi-row__label">桌面显示</span>
+              <span class="mi-seg" role="radiogroup" aria-label="桌面显示方式">
+                <button type="button" role="radio" :class="{ 'is-on': extShowDesktopDraft === -1 }" :aria-checked="extShowDesktopDraft === -1" @click="extShowDesktopDraft = -1">自动</button>
+                <button type="button" role="radio" :class="{ 'is-on': extShowDesktopDraft === 1 }" :aria-checked="extShowDesktopDraft === 1" @click="extShowDesktopDraft = 1">显示</button>
+                <button type="button" role="radio" :class="{ 'is-on': extShowDesktopDraft === 0 }" :aria-checked="extShowDesktopDraft === 0" @click="extShowDesktopDraft = 0">隐藏</button>
+              </span>
+            </div>
+          </div>
+
+          <!-- 端口映射（只读） -->
+          <h3 class="mi-title">端口映射（只读）</h3>
+          <div v-if="(configCache?.ports ?? selected.ports ?? []).length" class="mi-group">
+            <div v-for="(port, idx) in configCache?.ports ?? selected.ports" :key="`${port.hostPort}-${port.containerPort}-${idx}`" class="mi-row">
+              <span class="mi-row__label is-mono">
+                {{ port.hostPort }} → {{ port.containerPort }}/{{ port.protocol.toUpperCase() }}
+                <small v-if="port.name" class="ia-ext-sub">{{ port.name }}</small>
+              </span>
+              <span v-if="isLoopbackBindIP(port.bindIp)" class="ia-ext-loopback" title="仅监听本机回环地址，局域网/公网无法直接打开">
+                仅本机 ({{ port.bindIp }})
+              </span>
+              <template v-else>
+                <span class="mi-row__value is-mono">{{ port.bindIp || "0.0.0.0" }}</span>
+                <button
+                  class="mi-icon-btn"
+                  type="button"
+                  :aria-label="`复制端口 ${port.hostPort} 访问地址`"
+                  :title="copiedKey === `ext-port-${idx}` ? '已复制' : '复制访问地址'"
+                  @click="copyValue(portURL(port), `ext-port-${idx}`)"
+                >
+                  <Check v-if="copiedKey === `ext-port-${idx}`" :size="12" /><Copy v-else :size="12" />
+                </button>
+              </template>
+            </div>
+          </div>
+          <div v-else class="mi-group mi-empty">
+            该容器未映射宿主机端口（可能使用 host 网络或仅内部通信）
+          </div>
+
+          <!-- 挂载目录（只读） -->
+          <h3 class="mi-title">挂载目录（只读）</h3>
+          <div v-if="configCache?.mounts?.length" class="mi-group">
+            <div v-for="(mount, idx) in configCache.mounts" :key="`${mount.target}-${idx}`" class="mi-row">
+              <span class="mi-row__label is-mono" :title="mount.target">{{ mount.target }}</span>
+              <span class="mi-row__value is-mono" :title="mount.hostPath || mount.type">
+                {{ mount.type === "volume" ? `卷 · ${mount.hostPath || mount.role}` : mount.hostPath || "—" }} · {{ mount.mode === "ro" ? "只读" : "读写" }}
+              </span>
+              <button
+                v-if="mount.type !== 'volume' && mount.hostPath"
+                class="mi-icon-btn"
+                type="button"
+                aria-label="复制宿主路径"
+                @click="copyValue(mount.hostPath, `ext-mount-${idx}`)"
+              >
+                <Check v-if="copiedKey === `ext-mount-${idx}`" :size="12" /><Copy v-else :size="12" />
+              </button>
+            </div>
+          </div>
+          <div v-else-if="configLoading" class="mi-group mi-empty">
+            <RefreshCw :size="11" class="set-spin" /> 正在检查容器挂载…
+          </div>
+          <div v-else class="mi-group mi-empty">无挂载目录</div>
+
+          <!-- 包含容器 -->
+          <template v-if="configCache?.containers?.length">
+            <h3 class="mi-title">容器列表（{{ configCache.containers.length }}）</h3>
+            <div class="mi-group">
+              <div v-for="ctr in configCache.containers" :key="ctr.id" class="mi-row ia-ext-ctr-row">
+                <span class="mi-row__label">
+                  <strong>{{ ctr.service || ctr.name }}</strong>
+                  <small class="ia-ext-sub is-mono">{{ ctr.image }}</small>
+                </span>
+                <span class="mi-row__value">
+                  {{ ctr.state }}
+                  <template v-if="ctr.networkMode"> · {{ ctr.networkMode }}</template>
+                  <template v-if="ctr.restartPolicy && ctr.restartPolicy !== 'no'"> · {{ ctr.restartPolicy }}</template>
+                </span>
+              </div>
+            </div>
+          </template>
+
+          <!-- 环境变量（只读，敏感值已脱敏） -->
+          <details v-if="configCache?.externalEnv?.length" class="ia-definition ia-ext-env">
+            <summary>环境变量（{{ configCache.externalEnv.length }} 项，敏感字段已脱敏）</summary>
+            <div class="ia-ext-env__list">
+              <div v-for="(env, idx) in configCache.externalEnv" :key="`${env.container || ''}-${env.key}-${idx}`" class="ia-ext-env__row">
+                <span class="ia-ext-env__key">
+                  <Lock v-if="env.masked" :size="11" aria-label="已脱敏" />
+                  <em v-if="env.container">[{{ env.container }}]</em>
+                  {{ env.key }}
+                </span>
+                <span class="ia-ext-env__val" :class="{ 'is-masked': env.masked }">{{ env.value }}</span>
+              </div>
+            </div>
+          </details>
+
+          <!-- 基础信息 -->
+          <h3 class="mi-title">基础信息</h3>
+          <div class="mi-group">
+            <div class="mi-row">
+              <span class="mi-row__label">来源</span>
+              <span class="mi-row__value">{{ selected.external?.kind === "compose" ? "外部 Docker Compose 项目" : "外部独立 Docker 容器" }}</span>
+            </div>
+            <div v-if="selected.external?.composeProject" class="mi-row">
+              <span class="mi-row__label">Compose 项目</span>
+              <span class="mi-row__value is-mono">{{ selected.external.composeProject }}</span>
+            </div>
+            <div v-if="selected.external?.composeWorkingDir" class="mi-row">
+              <span class="mi-row__label">工作目录</span>
+              <span class="mi-row__value is-mono" :title="selected.external.composeWorkingDir">{{ selected.external.composeWorkingDir }}</span>
+              <button class="mi-icon-btn" type="button" aria-label="复制工作目录" @click="copyValue(selected.external.composeWorkingDir, 'extWorkDir')">
+                <Check v-if="copiedKey === 'extWorkDir'" :size="12" /><Copy v-else :size="12" />
+              </button>
+            </div>
+            <div class="mi-row">
+              <span class="mi-row__label">创建时间</span>
+              <span class="mi-row__value">{{ formatDateTime(selected.createdAt) }}</span>
+            </div>
+          </div>
+
+          <p v-if="detailLoading" class="mi-foot mi-loading"><RefreshCw :size="11" class="set-spin" />正在同步…</p>
+        </div>
 
         <div v-else-if="selected" class="ia-sheet__body">
           <!-- 头部：左侧图标，右侧名称、来源与状态（macOS「显示简介」） -->
@@ -1455,7 +1837,30 @@ onBeforeUnmount(() => {
           <p v-if="detailLoading" class="mi-foot mi-loading"><RefreshCw :size="11" class="set-spin" />正在同步…</p>
         </div>
 
-        <footer v-if="selected && detailTab === 'info'" class="ia-sheet__footer">
+        <footer v-if="selected && detailTab === 'info' && isExternal(selected)" class="ia-sheet__footer">
+          <div class="ia-sheet__footer-left">
+            <button class="mi-btn" type="button" :disabled="extPrefSaving || Boolean(pendingId)" @click="toggleExternalHidden(selected)">
+              {{ selected.external?.hidden ? "恢复显示" : "从面板隐藏" }}
+            </button>
+            <button class="mi-btn mi-btn--danger-ghost" type="button" :disabled="extPrefSaving || Boolean(pendingId)" @click="askUninstall(selected)">
+              删除容器…
+            </button>
+          </div>
+          <p class="ia-sheet__note" :class="{ 'is-warn': extPrefError || (extPrefChanged && extPrefProblem) }" role="status">
+            <template v-if="extPrefError">{{ extPrefError }}</template>
+            <template v-else-if="extPrefChanged && extPrefProblem">{{ extPrefProblem }}</template>
+            <template v-else-if="extPrefChanged">仅更新面板显示偏好，不会重启原容器。</template>
+          </p>
+          <template v-if="extPrefChanged">
+            <button class="mi-btn" type="button" :disabled="extPrefSaving" @click="syncExternalPrefDraft(selected)">还原</button>
+            <button class="mi-btn mi-btn--primary" type="button" :disabled="extPrefSaving || Boolean(extPrefProblem)" @click="saveExternalPrefs">
+              {{ extPrefSaving ? "保存中…" : "保存" }}
+            </button>
+          </template>
+          <button v-else class="mi-btn" type="button" @click="requestCloseDetail">完成</button>
+        </footer>
+
+        <footer v-else-if="selected && detailTab === 'info'" class="ia-sheet__footer">
           <button class="mi-btn mi-btn--danger-ghost" type="button" :disabled="selected.status === 'uninstalled' || editSaving || Boolean(pendingId)" @click="askUninstall(selected)">卸载…</button>
           <p class="ia-sheet__note" :class="{ 'is-warn': editError || (editChanged && editProblem) }" role="status">
             <template v-if="editError">{{ editError }}</template>
@@ -1492,7 +1897,7 @@ onBeforeUnmount(() => {
             <ExternalLink :size="13" /><span>打开</span>
           </button>
           <button class="fm-menu__item" type="button" role="menuitem" @click="handleCardMenu('settings')">
-            <Settings2 :size="13" /><span>设置…</span>
+            <Settings2 :size="13" /><span>{{ isExternal(menuTarget) ? "详情与设置…" : "设置…" }}</span>
           </button>
           <button class="fm-menu__item" type="button" role="menuitem" :disabled="menuTarget.status === 'uninstalled'" @click="handleCardMenu('logs')">
             <ScrollText :size="13" /><span>日志</span>
@@ -1500,9 +1905,19 @@ onBeforeUnmount(() => {
           <button v-if="updateFor(menuTarget)" class="fm-menu__item" type="button" role="menuitem" :disabled="Boolean(pendingId)" @click="handleCardMenu('update')">
             <CircleArrowUp :size="13" /><span>更新到 {{ updateFor(menuTarget)?.latestVersion }}…</span>
           </button>
+          <template v-if="isExternal(menuTarget)">
+            <div class="fm-menu__sep" role="separator" />
+            <button class="fm-menu__item" type="button" role="menuitem" @click="handleCardMenu('desktop')">
+              <Monitor :size="13" /><span>{{ menuTarget.external?.showOnDesktop ? "从桌面隐藏" : "在桌面显示" }}</span>
+            </button>
+            <button class="fm-menu__item" type="button" role="menuitem" @click="handleCardMenu('hide')">
+              <Eye v-if="menuTarget.external?.hidden" :size="13" /><EyeOff v-else :size="13" />
+              <span>{{ menuTarget.external?.hidden ? "在面板恢复显示" : "从面板隐藏" }}</span>
+            </button>
+          </template>
           <div class="fm-menu__sep" role="separator" />
           <button class="fm-menu__item is-danger" type="button" role="menuitem" :disabled="menuTarget.status === 'uninstalled' || Boolean(pendingId)" @click="handleCardMenu('uninstall')">
-            <Trash2 :size="13" /><span>卸载…</span>
+            <Trash2 :size="13" /><span>{{ isExternal(menuTarget) ? "删除容器…" : "卸载…" }}</span>
           </button>
           <div class="fm-menu__sep" role="separator" />
           <div class="ia-menu__power">
@@ -1554,19 +1969,30 @@ onBeforeUnmount(() => {
               <AppIcon
                 :id="uninstallTarget.appId"
                 :instance="isCustom(uninstallTarget) ? uninstallTarget.id : ''"
-                :src="isCustom(uninstallTarget) ? uninstallTarget.iconUrl || '' : ''"
-                :color="uninstallTarget.custom?.iconColor || ''"
+                :src="appIconSrc(uninstallTarget)"
+                :catalog="appIconUseCatalog(uninstallTarget)"
+                :color="appIconColor(uninstallTarget)"
                 :size="48"
                 :alt="uninstallTarget.name"
               />
             </span>
-            <h2 id="ia-un-title" class="fm-sheet__title">要卸载「{{ uninstallTarget.name }}」吗？</h2>
-            <p id="ia-un-desc" class="fm-sheet__desc">会停止并移除容器。数据目录保留在本机，可手动删除。</p>
+            <h2 id="ia-un-title" class="fm-sheet__title">
+              {{ isExternal(uninstallTarget) ? `要删除外部容器「${uninstallTarget.name}」吗？` : `要卸载「${uninstallTarget.name}」吗？` }}
+            </h2>
+            <p id="ia-un-desc" class="fm-sheet__desc">
+              <template v-if="isExternal(uninstallTarget)">
+                会停止并删除宿主机 Docker 容器（共 {{ uninstallTarget.external?.containerCount || 1 }} 个），数据目录与数据卷保留在本机。如果只是不想显示它，建议使用「从面板隐藏」。
+              </template>
+              <template v-else>
+                会停止并移除容器。数据目录保留在本机，可手动删除。
+              </template>
+            </p>
             <p v-if="uninstallError" class="fm-sheet__error">{{ uninstallError }}</p>
             <div class="fm-sheet__actions">
               <button class="set-btn set-btn--ghost" type="button" :disabled="uninstallBusy" @click="uninstallTarget = null">取消</button>
               <button class="set-btn set-btn--danger" type="button" :disabled="uninstallBusy" @click="runUninstall">
-                {{ uninstallBusy ? "正在卸载…" : "卸载" }}
+                <template v-if="isExternal(uninstallTarget)">{{ uninstallBusy ? "正在删除…" : "删除容器" }}</template>
+                <template v-else>{{ uninstallBusy ? "正在卸载…" : "卸载" }}</template>
               </button>
             </div>
           </div>

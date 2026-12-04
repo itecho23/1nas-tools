@@ -913,6 +913,7 @@ type configPort struct {
 	ContainerPort int    `json:"containerPort"`
 	Protocol      string `json:"protocol"`
 	BindIP        string `json:"bindIp,omitempty"`
+	LoopbackOnly  bool   `json:"loopbackOnly,omitempty"`
 	Extra         bool   `json:"extra,omitempty"`
 }
 

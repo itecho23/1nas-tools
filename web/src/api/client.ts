@@ -382,6 +382,70 @@ export interface InstanceCustomMeta {
   definition?: string;
 }
 
+/** 应用实例来源：内置应用、自定义部署应用、或宿主机无感发现的外部 Docker 容器。 */
+export type InstanceSource = "builtin" | "custom" | "external";
+
+export interface InstanceCapabilities {
+  startStop: boolean;
+  logs: boolean;
+  editConfig: boolean;
+  update: boolean;
+  backup: boolean;
+  remove: boolean;
+}
+
+export interface ExternalContainerRef {
+  id: string;
+  name: string;
+  service: string;
+  image: string;
+  state: string;
+  status: string;
+}
+
+export interface InstanceExternalMeta {
+  kind: "compose" | "container";
+  groupKey: string;
+  defaultName: string;
+  image: string;
+  containerCount: number;
+  containers: ExternalContainerRef[];
+  composeProject?: string;
+  composeWorkingDir?: string;
+  composeFiles?: string[];
+  webUrl?: string;
+  iconColor?: string;
+  showDesktopMode: number;
+  showOnDesktop: boolean;
+  hidden: boolean;
+}
+
+export interface ExternalEnvItem {
+  key: string;
+  value: string;
+  masked?: boolean;
+  container?: string;
+}
+
+export interface ExternalContainerInspect {
+  id: string;
+  name: string;
+  service: string;
+  image: string;
+  state: string;
+  status: string;
+  networkMode?: string;
+  restartPolicy?: string;
+}
+
+export interface ExternalInstancePatch {
+  displayName?: string;
+  webUrl?: string;
+  iconColor?: string;
+  showDesktop?: number;
+  hidden?: boolean;
+}
+
 export interface InstanceDetail {
   id: string;
   appId: string;
@@ -394,16 +458,19 @@ export interface InstanceDetail {
   ports: InstancePort[];
   mounts: InstanceMount[];
   secretKeys: string[];
-  /** builtin（内置应用）或 custom（应用中心直接部署的自定义 Docker 应用）。 */
-  source?: CatalogOrigin;
+  /** builtin（内置应用）、custom（自定义部署）或 external（无感发现的本机外部 Docker）。 */
+  source?: InstanceSource;
   custom?: InstanceCustomMeta;
-  /** 实例图标地址（自定义实例为生成的徽章）。 */
+  external?: InstanceExternalMeta;
+  capabilities?: InstanceCapabilities;
+  /** 实例图标地址（外部容器命中内置目录时返回目录图标，未命中为空走字母徽章）。 */
   iconUrl?: string;
 }
 
 export interface InstanceListResponse {
   instances: InstanceDetail[];
   count: number;
+  hiddenExternalCount?: number;
 }
 
 export type DoctorStatus = "pass" | "warn" | "fail";
@@ -789,12 +856,26 @@ export function uninstallInstance(id: string, csrfToken: string): Promise<TaskAc
   });
 }
 
-export function listInstances(): Promise<InstanceListResponse> {
-  return apiRequest<InstanceListResponse>("/instances");
+export function listInstances(options: { includeHidden?: boolean } = {}): Promise<InstanceListResponse> {
+  const qs = options.includeHidden ? "?includeHidden=1" : "";
+  return apiRequest<InstanceListResponse>(`/instances${qs}`);
 }
 
 export function getInstance(id: string): Promise<InstanceDetail> {
   return apiRequest<InstanceDetail>(`/instances/${encodeURIComponent(id)}`);
+}
+
+/** 更新外部 Docker 容器在面板中的显示偏好（显示名称 / 访问地址 / 桌面显隐 / 面板隐藏）。 */
+export function updateExternalInstance(
+  id: string,
+  body: ExternalInstancePatch,
+  csrfToken: string,
+): Promise<InstanceDetail> {
+  return apiRequest<InstanceDetail>(`/instances/${encodeURIComponent(id)}/external`, {
+    method: "PATCH",
+    body,
+    csrfToken,
+  });
 }
 
 export function createDeployment(
@@ -816,6 +897,7 @@ export interface InstanceConfigPort {
   containerPort: number;
   protocol: string;
   bindIp?: string;
+  loopbackOnly?: boolean;
   extra?: boolean;
 }
 
@@ -831,11 +913,19 @@ export interface InstanceConfigMount {
 export interface InstanceConfig {
   instanceId: string;
   status: string;
+  source?: InstanceSource;
+  readOnly?: boolean;
+  image?: string;
   hostIp: string;
   dataRoot?: string;
   storageRoot?: string;
   ports: InstanceConfigPort[];
   mounts: InstanceConfigMount[];
+  externalEnv?: ExternalEnvItem[];
+  containers?: ExternalContainerInspect[];
+  composeProject?: string;
+  composeWorkingDir?: string;
+  composeFiles?: string[];
 }
 
 export function getInstanceConfig(id: string): Promise<InstanceConfig> {

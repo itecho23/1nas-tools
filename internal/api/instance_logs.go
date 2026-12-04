@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/itecho23/1nas-tools/internal/compose"
+	"github.com/itecho23/1nas-tools/internal/discovery"
 	"github.com/itecho23/1nas-tools/internal/model"
 )
 
@@ -30,6 +31,10 @@ var (
 // GET /api/v1/instances/{id}/logs?service=&tail=&since=
 func (s *Server) handleInstanceLogs(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.PathValue("id"))
+	if discovery.IsExternalID(id) {
+		s.handleExternalInstanceLogs(w, r, id)
+		return
+	}
 	detail, err := s.instances.Get(r.Context(), id)
 	if err != nil {
 		writeInstanceLookupError(w, id, err)

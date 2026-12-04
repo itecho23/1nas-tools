@@ -6,6 +6,7 @@ import { AlertCircle, LayoutGrid, RefreshCw, Search } from "lucide-vue-next";
 import AppIcon from "@/components/AppIcon.vue";
 import WidgetColumn from "@/components/WidgetColumn.vue";
 import type { InstanceDetail } from "@/api/client";
+import { isExternalInstance, resolveInstanceWebTarget, shouldShowOnDesktop } from "@/lib/externalInstances";
 import { catalogState, refreshCatalog } from "@/stores/catalog";
 import { hostState, refreshHostData } from "@/stores/host";
 
@@ -32,6 +33,8 @@ interface DesktopTile {
   iconSrc?: string;
   iconColor?: string;
   custom?: boolean;
+  external?: boolean;
+  useCatalogIcon?: boolean;
   to?: string;
   keywords?: string;
   instance?: InstanceDetail;
@@ -58,7 +61,13 @@ const systemTiles = computed<SystemTile[]>(() => [
     to: "/store",
     keywords: "应用商城 商店",
   },
-  { id: "my-apps", name: "启动台", meta: `${hostState.instances.length} 个实例`, to: "/apps", keywords: "我的应用 实例" },
+  {
+    id: "my-apps",
+    name: "启动台",
+    meta: `${hostState.instances.filter((item) => !item.external?.hidden).length} 个实例`,
+    to: "/apps",
+    keywords: "我的应用 实例 外部容器 docker",
+  },
   { id: "files", name: "访达", meta: "浏览与上传", to: "/files", keywords: "文件 finder" },
   { id: "backup", name: "备份", meta: "配置备份", to: "/backups" },
   { id: "settings", name: "设置", meta: "系统与存储", to: "/settings" },
@@ -73,9 +82,10 @@ function instanceTone(instance: InstanceDetail): DesktopTile["tone"] {
   return "running";
 }
 
-/** 已部署实例：主网格只展示它们；系统入口常驻底部 Dock。 */
-const instanceTiles = computed<DesktopTile[]>(() =>
-  hostState.instances.map((instance) => ({
+function toInstanceTile(instance: InstanceDetail): DesktopTile {
+  const custom = isCustomInstance(instance);
+  const external = isExternalInstance(instance);
+  return {
     key: `instance-${instance.id}`,
     kind: "instance",
     name: instance.name,
@@ -85,10 +95,25 @@ const instanceTiles = computed<DesktopTile[]>(() =>
     appId: instance.appId,
     instanceId: instance.id,
     instance,
-    iconSrc: isCustomInstance(instance) ? instance.iconUrl || "" : "",
-    iconColor: instance.custom?.iconColor || "",
-    custom: isCustomInstance(instance),
-  })),
+    iconSrc: custom || external ? instance.iconUrl || "" : "",
+    iconColor: instance.custom?.iconColor || instance.external?.iconColor || "",
+    custom,
+    external,
+    useCatalogIcon: !external || Boolean(instance.iconUrl),
+    keywords: external ? `${instance.external?.image ?? ""} ${instance.external?.composeProject ?? ""} 外部 docker` : undefined,
+  };
+}
+
+/** 全部未隐藏实例（用于 Spotlight 搜索）。 */
+const allInstanceTiles = computed<DesktopTile[]>(() =>
+  hostState.instances.filter((instance) => !instance.external?.hidden).map(toInstanceTile),
+);
+
+/** 桌面主网格展示的实例：托管实例全部展示；外部容器按规则（有映射端口 / 自定义 URL / 手动开启桌面展示）展示。 */
+const instanceTiles = computed<DesktopTile[]>(() =>
+  hostState.instances
+    .filter((instance) => !instance.external?.hidden && shouldShowOnDesktop(instance))
+    .map(toInstanceTile),
 );
 
 const dockTiles = computed<DesktopTile[]>(() =>
@@ -109,11 +134,11 @@ function matchesKeyword(tile: DesktopTile, kw: string): boolean {
   return `${tile.name} ${tile.meta} ${tile.appId} ${tile.keywords ?? ""}`.toLowerCase().includes(kw);
 }
 
-/** 无关键字：网格只显示实例；有关键字：实例与匹配的系统入口一起出现在结果网格中（Spotlight 行为）。 */
+/** 无关键字：网格只显示桌面实例；有关键字：全部未隐藏实例（含后台外部容器）与系统入口一起搜索。 */
 const filteredTiles = computed(() => {
   const kw = keyword.value;
   if (!kw) return instanceTiles.value;
-  return [...instanceTiles.value, ...dockTiles.value].filter((tile) => matchesKeyword(tile, kw));
+  return [...allInstanceTiles.value, ...dockTiles.value].filter((tile) => matchesKeyword(tile, kw));
 });
 const hasVisibleTiles = computed(() => filteredTiles.value.length > 0);
 /**
@@ -183,12 +208,21 @@ function openTile(tile: DesktopTile) {
 }
 
 function openInstance(instance: InstanceDetail) {
-  const port = instance.ports?.[0];
-  if (!port) {
-    message.info("该实例尚未暴露访问端口");
+  const target = resolveInstanceWebTarget(instance, window.location.hostname);
+  if (target.url) {
+    window.open(target.url, "_blank", "noopener,noreferrer");
     return;
   }
-  window.open(`http://${window.location.hostname}:${port.hostPort}`, "_blank", "noopener,noreferrer");
+  if (target.loopbackOnly && target.port) {
+    message.info(`「${instance.name}」仅监听本机 127.0.0.1:${target.port.hostPort}，已打开启动台详情`);
+    void router.push({ path: "/apps", query: { focus: instance.id } });
+    return;
+  }
+  if (isExternalInstance(instance)) {
+    void router.push({ path: "/apps", query: { focus: instance.id } });
+    return;
+  }
+  message.info("该实例尚未暴露访问端口");
 }
 
 /* ------------------------------------------------------------------
@@ -503,13 +537,15 @@ onBeforeUnmount(() => {
                   <AppIcon
                     :id="tile.appId"
                     :instance="tile.custom ? tile.instanceId || '' : ''"
-                    :src="tile.custom ? tile.iconSrc || '' : ''"
+                    :src="tile.iconSrc || ''"
+                    :catalog="tile.useCatalogIcon !== false"
                     :color="tile.iconColor || ''"
                     :size="64"
                     :alt="tile.name"
                   />
                   <i v-if="tile.tone === 'warning' || tile.tone === 'failed'" class="app-tile__alert" aria-hidden="true" />
                   <i v-if="tile.custom" class="app-tile__badge" title="自定义部署">⌁</i>
+                  <i v-else-if="tile.external" class="app-tile__badge" title="外部 Docker 容器">外</i>
                 </span>
                 <span class="app-tile__name">{{ tile.name }}</span>
               </button>

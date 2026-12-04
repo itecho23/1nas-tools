@@ -18,6 +18,7 @@ import (
 	"github.com/itecho23/1nas-tools/internal/compose"
 	"github.com/itecho23/1nas-tools/internal/config"
 	"github.com/itecho23/1nas-tools/internal/datalayout"
+	"github.com/itecho23/1nas-tools/internal/discovery"
 	"github.com/itecho23/1nas-tools/internal/doctor"
 	"github.com/itecho23/1nas-tools/internal/files"
 	"github.com/itecho23/1nas-tools/internal/host"
@@ -54,6 +55,7 @@ type Options struct {
 	SecretKey []byte
 	Settings  *settings.Service
 	Files     *files.Service
+	Discovery *discovery.Service
 
 	// UpdateRepo is the "owner/repo" GitHub repository the panel was built
 	// from. It derives the default update sources (GitHub Pages + jsDelivr);
@@ -128,10 +130,12 @@ type Server struct {
 	mirrors     *mirror.Prober
 	settingsSvc *settings.Service
 	filesSvc    *files.Service
+	discovery   *discovery.Service
 
-	pendingMu    sync.Mutex
-	instanceMu   sync.Mutex
-	pendingPorts map[string][]ports.Binding
+	pendingMu      sync.Mutex
+	instanceMu     sync.Mutex
+	externalPrefMu sync.Mutex
+	pendingPorts   map[string][]ports.Binding
 
 	installDetection installmode.Detection
 	dockerAPI        installmode.DockerAPI
@@ -241,6 +245,13 @@ func New(opts Options) (*Server, error) {
 		}
 		filesService = created
 	}
+	discoveryService := opts.Discovery
+	if discoveryService == nil {
+		discoveryService = discovery.New(discovery.Options{
+			DockerHost: opts.Config.DockerHost,
+			Now:        now,
+		})
+	}
 	server := &Server{
 		cfg:      opts.Config,
 		store:    opts.Store,
@@ -270,6 +281,7 @@ func New(opts Options) (*Server, error) {
 		mirrors:      mirrors,
 		settingsSvc:  settingsService,
 		filesSvc:     filesService,
+		discovery:    discoveryService,
 		pendingPorts: map[string][]ports.Binding{},
 	}
 	server.selfStore = opts.SelfUpdateStore
@@ -415,6 +427,7 @@ func (s *Server) routes() http.Handler {
 	mux.Handle("GET /api/v1/instances/{id}/icon", s.requireAuth(http.HandlerFunc(s.handleInstanceIcon)))
 	mux.Handle("GET /api/v1/instances/{id}/config", s.requireAuth(http.HandlerFunc(s.handleInstanceConfig)))
 	mux.Handle("PUT /api/v1/instances/{id}/config", s.requireAuth(s.requireCSRF(http.HandlerFunc(s.handleInstanceConfigUpdate))))
+	mux.Handle("PATCH /api/v1/instances/{id}/external", s.requireAuth(s.requireCSRF(http.HandlerFunc(s.handleExternalInstancePatch))))
 	mux.Handle("GET /api/v1/settings", s.requireAuth(http.HandlerFunc(s.handleSettingsGet)))
 	mux.Handle("PATCH /api/v1/settings", s.requireAuth(s.requireCSRF(http.HandlerFunc(s.handleSettingsPatch))))
 	mux.Handle("GET /api/v1/files", s.requireAuth(http.HandlerFunc(s.handleFilesList)))
