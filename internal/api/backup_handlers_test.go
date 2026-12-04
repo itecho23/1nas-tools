@@ -217,11 +217,12 @@ func TestScheduledBackupRunsOncePerSlot(t *testing.T) {
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		backups := u.overview(t).Backups
-		if len(backups) == 1 && backups[0].Reason == backupReasonScheduled {
+		active, _ := server.activeInstanceTask(t.Context(), u.instance.ID)
+		if len(backups) == 1 && backups[0].Reason == backupReasonScheduled && active == nil {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("scheduled backup not created: %+v", backups)
+			t.Fatalf("scheduled backup not finished: %+v active=%v", backups, active)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
