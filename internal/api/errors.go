@@ -85,7 +85,14 @@ func writeError(w http.ResponseWriter, status int, code, message string, details
 const maxJSONBodyBytes int64 = 1 << 20
 
 func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
-	r.Body = http.MaxBytesReader(w, r.Body, maxJSONBodyBytes)
+	return decodeJSONWithLimit(w, r, dst, maxJSONBodyBytes)
+}
+
+func decodeJSONWithLimit(w http.ResponseWriter, r *http.Request, dst any, limit int64) error {
+	if limit <= 0 {
+		limit = maxJSONBodyBytes
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	decoder := json.NewDecoder(r.Body)
 	if err := decoder.Decode(dst); err != nil {
 		return err
@@ -99,9 +106,20 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 // writeDecodeError maps JSON decode failures to the shared error envelope.
 // Oversized bodies get 413/E_PAYLOAD_TOO_LARGE; everything else is a 400.
 func writeDecodeError(w http.ResponseWriter, err error) {
+	writeDecodeErrorWithLimit(w, err, maxJSONBodyBytes)
+}
+
+func writeDecodeErrorWithLimit(w http.ResponseWriter, err error, limit int64) {
 	var maxBytesErr *http.MaxBytesError
 	if errors.As(err, &maxBytesErr) {
-		writeError(w, http.StatusRequestEntityTooLarge, CodePayloadTooLarge, "请求体超过 1MB 限制", map[string]any{"limitBytes": maxJSONBodyBytes})
+		if limit <= 0 {
+			limit = maxJSONBodyBytes
+		}
+		message := "请求体超过大小限制"
+		if limit == maxJSONBodyBytes {
+			message = "请求体超过 1MB 限制"
+		}
+		writeError(w, http.StatusRequestEntityTooLarge, CodePayloadTooLarge, message, map[string]any{"limitBytes": limit})
 		return
 	}
 	writeError(w, http.StatusBadRequest, CodeInvalidRequest, "请求体不是合法的 JSON", nil)

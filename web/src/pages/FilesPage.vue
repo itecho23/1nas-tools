@@ -18,8 +18,11 @@ import {
   ChevronRight,
   Copy,
   Download,
+  Eye,
   File,
   FileArchive,
+  FileCode2,
+  FilePenLine,
   FileText,
   Film,
   Folder,
@@ -58,12 +61,14 @@ import {
   type FileRoot,
   type FileTrashEntry,
 } from "@/api/client";
+import FileEditorModal from "@/components/FileEditorModal.vue";
 import { authState } from "@/stores/auth";
 import WindowControls from "@/components/WindowControls.vue";
 import { useModalKeyboard } from "@/composables/useFocusTrap";
+import { detectFileLanguage, isEditableEntry } from "@/lib/fileEditor";
 import { formatBytes, formatDateTime } from "@/utils/format";
 
-type FileKind = "image" | "video" | "audio" | "archive" | "text" | "other";
+type FileKind = "image" | "video" | "audio" | "archive" | "code" | "text" | "other";
 type ViewMode = "grid" | "list";
 
 const router = useRouter();
@@ -72,6 +77,7 @@ const router = useRouter();
 
 const roots = ref<FileRoot[]>([]);
 const maxUploadBytes = ref(2 * 1024 ** 3);
+const maxEditBytes = ref(2 * 1024 ** 2);
 const rootsLoading = ref(true);
 const rootsError = ref("");
 const activeRootId = ref("");
@@ -145,6 +151,9 @@ const emptyOpen = ref(false);
 const emptyBusy = ref(false);
 const emptyRef = ref<HTMLElement | null>(null);
 
+const editorOpen = ref(false);
+const editorTarget = ref<FileEntry | null>(null);
+
 const trashRoot = computed<FileRoot | null>(() => roots.value.find((root) => root.id === trashRootId.value) ?? null);
 const trashReadOnly = computed(() => trashRoot.value?.mode === "ro");
 
@@ -192,11 +201,14 @@ function folderGlyph(name: string): typeof File | null {
 
 function fileKind(entry: FileEntry): FileKind {
   const extension = entry.name.includes(".") ? entry.name.split(".").pop()!.toLowerCase() : "";
-  if (["png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "bmp", "heic", "tiff"].includes(extension)) return "image";
-  if (["mp4", "mkv", "avi", "mov", "webm", "ts", "m4v", "flv"].includes(extension)) return "video";
+  if (["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "heic", "tiff"].includes(extension)) return "image";
+  if (["mp4", "mkv", "avi", "mov", "webm", "m4v", "flv"].includes(extension)) return "video";
   if (["mp3", "flac", "wav", "m4a", "aac", "ogg", "opus"].includes(extension)) return "audio";
   if (["zip", "tar", "gz", "tgz", "7z", "rar", "xz", "bz2"].includes(extension)) return "archive";
-  if (["txt", "md", "json", "yaml", "yml", "toml", "log", "sh", "go", "ts", "js", "vue", "css", "html", "pdf", "csv", "xml", "ini", "conf"].includes(extension)) return "text";
+  if (isEditableEntry(entry)) {
+    return detectFileLanguage(entry.name).isCode ? "code" : "text";
+  }
+  if (extension === "pdf") return "text";
   return "other";
 }
 
@@ -205,6 +217,7 @@ const KIND_ICONS: Record<FileKind, typeof File> = {
   video: Film,
   audio: Music,
   archive: FileArchive,
+  code: FileCode2,
   text: FileText,
   other: File,
 };
@@ -248,6 +261,7 @@ async function loadRoots() {
     const result = await getFileRoots();
     roots.value = result.roots;
     maxUploadBytes.value = result.maxUploadBytes || 2 * 1024 ** 3;
+    maxEditBytes.value = result.maxEditBytes || 2 * 1024 ** 2;
     if (!result.roots.length) {
       entries.value = [];
       total.value = 0;
@@ -334,9 +348,31 @@ async function refresh() {
   canvas.value?.scrollTo({ top: scrollY.value });
 }
 
+function openEditor(entry: FileEntry) {
+  if (!activeRoot.value || entry.isDir) return;
+  editorTarget.value = entry;
+  editorOpen.value = true;
+}
+
+function closeEditor() {
+  editorOpen.value = false;
+}
+
+async function handleEditorSaved(updated: FileEntry) {
+  const index = entries.value.findIndex((item) => item.path === updated.path);
+  if (index >= 0) {
+    entries.value[index] = { ...entries.value[index], ...updated };
+  }
+  await refresh();
+}
+
 function openEntry(entry: FileEntry) {
   if (entry.isDir) {
     navigate(joinPath(currentPath.value, entry.name));
+    return;
+  }
+  if (isEditableEntry(entry)) {
+    openEditor(entry);
     return;
   }
   downloadEntry(entry);
@@ -379,9 +415,19 @@ const menuTarget = ref<FileEntry | null>(null);
 const menuItems = computed<MenuItem[]>(() => {
   const entry = menuTarget.value;
   if (!entry) return [];
-  const items: MenuItem[] = [
-    entry.isDir ? { key: "open", label: "打开", icon: FolderOpen } : { key: "download", label: "下载", icon: Download },
-  ];
+  const items: MenuItem[] = [];
+  if (entry.isDir) {
+    items.push({ key: "open", label: "打开", icon: FolderOpen });
+  } else {
+    if (isEditableEntry(entry)) {
+      items.push({
+        key: "edit",
+        label: readOnly.value ? "查看内容" : "编辑",
+        icon: readOnly.value ? Eye : FilePenLine,
+      });
+    }
+    items.push({ key: "download", label: "下载", icon: Download });
+  }
   if (!readOnly.value) {
     items.push(
       { key: "rename", label: "重命名…", icon: Pencil, divider: true },
@@ -424,6 +470,7 @@ function handleMenu(key: string) {
   menuOpen.value = false;
   if (!entry) return;
   if (key === "open") openEntry(entry);
+  else if (key === "edit") openEditor(entry);
   else if (key === "download") downloadEntry(entry);
   else if (key === "rename") openRename(entry);
   else if (key === "move") openTransfer("move", entry);
@@ -689,6 +736,7 @@ useModalKeyboard(emptyRef, () => (emptyOpen.value = false));
 const anyOverlayOpen = computed(
   () =>
     menuOpen.value ||
+    editorOpen.value ||
     mkdirOpen.value ||
     renameOpen.value ||
     transferOpen.value ||
@@ -1282,5 +1330,16 @@ void loadRoots();
         </div>
       </div>
     </Transition>
+
+    <!-- 在线文本 / 代码编辑器 -->
+    <FileEditorModal
+      :open="editorOpen"
+      :root="activeRoot"
+      :entry="editorTarget"
+      :max-edit-bytes="maxEditBytes"
+      @close="closeEditor"
+      @saved="handleEditorSaved"
+      @download="downloadEntry"
+    />
   </div>
 </template>

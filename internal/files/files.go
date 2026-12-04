@@ -51,6 +51,7 @@ type Entry struct {
 	Path       string    `json:"path"`
 	Type       string    `json:"type"`
 	IsDir      bool      `json:"isDir"`
+	Editable   bool      `json:"editable"`
 	Size       int64     `json:"size"`
 	Mode       uint32    `json:"mode"`
 	ModifiedAt time.Time `json:"modifiedAt"`
@@ -96,6 +97,7 @@ type rootView struct {
 type Options struct {
 	Roots          func(ctx context.Context) ([]settings.Root, error)
 	MaxUploadBytes int64
+	MaxEditBytes   int64
 	Now            func() time.Time
 }
 
@@ -103,6 +105,7 @@ type Options struct {
 type Service struct {
 	roots          func(ctx context.Context) ([]settings.Root, error)
 	maxUploadBytes int64
+	maxEditBytes   int64
 	now            func() time.Time
 }
 
@@ -115,15 +118,22 @@ func New(opts Options) (*Service, error) {
 	if limit <= 0 {
 		limit = DefaultMaxUploadBytes
 	}
+	editLimit := opts.MaxEditBytes
+	if editLimit <= 0 {
+		editLimit = DefaultMaxEditBytes
+	}
 	now := opts.Now
 	if now == nil {
 		now = time.Now
 	}
-	return &Service{roots: opts.Roots, maxUploadBytes: limit, now: now}, nil
+	return &Service{roots: opts.Roots, maxUploadBytes: limit, maxEditBytes: editLimit, now: now}, nil
 }
 
 // MaxUploadBytes returns the configured per-file upload limit.
 func (s *Service) MaxUploadBytes() int64 { return s.maxUploadBytes }
+
+// MaxEditBytes returns the configured per-file text edit limit.
+func (s *Service) MaxEditBytes() int64 { return s.maxEditBytes }
 
 // MaxUploadBytesFromEnv reads PANEL_MAX_UPLOAD_BYTES, falling back to the
 // 2 GiB default when unset or invalid.
@@ -320,6 +330,7 @@ func entryFromInfo(info os.FileInfo, name, relative string) Entry {
 		Path:       relative,
 		Type:       entryType,
 		IsDir:      info.IsDir(),
+		Editable:   info.Mode().IsRegular() && IsEditableFilename(name),
 		Size:       info.Size(),
 		Mode:       uint32(info.Mode().Perm()),
 		ModifiedAt: info.ModTime().UTC(),

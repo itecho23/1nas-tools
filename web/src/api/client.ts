@@ -1370,6 +1370,7 @@ export interface FileRoot {
 export interface FileRootsResult {
   roots: FileRoot[];
   maxUploadBytes: number;
+  maxEditBytes: number;
 }
 
 export type FileEntryType = "dir" | "file" | "symlink" | "other";
@@ -1379,9 +1380,26 @@ export interface FileEntry {
   path: string;
   type: FileEntryType;
   isDir: boolean;
+  editable?: boolean;
   size: number;
   mode?: number | string;
   modifiedAt?: string;
+}
+
+export interface FileContentResult {
+  root: FileRoot;
+  entry: FileEntry;
+  content: string;
+  version: string;
+  encoding: string;
+  readOnly: boolean;
+  maxBytes: number;
+}
+
+export interface FileSaveResult {
+  saved: boolean;
+  entry: FileEntry;
+  version: string;
 }
 
 export interface FileListResult {
@@ -1432,6 +1450,7 @@ function normalizeFileEntry(item: unknown, parentPath = ""): FileEntry | null {
     path,
     type,
     isDir,
+    editable: typeof record.editable === "boolean" ? record.editable : undefined,
     size: firstNumber(record.size, record.sizeBytes, record.size_bytes),
     mode: typeof record.mode === "number" || typeof record.mode === "string" ? record.mode : undefined,
     modifiedAt:
@@ -1446,7 +1465,11 @@ export async function getFileRoots(): Promise<FileRootsResult> {
   const roots = Array.isArray(rawRoots)
     ? rawRoots.map((item) => normalizeFileRoot(item)).filter((item): item is FileRoot => Boolean(item))
     : [];
-  return { roots, maxUploadBytes: firstNumber(record.maxUploadBytes, record.max_upload_bytes, 2 * 1024 ** 3) };
+  return {
+    roots,
+    maxUploadBytes: firstNumber(record.maxUploadBytes, record.max_upload_bytes, 2 * 1024 ** 3),
+    maxEditBytes: firstNumber(record.maxEditBytes, record.max_edit_bytes, 2 * 1024 ** 2),
+  };
 }
 
 export async function listFiles(rootId: string, path: string): Promise<FileListResult> {
@@ -1549,6 +1572,70 @@ export function backupDownloadUrl(instanceId: string, backupId: string): string 
 export function fileDownloadUrl(rootId: string, path: string): string {
   const query = new URLSearchParams({ root: rootId, path });
   return `${API_BASE}/files/download?${query.toString()}`;
+}
+
+export async function getFileContent(
+  rootId: string,
+  path: string,
+  signal?: AbortSignal,
+): Promise<FileContentResult> {
+  const query = new URLSearchParams({ root: rootId, path });
+  const payload = await apiRequest<unknown>(`/files/content?${query.toString()}`, { signal });
+  const record = asRecord(payload);
+  const root =
+    normalizeFileRoot(record.root, rootId) ?? { id: rootId, label: rootId, path: "", mode: "rw" };
+  const entry =
+    normalizeFileEntry(record.entry) ?? {
+      name: path.split("/").filter(Boolean).pop() || path,
+      path,
+      type: "file",
+      isDir: false,
+      editable: true,
+      size: 0,
+    };
+  return {
+    root,
+    entry,
+    content: typeof record.content === "string" ? record.content : "",
+    version: firstString(record.version),
+    encoding: firstString(record.encoding, "utf-8"),
+    readOnly: firstBool(root.mode === "ro", record.readOnly, record.read_only),
+    maxBytes: firstNumber(record.maxBytes, record.max_bytes, 2 * 1024 ** 2),
+  };
+}
+
+export async function saveFileContent(options: {
+  rootId: string;
+  path: string;
+  content: string;
+  csrfToken: string;
+  expectedVersion?: string;
+}): Promise<FileSaveResult> {
+  const payload = await apiRequest<unknown>("/files/content", {
+    method: "PUT",
+    body: {
+      root: options.rootId,
+      path: options.path,
+      content: options.content,
+      ...(options.expectedVersion ? { expectedVersion: options.expectedVersion } : {}),
+    },
+    csrfToken: options.csrfToken,
+  });
+  const record = asRecord(payload);
+  const entry =
+    normalizeFileEntry(record.entry) ?? {
+      name: options.path.split("/").filter(Boolean).pop() || options.path,
+      path: options.path,
+      type: "file",
+      isDir: false,
+      editable: true,
+      size: 0,
+    };
+  return {
+    saved: firstBool(true, record.saved),
+    entry,
+    version: firstString(record.version),
+  };
 }
 
 function parseUploadError(xhr: XMLHttpRequest): ApiError {

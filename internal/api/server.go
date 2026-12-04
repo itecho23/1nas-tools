@@ -233,6 +233,7 @@ func New(opts Options) (*Server, error) {
 		created, err := files.New(files.Options{
 			Roots:          settingsService.FileRoots,
 			MaxUploadBytes: files.MaxUploadBytesFromEnv(),
+			MaxEditBytes:   files.MaxEditBytesFromEnv(),
 		})
 		if err != nil {
 			return nil, fmt.Errorf("api: 初始化文件服务失败: %w", err)
@@ -419,6 +420,8 @@ func (s *Server) routes() http.Handler {
 	mux.Handle("GET /api/v1/files/roots", s.requireAuth(http.HandlerFunc(s.handleFilesRoots)))
 	mux.Handle("GET /api/v1/files/stat", s.requireAuth(http.HandlerFunc(s.handleFilesStat)))
 	mux.Handle("GET /api/v1/files/download", s.requireAuth(http.HandlerFunc(s.handleFilesDownload)))
+	mux.Handle("GET /api/v1/files/content", s.requireAuth(http.HandlerFunc(s.handleFilesContentGet)))
+	mux.Handle("PUT /api/v1/files/content", s.requireAuth(s.requireCSRF(http.HandlerFunc(s.handleFilesContentPut))))
 	mux.Handle("GET /api/v1/files/trash", s.requireAuth(http.HandlerFunc(s.handleFilesTrashList)))
 	mux.Handle("POST /api/v1/files/upload", s.requireAuth(s.requireCSRF(http.HandlerFunc(s.handleFilesUpload))))
 	mux.Handle("POST /api/v1/files/mkdir", s.requireAuth(s.requireCSRF(http.HandlerFunc(s.handleFilesMkdir))))

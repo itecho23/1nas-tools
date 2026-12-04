@@ -431,6 +431,254 @@ func TestFilesUploadLimitAPI(t *testing.T) {
 	}
 }
 
+func TestFilesEditAPI(t *testing.T) {
+	env := newTestEnv(t, nil)
+	if result := env.doSetup(t, testPassword); result.status != http.StatusCreated {
+		t.Fatalf("setup = %d, body = %s", result.status, result.body)
+	}
+
+	// Unauthenticated requests must be rejected.
+	if res := env.request(t, http.MethodGet, "/api/v1/files/content?root=appdata&path=app.yaml", nil, nil, ""); res.status != http.StatusUnauthorized {
+		t.Fatalf("GET content unauth = %d", res.status)
+	}
+	if res := env.request(t, http.MethodPut, "/api/v1/files/content", map[string]any{"root": "appdata", "path": "app.yaml", "content": "a: 1"}, nil, ""); res.status != http.StatusUnauthorized {
+		t.Fatalf("PUT content unauth = %d", res.status)
+	}
+
+	cookie, csrf := env.login(t)
+	appdata := filepath.Join(env.cfg.HostRoot, "volume1", "app-panel", "appdata")
+	media := filepath.Join(env.cfg.HostRoot, "media")
+	for _, dir := range []string{appdata, media} {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			t.Fatalf("mkdir %s: %v", dir, err)
+		}
+	}
+	patch := env.request(t, http.MethodPatch, "/api/v1/settings", map[string]any{
+		"files": map[string]any{"roots": []map[string]any{
+			{"id": "appdata", "label": "应用数据", "path": "/volume1/app-panel/appdata", "mode": "rw"},
+			{"id": "media", "label": "媒体", "path": "/media", "mode": "ro"},
+		}},
+	}, cookie, csrf)
+	if patch.status != http.StatusOK {
+		t.Fatalf("patch roots = %d, body = %s", patch.status, patch.body)
+	}
+
+	// /files/roots exposes maxEditBytes.
+	var rootsPayload struct {
+		Roots          []settings.Root `json:"roots"`
+		MaxUploadBytes int64           `json:"maxUploadBytes"`
+		MaxEditBytes   int64           `json:"maxEditBytes"`
+	}
+	if err := decodeInto(env.request(t, http.MethodGet, "/api/v1/files/roots", nil, cookie, "").body, &rootsPayload); err != nil {
+		t.Fatalf("decode roots: %v", err)
+	}
+	if rootsPayload.MaxEditBytes <= 0 {
+		t.Fatalf("maxEditBytes = %d, want > 0", rootsPayload.MaxEditBytes)
+	}
+
+	if err := os.WriteFile(filepath.Join(appdata, "config.yaml"), []byte("port: 8080\n"), 0o644); err != nil {
+		t.Fatalf("write config.yaml: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(appdata, "app.json"), []byte(`{"ok":true}`), 0o644); err != nil {
+		t.Fatalf("write app.json: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(appdata, "worker.py"), []byte("x = 1\n"), 0o644); err != nil {
+		t.Fatalf("write worker.py: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(appdata, "notes.txt"), []byte("hello\n"), 0o644); err != nil {
+		t.Fatalf("write notes.txt: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(appdata, "cover.png"), []byte("\x89PNG\r\n\x1a\n\x00"), 0o644); err != nil {
+		t.Fatalf("write cover.png: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(media, "info.txt"), []byte("read only"), 0o644); err != nil {
+		t.Fatalf("write info.txt: %v", err)
+	}
+
+	// List reports editable flag per entry.
+	var listPayload files.ListResult
+	if err := decodeInto(env.request(t, http.MethodGet, "/api/v1/files?root=appdata&path=", nil, cookie, "").body, &listPayload); err != nil {
+		t.Fatalf("decode list: %v", err)
+	}
+	flags := map[string]bool{}
+	for _, entry := range listPayload.Entries {
+		flags[entry.Name] = entry.Editable
+	}
+	for _, name := range []string{"config.yaml", "app.json", "worker.py", "notes.txt"} {
+		if !flags[name] {
+			t.Fatalf("%s editable = false, want true", name)
+		}
+	}
+	if flags["cover.png"] {
+		t.Fatal("cover.png editable = true, want false")
+	}
+
+	// GET /api/v1/files/content returns content, version, and no-store cache header.
+	getRes := env.request(t, http.MethodGet, "/api/v1/files/content?root=appdata&path=config.yaml", nil, cookie, "")
+	if getRes.status != http.StatusOK {
+		t.Fatalf("GET content = %d, body = %s", getRes.status, getRes.body)
+	}
+	if cc := getRes.header.Get("Cache-Control"); !strings.Contains(cc, "no-store") {
+		t.Fatalf("Cache-Control = %q, want no-store", cc)
+	}
+	var contentPayload files.FileContent
+	if err := decodeInto(getRes.body, &contentPayload); err != nil {
+		t.Fatalf("decode content: %v", err)
+	}
+	if contentPayload.Content != "port: 8080\n" || contentPayload.ReadOnly || contentPayload.Version == "" {
+		t.Fatalf("content payload = %+v", contentPayload)
+	}
+
+	// PUT without CSRF is rejected.
+	noCSRF := env.request(t, http.MethodPut, "/api/v1/files/content", map[string]any{
+		"root": "appdata", "path": "config.yaml", "content": "port: 9090\n",
+	}, cookie, "")
+	if noCSRF.status != http.StatusForbidden {
+		t.Fatalf("PUT without csrf = %d", noCSRF.status)
+	}
+	if body := decodeError(t, noCSRF); body.Code != CodeCSRFRequired {
+		t.Fatalf("PUT csrf code = %s", body.Code)
+	}
+
+	// PUT with CSRF and matching version succeeds.
+	putRes := env.request(t, http.MethodPut, "/api/v1/files/content", map[string]any{
+		"root":            "appdata",
+		"path":            "config.yaml",
+		"content":         "port: 9090\n",
+		"expectedVersion": contentPayload.Version,
+	}, cookie, csrf)
+	if putRes.status != http.StatusOK {
+		t.Fatalf("PUT content = %d, body = %s", putRes.status, putRes.body)
+	}
+	var savePayload fileContentSaveResponse
+	if err := decodeInto(putRes.body, &savePayload); err != nil {
+		t.Fatalf("decode save: %v", err)
+	}
+	if !savePayload.Saved || savePayload.Version == "" || savePayload.Version == contentPayload.Version {
+		t.Fatalf("save payload = %+v", savePayload)
+	}
+
+	// Stale version returns 409 E_FILE_CONFLICT.
+	stale := env.request(t, http.MethodPut, "/api/v1/files/content", map[string]any{
+		"root":            "appdata",
+		"path":            "config.yaml",
+		"content":         "port: 7070\n",
+		"expectedVersion": contentPayload.Version,
+	}, cookie, csrf)
+	if stale.status != http.StatusConflict {
+		t.Fatalf("stale PUT = %d, body = %s", stale.status, stale.body)
+	}
+	if body := decodeError(t, stale); body.Code != CodeFileConflict {
+		t.Fatalf("stale PUT code = %s", body.Code)
+	}
+
+	// Force overwrite (no expectedVersion) succeeds.
+	force := env.request(t, http.MethodPut, "/api/v1/files/content", map[string]any{
+		"root":    "appdata",
+		"path":    "config.yaml",
+		"content": "port: 7070\n",
+	}, cookie, csrf)
+	if force.status != http.StatusOK {
+		t.Fatalf("force PUT = %d, body = %s", force.status, force.body)
+	}
+	rawDisk, err := os.ReadFile(filepath.Join(appdata, "config.yaml"))
+	if err != nil || string(rawDisk) != "port: 7070\n" {
+		t.Fatalf("disk content = %q, %v", string(rawDisk), err)
+	}
+
+	// Unsupported file type returns 400.
+	if res := env.request(t, http.MethodGet, "/api/v1/files/content?root=appdata&path=cover.png", nil, cookie, ""); res.status != http.StatusBadRequest {
+		t.Fatalf("GET png content = %d, body = %s", res.status, res.body)
+	}
+
+	// Path traversal returns 400 E_PATH_INVALID.
+	escape := env.request(t, http.MethodGet, "/api/v1/files/content?root=appdata&path=../outside.txt", nil, cookie, "")
+	if escape.status != http.StatusBadRequest {
+		t.Fatalf("escape GET content = %d, body = %s", escape.status, escape.body)
+	}
+	if body := decodeError(t, escape); body.Code != CodePathInvalid {
+		t.Fatalf("escape code = %s", body.Code)
+	}
+
+	// Read-only root allows GET content (readOnly=true) and rejects PUT (403 E_FILES_READ_ONLY).
+	roGet := env.request(t, http.MethodGet, "/api/v1/files/content?root=media&path=info.txt", nil, cookie, "")
+	if roGet.status != http.StatusOK {
+		t.Fatalf("RO GET content = %d, body = %s", roGet.status, roGet.body)
+	}
+	var roPayload files.FileContent
+	if err := decodeInto(roGet.body, &roPayload); err != nil {
+		t.Fatalf("decode ro content: %v", err)
+	}
+	if !roPayload.ReadOnly || roPayload.Content != "read only" {
+		t.Fatalf("ro payload = %+v", roPayload)
+	}
+	roPut := env.request(t, http.MethodPut, "/api/v1/files/content", map[string]any{
+		"root": "media", "path": "info.txt", "content": "nope",
+	}, cookie, csrf)
+	if roPut.status != http.StatusForbidden {
+		t.Fatalf("RO PUT content = %d, body = %s", roPut.status, roPut.body)
+	}
+	if body := decodeError(t, roPut); body.Code != CodeFilesReadOnly {
+		t.Fatalf("RO PUT code = %s", body.Code)
+	}
+
+	// Audit log records files.edit events.
+	var editAudits int
+	if err := env.store.DB().QueryRow("SELECT COUNT(1) FROM audit_events WHERE action = 'files.edit'").Scan(&editAudits); err != nil {
+		t.Fatalf("audit query: %v", err)
+	}
+	if editAudits < 3 {
+		t.Fatalf("expected files.edit audit events, got %d", editAudits)
+	}
+}
+
+func TestFilesEditLimitAPI(t *testing.T) {
+	env := newTestEnvWith(t, nil, func(options *Options) {
+		settingsService, err := settings.New(options.Store, settings.Options{Config: options.Config, Version: "test"})
+		if err != nil {
+			t.Fatalf("settings.New: %v", err)
+		}
+		filesService, err := files.New(files.Options{Roots: settingsService.FileRoots, MaxEditBytes: 16})
+		if err != nil {
+			t.Fatalf("files.New: %v", err)
+		}
+		options.Settings = settingsService
+		options.Files = filesService
+	})
+	if result := env.doSetup(t, testPassword); result.status != http.StatusCreated {
+		t.Fatalf("setup = %d", result.status)
+	}
+	cookie, csrf := env.login(t)
+	appdata := filepath.Join(env.cfg.HostRoot, "volume1", "app-panel", "appdata")
+	if err := os.MkdirAll(appdata, 0o750); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(appdata, "big.txt"), []byte(strings.Repeat("a", 32)), 0o644); err != nil {
+		t.Fatalf("write big.txt: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(appdata, "small.txt"), []byte("ok"), 0o644); err != nil {
+		t.Fatalf("write small.txt: %v", err)
+	}
+
+	getBig := env.request(t, http.MethodGet, "/api/v1/files/content?root=appdata&path=big.txt", nil, cookie, "")
+	if getBig.status != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized GET status = %d, body = %s", getBig.status, getBig.body)
+	}
+	if body := decodeError(t, getBig); body.Code != CodePayloadTooLarge {
+		t.Fatalf("oversized GET code = %s", body.Code)
+	}
+
+	putBig := env.request(t, http.MethodPut, "/api/v1/files/content", map[string]any{
+		"root": "appdata", "path": "small.txt", "content": strings.Repeat("b", 32),
+	}, cookie, csrf)
+	if putBig.status != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized PUT status = %d, body = %s", putBig.status, putBig.body)
+	}
+	if body := decodeError(t, putBig); body.Code != CodePayloadTooLarge {
+		t.Fatalf("oversized PUT code = %s", body.Code)
+	}
+}
+
 // decodeInto decodes a JSON response body into dst.
 func decodeInto(body []byte, dst any) error {
 	return json.Unmarshal(body, dst)

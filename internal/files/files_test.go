@@ -331,6 +331,200 @@ func TestUploadLimit(t *testing.T) {
 	}
 }
 
+func TestIsEditableFilename(t *testing.T) {
+	editable := []string{
+		"notes.txt", "README.md", "config.json", "script.py", "compose.yaml", "app.yml",
+		"settings.toml", "php.ini", "nginx.conf", ".env", ".env.local", "deploy.sh",
+		"main.go", "App.vue", "index.ts", "Dockerfile", "Dockerfile.release", "Makefile",
+		"README", "LICENSE", "config.yaml.example", "settings.json.bak", "app.py.orig",
+		"UPPER.TXT", "data.JSON",
+	}
+	for _, name := range editable {
+		if !IsEditableFilename(name) {
+			t.Errorf("IsEditableFilename(%q) = false, want true", name)
+		}
+	}
+
+	nonEditable := []string{
+		"", ".", "..", "photo.png", "image.jpg", "movie.mp4", "archive.zip", "backup.tar.gz",
+		"doc.pdf", "app.exe", "panel.db", "data.sqlite3", "db.sqlite.bak", "1nas-tools",
+		"font.woff2", "audio.mp3",
+	}
+	for _, name := range nonEditable {
+		if IsEditableFilename(name) {
+			t.Errorf("IsEditableFilename(%q) = true, want false", name)
+		}
+	}
+}
+
+func TestReadAndWriteContent(t *testing.T) {
+	env := newTestFiles(t, 1<<20, true)
+	ctx := context.Background()
+
+	// Seed editable and non-editable files in rootA (rw) and rootB (ro).
+	for name, body := range map[string]string{
+		"note.txt":     "第一行\n第二行\n",
+		"config.json":  "{\"port\":8080}\n",
+		"script.py":    "print('hello')\n",
+		"compose.yaml": "services:\n  web:\n    image: nginx\n",
+	} {
+		if _, err := env.service.Upload(ctx, "a", "", name, strings.NewReader(body), false); err != nil {
+			t.Fatalf("upload %s: %v", name, err)
+		}
+	}
+	if _, err := env.service.Upload(ctx, "a", "", "photo.png", strings.NewReader("\x89PNG\r\n\x1a\n\x00"), false); err != nil {
+		t.Fatalf("upload photo.png: %v", err)
+	}
+	if _, err := env.service.Mkdir(ctx, "a", "sub"); err != nil {
+		t.Fatalf("mkdir sub: %v", err)
+	}
+	if err := os.Chmod(filepath.Join(env.rootA, "script.py"), 0o640); err != nil {
+		t.Fatalf("chmod script.py: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(env.rootB, "readonly.yaml"), []byte("mode: ro\n"), 0o644); err != nil {
+		t.Fatalf("write readonly.yaml: %v", err)
+	}
+
+	list, err := env.service.List(ctx, "a", "")
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	editableByName := map[string]bool{}
+	for _, entry := range list.Entries {
+		editableByName[entry.Name] = entry.Editable
+	}
+	for _, name := range []string{"note.txt", "config.json", "script.py", "compose.yaml"} {
+		if !editableByName[name] {
+			t.Fatalf("entry %s editable = false, want true", name)
+		}
+	}
+	if editableByName["photo.png"] || editableByName["sub"] {
+		t.Fatalf("non-editable entries marked editable: %+v", editableByName)
+	}
+
+	// Read and update script.py, verifying permission preservation and conflict detection.
+	loaded, err := env.service.ReadContent(ctx, "a", "script.py")
+	if err != nil {
+		t.Fatalf("ReadContent: %v", err)
+	}
+	if loaded.Content != "print('hello')\n" || loaded.ReadOnly || loaded.Encoding != "utf-8" || !strings.HasPrefix(loaded.Version, "sha256:") {
+		t.Fatalf("ReadContent = %+v", loaded)
+	}
+
+	saved, err := env.service.WriteContent(ctx, "a", "script.py", "print('updated')\n", loaded.Version)
+	if err != nil {
+		t.Fatalf("WriteContent: %v", err)
+	}
+	if saved.Version == loaded.Version || saved.Entry.Size != int64(len("print('updated')\n")) {
+		t.Fatalf("WriteContent result = %+v", saved)
+	}
+	assertFileContent(t, filepath.Join(env.rootA, "script.py"), "print('updated')\n")
+	info, err := os.Stat(filepath.Join(env.rootA, "script.py"))
+	if err != nil || info.Mode().Perm() != 0o640 {
+		t.Fatalf("script.py mode after save = %v, %v", info, err)
+	}
+
+	// Stale version fails with ErrConflict and leaves disk intact; empty version forces overwrite.
+	if _, err := env.service.WriteContent(ctx, "a", "script.py", "stale\n", loaded.Version); !errors.Is(err, ErrConflict) {
+		t.Fatalf("stale WriteContent err = %v, want ErrConflict", err)
+	}
+	assertFileContent(t, filepath.Join(env.rootA, "script.py"), "print('updated')\n")
+	if _, err := env.service.WriteContent(ctx, "a", "script.py", "forced\n", ""); err != nil {
+		t.Fatalf("forced WriteContent: %v", err)
+	}
+	assertFileContent(t, filepath.Join(env.rootA, "script.py"), "forced\n")
+
+	// Read-only root allows ReadContent (with ReadOnly=true) and rejects WriteContent.
+	roContent, err := env.service.ReadContent(ctx, "b", "readonly.yaml")
+	if err != nil {
+		t.Fatalf("ReadContent ro: %v", err)
+	}
+	if !roContent.ReadOnly || roContent.Content != "mode: ro\n" {
+		t.Fatalf("ro ReadContent = %+v", roContent)
+	}
+	if _, err := env.service.WriteContent(ctx, "b", "readonly.yaml", "mode: rw\n", roContent.Version); !errors.Is(err, ErrReadOnly) {
+		t.Fatalf("WriteContent ro err = %v, want ErrReadOnly", err)
+	}
+
+	// Reject directories, unsupported extensions, binary/non-UTF-8 content, and escaping symlinks.
+	if _, err := env.service.ReadContent(ctx, "a", "sub"); !errors.Is(err, ErrInvalidPath) {
+		t.Fatalf("ReadContent dir err = %v", err)
+	}
+	if _, err := env.service.ReadContent(ctx, "a", "photo.png"); !errors.Is(err, ErrUnsupported) {
+		t.Fatalf("ReadContent png err = %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(env.rootA, "binary.txt"), []byte("abc\x00def"), 0o644); err != nil {
+		t.Fatalf("write binary.txt: %v", err)
+	}
+	if _, err := env.service.ReadContent(ctx, "a", "binary.txt"); !errors.Is(err, ErrUnsupported) {
+		t.Fatalf("ReadContent binary txt err = %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(env.rootA, "latin.txt"), []byte{0xff, 0xfe, 0xfd}, 0o644); err != nil {
+		t.Fatalf("write latin.txt: %v", err)
+	}
+	if _, err := env.service.ReadContent(ctx, "a", "latin.txt"); !errors.Is(err, ErrUnsupported) {
+		t.Fatalf("ReadContent non-utf8 txt err = %v", err)
+	}
+	if _, err := env.service.WriteContent(ctx, "a", "note.txt", "bad\x00data", ""); !errors.Is(err, ErrUnsupported) {
+		t.Fatalf("WriteContent NUL err = %v", err)
+	}
+
+	// Symlink inside root pointing to non-editable binary must be rejected.
+	if err := os.Symlink(filepath.Join(env.rootA, "photo.png"), filepath.Join(env.rootA, "disguised.txt")); err != nil {
+		t.Fatalf("symlink disguised.txt: %v", err)
+	}
+	if _, err := env.service.ReadContent(ctx, "a", "disguised.txt"); !errors.Is(err, ErrUnsupported) {
+		t.Fatalf("ReadContent symlink to png err = %v", err)
+	}
+
+	// Escaping symlink must be rejected on both read and write.
+	outside := filepath.Join(t.TempDir(), "outside.txt")
+	if err := os.WriteFile(outside, []byte("secret"), 0o600); err != nil {
+		t.Fatalf("write outside: %v", err)
+	}
+	if err := os.Symlink(outside, filepath.Join(env.rootA, "escape.txt")); err != nil {
+		t.Fatalf("symlink escape.txt: %v", err)
+	}
+	if _, err := env.service.ReadContent(ctx, "a", "escape.txt"); !errors.Is(err, ErrPathEscape) {
+		t.Fatalf("ReadContent escape err = %v", err)
+	}
+	if _, err := env.service.WriteContent(ctx, "a", "escape.txt", "pwned", ""); !errors.Is(err, ErrPathEscape) {
+		t.Fatalf("WriteContent escape err = %v", err)
+	}
+}
+
+func TestEditSizeLimit(t *testing.T) {
+	rootA := filepath.Join(t.TempDir(), "root-a")
+	if err := os.MkdirAll(rootA, 0o750); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	svc, err := New(Options{
+		Roots: func(context.Context) ([]settings.Root, error) {
+			return []settings.Root{{ID: "a", Label: "A", Path: "/root-a", Mode: settings.ModeReadWrite, MountedPath: rootA}}, nil
+		},
+		MaxEditBytes: 12,
+	})
+	if err != nil {
+		t.Fatalf("files.New: %v", err)
+	}
+	ctx := context.Background()
+	if err := os.WriteFile(filepath.Join(rootA, "small.txt"), []byte("hello"), 0o644); err != nil {
+		t.Fatalf("write small: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(rootA, "big.txt"), []byte("0123456789abcdef"), 0o644); err != nil {
+		t.Fatalf("write big: %v", err)
+	}
+	if _, err := svc.ReadContent(ctx, "a", "big.txt"); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("ReadContent oversized err = %v, want ErrTooLarge", err)
+	}
+	if _, err := svc.WriteContent(ctx, "a", "small.txt", "0123456789abcdef", ""); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("WriteContent oversized err = %v, want ErrTooLarge", err)
+	}
+	if _, err := svc.WriteContent(ctx, "a", "small.txt", "0123456789ab", ""); err != nil {
+		t.Fatalf("WriteContent at limit: %v", err)
+	}
+}
+
 func assertFileContent(t *testing.T, path, expected string) {
 	t.Helper()
 	body, err := os.ReadFile(path)

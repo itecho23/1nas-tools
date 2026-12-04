@@ -18,10 +18,17 @@ import (
 type filesRootsResponse struct {
 	Roots          []settings.Root `json:"roots"`
 	MaxUploadBytes int64           `json:"maxUploadBytes"`
+	MaxEditBytes   int64           `json:"maxEditBytes"`
 }
 
 type fileEntryResponse struct {
 	Entry files.Entry `json:"entry"`
+}
+
+type fileContentSaveResponse struct {
+	Saved   bool        `json:"saved"`
+	Entry   files.Entry `json:"entry"`
+	Version string      `json:"version"`
 }
 
 type fileUploadItem struct {
@@ -83,13 +90,24 @@ type fileEmptyTrashRequest struct {
 	Confirm bool   `json:"confirm"`
 }
 
+type fileContentUpdateRequest struct {
+	Root            string `json:"root"`
+	Path            string `json:"path"`
+	Content         string `json:"content"`
+	ExpectedVersion string `json:"expectedVersion"`
+}
+
 func (s *Server) handleFilesRoots(w http.ResponseWriter, r *http.Request) {
 	roots, err := s.settingsSvc.FileRoots(r.Context())
 	if err != nil {
 		writeFilesError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, filesRootsResponse{Roots: roots, MaxUploadBytes: s.filesSvc.MaxUploadBytes()})
+	writeJSON(w, http.StatusOK, filesRootsResponse{
+		Roots:          roots,
+		MaxUploadBytes: s.filesSvc.MaxUploadBytes(),
+		MaxEditBytes:   s.filesSvc.MaxEditBytes(),
+	})
 }
 
 func (s *Server) handleFilesList(w http.ResponseWriter, r *http.Request) {
@@ -134,6 +152,43 @@ func (s *Server) handleFilesDownload(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditRequest(r, "files.download", auditFileTarget(rootID, relative), "success", "")
 	http.ServeContent(w, r, filename, info.ModTime(), file)
+}
+
+func (s *Server) handleFilesContentGet(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	result, err := s.filesSvc.ReadContent(r.Context(), query.Get("root"), query.Get("path"))
+	if err != nil {
+		writeFilesError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, result)
+}
+
+func (s *Server) handleFilesContentPut(w http.ResponseWriter, r *http.Request) {
+	editLimit := s.filesSvc.MaxEditBytes()
+	const maxEditBodyCap int64 = 64 << 20
+	bodyLimit := maxJSONBodyBytes
+	if editLimit > 0 {
+		if editLimit > maxEditBodyCap/3 {
+			bodyLimit = maxEditBodyCap
+		} else if candidate := editLimit*3 + (64 << 10); candidate > bodyLimit {
+			bodyLimit = candidate
+		}
+	}
+	var req fileContentUpdateRequest
+	if err := decodeJSONWithLimit(w, r, &req, bodyLimit); err != nil {
+		writeDecodeErrorWithLimit(w, err, editLimit)
+		return
+	}
+	result, err := s.filesSvc.WriteContent(r.Context(), req.Root, req.Path, req.Content, req.ExpectedVersion)
+	if err != nil {
+		s.auditRequest(r, "files.edit", auditFileTarget(req.Root, req.Path), "failure", err.Error())
+		writeFilesError(w, err)
+		return
+	}
+	s.auditRequest(r, "files.edit", auditFileTarget(req.Root, result.Entry.Path), "success", fmt.Sprintf("size=%d", result.Entry.Size))
+	writeJSON(w, http.StatusOK, fileContentSaveResponse{Saved: true, Entry: result.Entry, Version: result.Version})
 }
 
 func (s *Server) handleFilesUpload(w http.ResponseWriter, r *http.Request) {
