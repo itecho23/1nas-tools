@@ -95,18 +95,22 @@ type rootView struct {
 
 // Options configures the file service.
 type Options struct {
-	Roots          func(ctx context.Context) ([]settings.Root, error)
-	MaxUploadBytes int64
-	MaxEditBytes   int64
-	Now            func() time.Time
+	Roots             func(ctx context.Context) ([]settings.Root, error)
+	MaxUploadBytes    int64
+	MaxEditBytes      int64
+	MaxArchiveBytes   int64
+	MaxArchiveEntries int
+	Now               func() time.Time
 }
 
 // Service implements allowlist-confined file operations.
 type Service struct {
-	roots          func(ctx context.Context) ([]settings.Root, error)
-	maxUploadBytes int64
-	maxEditBytes   int64
-	now            func() time.Time
+	roots             func(ctx context.Context) ([]settings.Root, error)
+	maxUploadBytes    int64
+	maxEditBytes      int64
+	maxArchiveBytes   int64
+	maxArchiveEntries int
+	now               func() time.Time
 }
 
 // New creates a file service.
@@ -122,11 +126,26 @@ func New(opts Options) (*Service, error) {
 	if editLimit <= 0 {
 		editLimit = DefaultMaxEditBytes
 	}
+	archiveLimit := opts.MaxArchiveBytes
+	if archiveLimit <= 0 {
+		archiveLimit = DefaultMaxArchiveBytes
+	}
+	archiveEntries := opts.MaxArchiveEntries
+	if archiveEntries <= 0 {
+		archiveEntries = DefaultMaxArchiveEntries
+	}
 	now := opts.Now
 	if now == nil {
 		now = time.Now
 	}
-	return &Service{roots: opts.Roots, maxUploadBytes: limit, maxEditBytes: editLimit, now: now}, nil
+	return &Service{
+		roots:             opts.Roots,
+		maxUploadBytes:    limit,
+		maxEditBytes:      editLimit,
+		maxArchiveBytes:   archiveLimit,
+		maxArchiveEntries: archiveEntries,
+		now:               now,
+	}, nil
 }
 
 // MaxUploadBytes returns the configured per-file upload limit.
@@ -134,6 +153,9 @@ func (s *Service) MaxUploadBytes() int64 { return s.maxUploadBytes }
 
 // MaxEditBytes returns the configured per-file text edit limit.
 func (s *Service) MaxEditBytes() int64 { return s.maxEditBytes }
+
+// MaxArchiveBytes returns the configured uncompressed byte limit for archive operations.
+func (s *Service) MaxArchiveBytes() int64 { return s.maxArchiveBytes }
 
 // MaxUploadBytesFromEnv reads PANEL_MAX_UPLOAD_BYTES, falling back to the
 // 2 GiB default when unset or invalid.

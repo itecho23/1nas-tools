@@ -64,6 +64,40 @@ type filePathRequest struct {
 	Path string `json:"path"`
 }
 
+type fileCreateRequest struct {
+	Root    string `json:"root"`
+	Path    string `json:"path"`
+	Content string `json:"content"`
+}
+
+type fileCompressRequest struct {
+	Root      string   `json:"root"`
+	Paths     []string `json:"paths"`
+	Target    string   `json:"target"`
+	Overwrite bool     `json:"overwrite"`
+}
+
+type fileExtractRequest struct {
+	Root      string `json:"root"`
+	Path      string `json:"path"`
+	TargetDir string `json:"targetDir"`
+	Overwrite bool   `json:"overwrite"`
+}
+
+type fileCompressResponse struct {
+	Compressed bool        `json:"compressed"`
+	Entry      files.Entry `json:"entry"`
+	FileCount  int         `json:"fileCount"`
+	TotalBytes int64       `json:"totalBytes"`
+}
+
+type fileExtractResponse struct {
+	Extracted  bool   `json:"extracted"`
+	TargetDir  string `json:"targetDir"`
+	FileCount  int    `json:"fileCount"`
+	TotalBytes int64  `json:"totalBytes"`
+}
+
 type fileRenameRequest struct {
 	Root    string `json:"root"`
 	Path    string `json:"path"`
@@ -147,11 +181,39 @@ func (s *Server) handleFilesDownload(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Disposition", disposition)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "no-store")
 	if contentType := mime.TypeByExtension(filepath.Ext(filename)); contentType != "" {
 		w.Header().Set("Content-Type", contentType)
 	}
 	s.auditRequest(r, "files.download", auditFileTarget(rootID, relative), "success", "")
 	http.ServeContent(w, r, filename, info.ModTime(), file)
+}
+
+func (s *Server) handleFilesDownloadZip(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	rootID := query.Get("root")
+	rawPaths := query["path"]
+	requestedName := query.Get("name")
+	plan, err := s.filesSvc.PrepareZipStream(r.Context(), rootID, rawPaths, requestedName)
+	if err != nil {
+		writeFilesError(w, err)
+		return
+	}
+	disposition := mime.FormatMediaType("attachment", map[string]string{"filename": plan.Filename})
+	if disposition == "" {
+		disposition = "attachment"
+	}
+	w.Header().Set("Content-Disposition", disposition)
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "no-store")
+	fileCount, totalBytes, err := plan.WriteTo(r.Context(), w)
+	if err != nil {
+		s.logger.Warn("stream zip download interrupted", "root", rootID, "filename", plan.Filename, "error", err)
+		s.auditRequest(r, "files.download_zip", auditFileTarget(rootID, plan.Filename), "failure", err.Error())
+		return
+	}
+	s.auditRequest(r, "files.download_zip", auditFileTarget(rootID, plan.Filename), "success", fmt.Sprintf("files=%d bytes=%d", fileCount, totalBytes))
 }
 
 func (s *Server) handleFilesContentGet(w http.ResponseWriter, r *http.Request) {
@@ -285,6 +347,72 @@ func (s *Server) handleFilesMkdir(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditRequest(r, "files.mkdir", auditFileTarget(req.Root, entry.Path), "success", "")
 	writeJSON(w, http.StatusCreated, fileEntryResponse{Entry: *entry})
+}
+
+func (s *Server) handleFilesCreate(w http.ResponseWriter, r *http.Request) {
+	var req fileCreateRequest
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeDecodeError(w, err)
+		return
+	}
+	entry, err := s.filesSvc.CreateFile(r.Context(), req.Root, req.Path, req.Content)
+	if err != nil {
+		s.auditRequest(r, "files.create", auditFileTarget(req.Root, req.Path), "failure", err.Error())
+		writeFilesError(w, err)
+		return
+	}
+	s.auditRequest(r, "files.create", auditFileTarget(req.Root, entry.Path), "success", fmt.Sprintf("size=%d", entry.Size))
+	writeJSON(w, http.StatusCreated, fileEntryResponse{Entry: *entry})
+}
+
+func (s *Server) handleFilesCompress(w http.ResponseWriter, r *http.Request) {
+	var req fileCompressRequest
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeDecodeError(w, err)
+		return
+	}
+	result, err := s.filesSvc.Compress(r.Context(), req.Root, files.CompressOptions{
+		Paths:     req.Paths,
+		Target:    req.Target,
+		Overwrite: req.Overwrite,
+	})
+	if err != nil {
+		s.auditRequest(r, "files.compress", auditFileTarget(req.Root, req.Target), "failure", err.Error())
+		writeFilesError(w, err)
+		return
+	}
+	s.auditRequest(r, "files.compress", auditFileTarget(req.Root, result.Entry.Path), "success", fmt.Sprintf("files=%d bytes=%d", result.FileCount, result.TotalBytes))
+	writeJSON(w, http.StatusCreated, fileCompressResponse{
+		Compressed: true,
+		Entry:      result.Entry,
+		FileCount:  result.FileCount,
+		TotalBytes: result.TotalBytes,
+	})
+}
+
+func (s *Server) handleFilesExtract(w http.ResponseWriter, r *http.Request) {
+	var req fileExtractRequest
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeDecodeError(w, err)
+		return
+	}
+	result, err := s.filesSvc.Extract(r.Context(), req.Root, files.ExtractOptions{
+		Path:      req.Path,
+		TargetDir: req.TargetDir,
+		Overwrite: req.Overwrite,
+	})
+	if err != nil {
+		s.auditRequest(r, "files.extract", auditFileTarget(req.Root, req.Path), "failure", err.Error())
+		writeFilesError(w, err)
+		return
+	}
+	s.auditRequest(r, "files.extract", auditFileTarget(req.Root, req.Path), "success", fmt.Sprintf("target=%s files=%d bytes=%d", result.TargetDir, result.FileCount, result.TotalBytes))
+	writeJSON(w, http.StatusOK, fileExtractResponse{
+		Extracted:  true,
+		TargetDir:  result.TargetDir,
+		FileCount:  result.FileCount,
+		TotalBytes: result.TotalBytes,
+	})
 }
 
 func (s *Server) handleFilesRename(w http.ResponseWriter, r *http.Request) {

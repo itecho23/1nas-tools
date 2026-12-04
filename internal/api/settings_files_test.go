@@ -1,8 +1,10 @@
 package api
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -682,4 +684,167 @@ func TestFilesEditLimitAPI(t *testing.T) {
 // decodeInto decodes a JSON response body into dst.
 func decodeInto(body []byte, dst any) error {
 	return json.Unmarshal(body, dst)
+}
+
+func TestFilesCreateCompressExtractAPI(t *testing.T) {
+	env := newTestEnv(t, nil)
+	if result := env.doSetup(t, testPassword); result.status != http.StatusCreated {
+		t.Fatalf("setup = %d", result.status)
+	}
+	cookie, csrf := env.login(t)
+
+	appdata := filepath.Join(env.cfg.HostRoot, "volume1", "app-panel", "appdata")
+	media := filepath.Join(env.cfg.HostRoot, "media")
+	for _, dir := range []string{appdata, media} {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			t.Fatalf("mkdir %s: %v", dir, err)
+		}
+	}
+	patch := env.request(t, http.MethodPatch, "/api/v1/settings", map[string]any{
+		"files": map[string]any{"roots": []map[string]any{
+			{"id": "appdata", "label": "应用数据", "path": "/volume1/app-panel/appdata", "mode": "rw"},
+			{"id": "media", "label": "媒体", "path": "/media", "mode": "ro"},
+		}},
+	}, cookie, csrf)
+	if patch.status != http.StatusOK {
+		t.Fatalf("patch roots = %d, body = %s", patch.status, patch.body)
+	}
+
+	// POST /api/v1/files/create requires CSRF and creates an editable file.
+	noCSRF := env.request(t, http.MethodPost, "/api/v1/files/create", map[string]any{
+		"root": "appdata", "path": "service.yaml",
+	}, cookie, "")
+	if noCSRF.status != http.StatusForbidden {
+		t.Fatalf("create without csrf = %d", noCSRF.status)
+	}
+
+	createRes := env.request(t, http.MethodPost, "/api/v1/files/create", map[string]any{
+		"root": "appdata", "path": "service.yaml", "content": "name: demo\n",
+	}, cookie, csrf)
+	if createRes.status != http.StatusCreated {
+		t.Fatalf("create file = %d, body = %s", createRes.status, createRes.body)
+	}
+	var createdPayload fileEntryResponse
+	if err := decodeInto(createRes.body, &createdPayload); err != nil {
+		t.Fatalf("decode create: %v", err)
+	}
+	if createdPayload.Entry.Name != "service.yaml" || !createdPayload.Entry.Editable || createdPayload.Entry.Size != 11 {
+		t.Fatalf("created entry = %+v", createdPayload.Entry)
+	}
+
+	// Duplicate create returns 409.
+	dupCreate := env.request(t, http.MethodPost, "/api/v1/files/create", map[string]any{
+		"root": "appdata", "path": "service.yaml",
+	}, cookie, csrf)
+	if dupCreate.status != http.StatusConflict {
+		t.Fatalf("dup create = %d, body = %s", dupCreate.status, dupCreate.body)
+	}
+
+	// Create folder + nested file for multi-item compression.
+	if res := env.request(t, http.MethodPost, "/api/v1/files/mkdir", map[string]any{
+		"root": "appdata", "path": "scripts",
+	}, cookie, csrf); res.status != http.StatusCreated {
+		t.Fatalf("mkdir scripts = %d, body = %s", res.status, res.body)
+	}
+	if res := env.request(t, http.MethodPost, "/api/v1/files/create", map[string]any{
+		"root": "appdata", "path": "scripts/run.py", "content": "print(42)\n",
+	}, cookie, csrf); res.status != http.StatusCreated {
+		t.Fatalf("create run.py = %d, body = %s", res.status, res.body)
+	}
+
+	// Single-file download sends attachment disposition & no-store header (in-page download).
+	dl := env.request(t, http.MethodGet, "/api/v1/files/download?root=appdata&path=service.yaml", nil, cookie, "")
+	if dl.status != http.StatusOK {
+		t.Fatalf("download = %d, body = %s", dl.status, dl.body)
+	}
+	if cd := dl.header.Get("Content-Disposition"); !strings.HasPrefix(cd, "attachment") {
+		t.Fatalf("Content-Disposition = %q, want attachment", cd)
+	}
+	if cc := dl.header.Get("Cache-Control"); !strings.Contains(cc, "no-store") {
+		t.Fatalf("Cache-Control = %q, want no-store", cc)
+	}
+
+	// POST /api/v1/files/compress packs multiple items (file + folder).
+	compressRes := env.request(t, http.MethodPost, "/api/v1/files/compress", map[string]any{
+		"root":   "appdata",
+		"paths":  []string{"service.yaml", "scripts"},
+		"target": "pack.zip",
+	}, cookie, csrf)
+	if compressRes.status != http.StatusCreated {
+		t.Fatalf("compress = %d, body = %s", compressRes.status, compressRes.body)
+	}
+	var compressPayload fileCompressResponse
+	if err := decodeInto(compressRes.body, &compressPayload); err != nil {
+		t.Fatalf("decode compress: %v", err)
+	}
+	if !compressPayload.Compressed || compressPayload.Entry.Name != "pack.zip" || compressPayload.FileCount != 2 {
+		t.Fatalf("compress payload = %+v", compressPayload)
+	}
+
+	// GET /api/v1/files/download-zip streams multi-file ZIP directly with attachment header.
+	dlZip := env.request(t, http.MethodGet, "/api/v1/files/download-zip?root=appdata&path=service.yaml&path=scripts&name=multi.zip", nil, cookie, "")
+	if dlZip.status != http.StatusOK {
+		t.Fatalf("download-zip = %d, body = %s", dlZip.status, dlZip.body)
+	}
+	if ct := dlZip.header.Get("Content-Type"); ct != "application/zip" {
+		t.Fatalf("download-zip Content-Type = %q, want application/zip", ct)
+	}
+	if cd := dlZip.header.Get("Content-Disposition"); !strings.HasPrefix(cd, "attachment") {
+		t.Fatalf("download-zip Content-Disposition = %q", cd)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(dlZip.body), int64(len(dlZip.body)))
+	if err != nil {
+		t.Fatalf("invalid streamed zip: %v", err)
+	}
+	entries := map[string]string{}
+	for _, f := range zr.File {
+		if f.FileInfo().IsDir() {
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatalf("open entry %s: %v", f.Name, err)
+		}
+		body, _ := io.ReadAll(rc)
+		_ = rc.Close()
+		entries[f.Name] = string(body)
+	}
+	if entries["service.yaml"] != "name: demo\n" || entries["scripts/run.py"] != "print(42)\n" {
+		t.Fatalf("streamed zip entries = %+v", entries)
+	}
+
+	// POST /api/v1/files/extract unpacks pack.zip into extracted/ and verifies via content API.
+	extractRes := env.request(t, http.MethodPost, "/api/v1/files/extract", map[string]any{
+		"root":      "appdata",
+		"path":      "pack.zip",
+		"targetDir": "extracted",
+	}, cookie, csrf)
+	if extractRes.status != http.StatusOK {
+		t.Fatalf("extract = %d, body = %s", extractRes.status, extractRes.body)
+	}
+	var extractPayload fileExtractResponse
+	if err := decodeInto(extractRes.body, &extractPayload); err != nil {
+		t.Fatalf("decode extract: %v", err)
+	}
+	if !extractPayload.Extracted || extractPayload.TargetDir != "extracted" || extractPayload.FileCount != 2 {
+		t.Fatalf("extract payload = %+v", extractPayload)
+	}
+	readBack := env.request(t, http.MethodGet, "/api/v1/files/content?root=appdata&path=extracted/scripts/run.py", nil, cookie, "")
+	if readBack.status != http.StatusOK || !strings.Contains(string(readBack.body), "print(42)") {
+		t.Fatalf("read extracted file = %d, body = %s", readBack.status, readBack.body)
+	}
+
+	// Read-only root blocks create/compress/extract (403) while allowing download-zip (200).
+	if err := os.WriteFile(filepath.Join(media, "readme.txt"), []byte("ro"), 0o644); err != nil {
+		t.Fatalf("write ro readme: %v", err)
+	}
+	if res := env.request(t, http.MethodPost, "/api/v1/files/create", map[string]any{"root": "media", "path": "a.txt"}, cookie, csrf); res.status != http.StatusForbidden {
+		t.Fatalf("RO create = %d", res.status)
+	}
+	if res := env.request(t, http.MethodPost, "/api/v1/files/compress", map[string]any{"root": "media", "paths": []string{"readme.txt"}, "target": "a.zip"}, cookie, csrf); res.status != http.StatusForbidden {
+		t.Fatalf("RO compress = %d", res.status)
+	}
+	if res := env.request(t, http.MethodGet, "/api/v1/files/download-zip?root=media&path=readme.txt", nil, cookie, ""); res.status != http.StatusOK {
+		t.Fatalf("RO download-zip = %d, body = %s", res.status, res.body)
+	}
 }

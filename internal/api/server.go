@@ -231,9 +231,10 @@ func New(opts Options) (*Server, error) {
 	filesService := opts.Files
 	if filesService == nil {
 		created, err := files.New(files.Options{
-			Roots:          settingsService.FileRoots,
-			MaxUploadBytes: files.MaxUploadBytesFromEnv(),
-			MaxEditBytes:   files.MaxEditBytesFromEnv(),
+			Roots:           settingsService.FileRoots,
+			MaxUploadBytes:  files.MaxUploadBytesFromEnv(),
+			MaxEditBytes:    files.MaxEditBytesFromEnv(),
+			MaxArchiveBytes: files.MaxArchiveBytesFromEnv(),
 		})
 		if err != nil {
 			return nil, fmt.Errorf("api: 初始化文件服务失败: %w", err)
@@ -420,11 +421,15 @@ func (s *Server) routes() http.Handler {
 	mux.Handle("GET /api/v1/files/roots", s.requireAuth(http.HandlerFunc(s.handleFilesRoots)))
 	mux.Handle("GET /api/v1/files/stat", s.requireAuth(http.HandlerFunc(s.handleFilesStat)))
 	mux.Handle("GET /api/v1/files/download", s.requireAuth(http.HandlerFunc(s.handleFilesDownload)))
+	mux.Handle("GET /api/v1/files/download-zip", s.requireAuth(http.HandlerFunc(s.handleFilesDownloadZip)))
 	mux.Handle("GET /api/v1/files/content", s.requireAuth(http.HandlerFunc(s.handleFilesContentGet)))
 	mux.Handle("PUT /api/v1/files/content", s.requireAuth(s.requireCSRF(http.HandlerFunc(s.handleFilesContentPut))))
 	mux.Handle("GET /api/v1/files/trash", s.requireAuth(http.HandlerFunc(s.handleFilesTrashList)))
 	mux.Handle("POST /api/v1/files/upload", s.requireAuth(s.requireCSRF(http.HandlerFunc(s.handleFilesUpload))))
 	mux.Handle("POST /api/v1/files/mkdir", s.requireAuth(s.requireCSRF(http.HandlerFunc(s.handleFilesMkdir))))
+	mux.Handle("POST /api/v1/files/create", s.requireAuth(s.requireCSRF(http.HandlerFunc(s.handleFilesCreate))))
+	mux.Handle("POST /api/v1/files/compress", s.requireAuth(s.requireCSRF(http.HandlerFunc(s.handleFilesCompress))))
+	mux.Handle("POST /api/v1/files/extract", s.requireAuth(s.requireCSRF(http.HandlerFunc(s.handleFilesExtract))))
 	mux.Handle("PATCH /api/v1/files/rename", s.requireAuth(s.requireCSRF(http.HandlerFunc(s.handleFilesRename))))
 	mux.Handle("POST /api/v1/files/move", s.requireAuth(s.requireCSRF(http.HandlerFunc(s.handleFilesMove))))
 	mux.Handle("POST /api/v1/files/copy", s.requireAuth(s.requireCSRF(http.HandlerFunc(s.handleFilesCopy))))

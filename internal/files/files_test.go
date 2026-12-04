@@ -1,8 +1,11 @@
 package files
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -533,5 +536,285 @@ func assertFileContent(t *testing.T, path, expected string) {
 	}
 	if string(body) != expected {
 		t.Fatalf("content of %s = %q, want %q", path, string(body), expected)
+	}
+}
+
+func TestCreateFile(t *testing.T) {
+	env := newTestFiles(t, 1<<20, true)
+	ctx := context.Background()
+
+	if _, err := env.service.Mkdir(ctx, "a", "configs"); err != nil {
+		t.Fatalf("Mkdir: %v", err)
+	}
+
+	// Create empty editable file.
+	entry, err := env.service.CreateFile(ctx, "a", "configs/app.yaml", "")
+	if err != nil {
+		t.Fatalf("CreateFile empty: %v", err)
+	}
+	if entry.Name != "app.yaml" || entry.Path != "configs/app.yaml" || entry.IsDir || !entry.Editable || entry.Size != 0 {
+		t.Fatalf("created entry = %+v", entry)
+	}
+
+	// Create file with initial UTF-8 content.
+	withBody, err := env.service.CreateFile(ctx, "a", "notes.txt", "hello\n")
+	if err != nil {
+		t.Fatalf("CreateFile with body: %v", err)
+	}
+	if withBody.Size != 6 {
+		t.Fatalf("withBody.Size = %d, want 6", withBody.Size)
+	}
+	assertFileContent(t, filepath.Join(env.rootA, "notes.txt"), "hello\n")
+
+	// Conflict on existing file.
+	if _, err := env.service.CreateFile(ctx, "a", "notes.txt", ""); !errors.Is(err, ErrConflict) {
+		t.Fatalf("duplicate CreateFile err = %v, want ErrConflict", err)
+	}
+
+	// Read-only root rejected.
+	if _, err := env.service.CreateFile(ctx, "b", "ro.txt", ""); !errors.Is(err, ErrReadOnly) {
+		t.Fatalf("RO CreateFile err = %v, want ErrReadOnly", err)
+	}
+
+	// Traversal, reserved name, and invalid binary initial content rejected.
+	if _, err := env.service.CreateFile(ctx, "a", "../evil.txt", ""); !errors.Is(err, ErrPathEscape) {
+		t.Fatalf("traversal CreateFile err = %v, want ErrPathEscape", err)
+	}
+	if _, err := env.service.CreateFile(ctx, "a", ".trash", ""); !errors.Is(err, ErrInvalidPath) {
+		t.Fatalf(".trash CreateFile err = %v, want ErrInvalidPath", err)
+	}
+	if _, err := env.service.CreateFile(ctx, "a", "bin.txt", "a\x00b"); !errors.Is(err, ErrUnsupported) {
+		t.Fatalf("NUL CreateFile err = %v, want ErrUnsupported", err)
+	}
+
+	// Escaping symlink parent directory rejected.
+	outsideDir := t.TempDir()
+	if err := os.Symlink(outsideDir, filepath.Join(env.rootA, "escape-dir")); err != nil {
+		t.Fatalf("symlink: %v", err)
+	}
+	if _, err := env.service.CreateFile(ctx, "a", "escape-dir/pwn.txt", ""); !errors.Is(err, ErrPathEscape) {
+		t.Fatalf("symlink parent CreateFile err = %v, want ErrPathEscape", err)
+	}
+}
+
+func TestCompressAndExtract(t *testing.T) {
+	env := newTestFiles(t, 1<<20, true)
+	ctx := context.Background()
+
+	// Seed files, nested folder, and empty folder.
+	if err := os.MkdirAll(filepath.Join(env.rootA, "docs", "empty"), 0o750); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(env.rootA, "docs", "readme.md"), []byte("# Docs\n"), 0o644); err != nil {
+		t.Fatalf("write readme: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(env.rootA, "config.json"), []byte(`{"ok":true}`), 0o640); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(env.rootB, "ro.txt"), []byte("readonly"), 0o644); err != nil {
+		t.Fatalf("write ro: %v", err)
+	}
+
+	// Multi-item compress (file + directory with empty subdir + duplicate input path).
+	res, err := env.service.Compress(ctx, "a", CompressOptions{
+		Paths:  []string{"config.json", "docs", "config.json"},
+		Target: "bundle.zip",
+	})
+	if err != nil {
+		t.Fatalf("Compress: %v", err)
+	}
+	if res.Entry.Name != "bundle.zip" || res.Entry.Path != "bundle.zip" || res.FileCount != 2 || res.TotalBytes != 18 {
+		t.Fatalf("Compress result = %+v", res)
+	}
+
+	// Verify ZIP structure directly.
+	zr, err := zip.OpenReader(filepath.Join(env.rootA, "bundle.zip"))
+	if err != nil {
+		t.Fatalf("open bundle.zip: %v", err)
+	}
+	found := map[string]string{}
+	for _, f := range zr.File {
+		if f.FileInfo().IsDir() {
+			found[f.Name] = "<dir>"
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatalf("open zip entry %s: %v", f.Name, err)
+		}
+		body, _ := io.ReadAll(rc)
+		_ = rc.Close()
+		found[f.Name] = string(body)
+	}
+	_ = zr.Close()
+	if found["config.json"] != `{"ok":true}` || found["docs/readme.md"] != "# Docs\n" || found["docs/empty/"] != "<dir>" {
+		t.Fatalf("unexpected zip contents = %+v", found)
+	}
+
+	// Duplicate target without overwrite fails with ErrConflict; overwrite=true succeeds.
+	if _, err := env.service.Compress(ctx, "a", CompressOptions{
+		Paths:  []string{"config.json"},
+		Target: "bundle.zip",
+	}); !errors.Is(err, ErrConflict) {
+		t.Fatalf("conflict Compress err = %v, want ErrConflict", err)
+	}
+	if _, err := env.service.Compress(ctx, "a", CompressOptions{
+		Paths:     []string{"config.json", "docs"},
+		Target:    "bundle.zip",
+		Overwrite: true,
+	}); err != nil {
+		t.Fatalf("overwrite Compress: %v", err)
+	}
+
+	// Non-.zip target & target inside source dir rejected.
+	if _, err := env.service.Compress(ctx, "a", CompressOptions{
+		Paths:  []string{"config.json"},
+		Target: "bundle.txt",
+	}); !errors.Is(err, ErrInvalidPath) {
+		t.Fatalf("non-zip target err = %v, want ErrInvalidPath", err)
+	}
+	if _, err := env.service.Compress(ctx, "a", CompressOptions{
+		Paths:  []string{"docs"},
+		Target: "docs/inside.zip",
+	}); !errors.Is(err, ErrInvalidPath) {
+		t.Fatalf("target inside source err = %v, want ErrInvalidPath", err)
+	}
+
+	// Read-only root blocks Compress, but allows PrepareZipStream.
+	if _, err := env.service.Compress(ctx, "b", CompressOptions{
+		Paths:  []string{"ro.txt"},
+		Target: "out.zip",
+	}); !errors.Is(err, ErrReadOnly) {
+		t.Fatalf("RO Compress err = %v, want ErrReadOnly", err)
+	}
+	plan, err := env.service.PrepareZipStream(ctx, "b", []string{"ro.txt"}, "导出")
+	if err != nil {
+		t.Fatalf("PrepareZipStream RO: %v", err)
+	}
+	if plan.Filename != "导出.zip" {
+		t.Fatalf("plan.Filename = %q, want 导出.zip", plan.Filename)
+	}
+	var buf bytes.Buffer
+	count, bytesWritten, err := plan.WriteTo(ctx, &buf)
+	if err != nil || count != 1 || bytesWritten != 8 {
+		t.Fatalf("WriteTo = %d, %d, %v", count, bytesWritten, err)
+	}
+
+	// Extract into new subfolder and verify files & empty subdir.
+	extRes, err := env.service.Extract(ctx, "a", ExtractOptions{
+		Path:      "bundle.zip",
+		TargetDir: "unpacked",
+	})
+	if err != nil {
+		t.Fatalf("Extract: %v", err)
+	}
+	if extRes.TargetDir != "unpacked" || extRes.FileCount != 2 || extRes.TotalBytes != 18 {
+		t.Fatalf("Extract result = %+v", extRes)
+	}
+	assertFileContent(t, filepath.Join(env.rootA, "unpacked", "config.json"), `{"ok":true}`)
+	assertFileContent(t, filepath.Join(env.rootA, "unpacked", "docs", "readme.md"), "# Docs\n")
+	if info, err := os.Stat(filepath.Join(env.rootA, "unpacked", "docs", "empty")); err != nil || !info.IsDir() {
+		t.Fatalf("empty dir not extracted: %v, %v", info, err)
+	}
+
+	// Re-extract without overwrite fails with ErrConflict; with overwrite succeeds.
+	if _, err := env.service.Extract(ctx, "a", ExtractOptions{
+		Path:      "bundle.zip",
+		TargetDir: "unpacked",
+	}); !errors.Is(err, ErrConflict) {
+		t.Fatalf("re-extract err = %v, want ErrConflict", err)
+	}
+	if _, err := env.service.Extract(ctx, "a", ExtractOptions{
+		Path:      "bundle.zip",
+		TargetDir: "unpacked",
+		Overwrite: true,
+	}); err != nil {
+		t.Fatalf("overwrite Extract: %v", err)
+	}
+}
+
+func TestArchiveSecurityAndLimits(t *testing.T) {
+	rootA := filepath.Join(t.TempDir(), "root-a")
+	if err := os.MkdirAll(rootA, 0o750); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	svc, err := New(Options{
+		Roots: func(context.Context) ([]settings.Root, error) {
+			return []settings.Root{{ID: "a", Label: "A", Path: "/root-a", Mode: settings.ModeReadWrite, MountedPath: rootA}}, nil
+		},
+		MaxArchiveBytes: 32,
+	})
+	if err != nil {
+		t.Fatalf("files.New: %v", err)
+	}
+	ctx := context.Background()
+
+	// Compress size limit enforced.
+	if err := os.WriteFile(filepath.Join(rootA, "large.txt"), []byte(strings.Repeat("x", 64)), 0o644); err != nil {
+		t.Fatalf("write large: %v", err)
+	}
+	if _, err := svc.Compress(ctx, "a", CompressOptions{Paths: []string{"large.txt"}, Target: "out.zip"}); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("oversized Compress err = %v, want ErrTooLarge", err)
+	}
+
+	// Escaping symlink inside compressed folder rejected.
+	outside := filepath.Join(t.TempDir(), "secret.txt")
+	if err := os.WriteFile(outside, []byte("topsecret"), 0o600); err != nil {
+		t.Fatalf("write outside: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(rootA, "linkdir"), 0o750); err != nil {
+		t.Fatalf("mkdir linkdir: %v", err)
+	}
+	if err := os.Symlink(outside, filepath.Join(rootA, "linkdir", "leak.txt")); err != nil {
+		t.Fatalf("symlink: %v", err)
+	}
+	if _, err := svc.Compress(ctx, "a", CompressOptions{Paths: []string{"linkdir"}, Target: "leak.zip"}); !errors.Is(err, ErrPathEscape) {
+		t.Fatalf("symlink escape Compress err = %v, want ErrPathEscape", err)
+	}
+
+	// Helper to build crafted test zips.
+	writeCraftedZip := func(name string, build func(zw *zip.Writer)) {
+		t.Helper()
+		f, err := os.Create(filepath.Join(rootA, name))
+		if err != nil {
+			t.Fatalf("create %s: %v", name, err)
+		}
+		zw := zip.NewWriter(f)
+		build(zw)
+		if err := zw.Close(); err != nil {
+			t.Fatalf("close zip %s: %v", name, err)
+		}
+		if err := f.Close(); err != nil {
+			t.Fatalf("close file %s: %v", name, err)
+		}
+	}
+
+	// Zip-Slip (../escape) rejected.
+	writeCraftedZip("slip.zip", func(zw *zip.Writer) {
+		w, _ := zw.Create("../escape.txt")
+		_, _ = w.Write([]byte("evil"))
+	})
+	if _, err := svc.Extract(ctx, "a", ExtractOptions{Path: "slip.zip", TargetDir: "out"}); !errors.Is(err, ErrPathEscape) {
+		t.Fatalf("zip-slip Extract err = %v, want ErrPathEscape", err)
+	}
+
+	// Symlink entry inside zip rejected.
+	writeCraftedZip("symlink.zip", func(zw *zip.Writer) {
+		h := &zip.FileHeader{Name: "link"}
+		h.SetMode(os.ModeSymlink | 0o777)
+		w, _ := zw.CreateHeader(h)
+		_, _ = w.Write([]byte("/etc/passwd"))
+	})
+	if _, err := svc.Extract(ctx, "a", ExtractOptions{Path: "symlink.zip", TargetDir: "out2"}); !errors.Is(err, ErrUnsupported) {
+		t.Fatalf("symlink zip Extract err = %v, want ErrUnsupported", err)
+	}
+
+	// Zip exceeding MaxArchiveBytes rejected.
+	writeCraftedZip("bomb.zip", func(zw *zip.Writer) {
+		w, _ := zw.Create("big.txt")
+		_, _ = w.Write([]byte(strings.Repeat("z", 64)))
+	})
+	if _, err := svc.Extract(ctx, "a", ExtractOptions{Path: "bomb.zip", TargetDir: "out3"}); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("oversized Extract err = %v, want ErrTooLarge", err)
 	}
 }

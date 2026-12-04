@@ -1402,6 +1402,20 @@ export interface FileSaveResult {
   version: string;
 }
 
+export interface FileCompressResult {
+  compressed: boolean;
+  entry: FileEntry;
+  fileCount: number;
+  totalBytes: number;
+}
+
+export interface FileExtractResult {
+  extracted: boolean;
+  targetDir: string;
+  fileCount: number;
+  totalBytes: number;
+}
+
 export interface FileListResult {
   root: FileRoot;
   path: string;
@@ -1574,6 +1588,17 @@ export function fileDownloadUrl(rootId: string, path: string): string {
   return `${API_BASE}/files/download?${query.toString()}`;
 }
 
+export function filesDownloadZipUrl(rootId: string, paths: string[], name?: string): string {
+  const query = new URLSearchParams({ root: rootId });
+  for (const item of paths) {
+    query.append("path", item);
+  }
+  if (name && name.trim()) {
+    query.set("name", name.trim());
+  }
+  return `${API_BASE}/files/download-zip?${query.toString()}`;
+}
+
 export async function getFileContent(
   rootId: string,
   path: string,
@@ -1691,6 +1716,89 @@ export function uploadFile(
 
 export async function createFolder(rootId: string, path: string, csrfToken: string): Promise<void> {
   await apiRequest<void>("/files/mkdir", { method: "POST", body: { root: rootId, path }, csrfToken });
+}
+
+export async function createFile(
+  rootId: string,
+  path: string,
+  csrfToken: string,
+  content = "",
+): Promise<FileEntry> {
+  const payload = await apiRequest<unknown>("/files/create", {
+    method: "POST",
+    body: { root: rootId, path, ...(content ? { content } : {}) },
+    csrfToken,
+  });
+  const record = asRecord(payload);
+  return (
+    normalizeFileEntry(record.entry) ?? {
+      name: path.split("/").filter(Boolean).pop() || path,
+      path,
+      type: "file",
+      isDir: false,
+      size: 0,
+    }
+  );
+}
+
+export async function compressFiles(options: {
+  rootId: string;
+  paths: string[];
+  target: string;
+  overwrite?: boolean;
+  csrfToken: string;
+}): Promise<FileCompressResult> {
+  const payload = await apiRequest<unknown>("/files/compress", {
+    method: "POST",
+    body: {
+      root: options.rootId,
+      paths: options.paths,
+      target: options.target,
+      overwrite: options.overwrite === true,
+    },
+    csrfToken: options.csrfToken,
+  });
+  const record = asRecord(payload);
+  const entry =
+    normalizeFileEntry(record.entry) ?? {
+      name: options.target.split("/").filter(Boolean).pop() || options.target,
+      path: options.target,
+      type: "file",
+      isDir: false,
+      size: 0,
+    };
+  return {
+    compressed: firstBool(true, record.compressed),
+    entry,
+    fileCount: firstNumber(record.fileCount, record.file_count),
+    totalBytes: firstNumber(record.totalBytes, record.total_bytes),
+  };
+}
+
+export async function extractZip(options: {
+  rootId: string;
+  path: string;
+  targetDir?: string;
+  overwrite?: boolean;
+  csrfToken: string;
+}): Promise<FileExtractResult> {
+  const payload = await apiRequest<unknown>("/files/extract", {
+    method: "POST",
+    body: {
+      root: options.rootId,
+      path: options.path,
+      targetDir: options.targetDir ?? "",
+      overwrite: options.overwrite === true,
+    },
+    csrfToken: options.csrfToken,
+  });
+  const record = asRecord(payload);
+  return {
+    extracted: firstBool(true, record.extracted),
+    targetDir: firstString(record.targetDir, record.target_dir),
+    fileCount: firstNumber(record.fileCount, record.file_count),
+    totalBytes: firstNumber(record.totalBytes, record.total_bytes),
+  };
 }
 
 export async function renameFile(rootId: string, path: string, newName: string, csrfToken: string): Promise<void> {
