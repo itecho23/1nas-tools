@@ -25,7 +25,7 @@ type setupPortInfo struct {
 }
 
 func (s *Server) portInfo() setupPortInfo {
-	info := setupPortInfo{Current: s.cfg.Server.Port}
+	info := setupPortInfo{Current: s.cfg.ListenPort()}
 	if s.portControl != nil && s.portControl.Reserve != nil {
 		info.Editable = s.portControl.Editable
 		info.Reason = s.portControl.Reason
@@ -46,7 +46,7 @@ func (s *Server) checkPort(port int) (bool, string) {
 	if port < 1 || port > 65535 {
 		return false, "端口范围为 1-65535"
 	}
-	if port == s.cfg.Server.Port {
+	if port == s.cfg.ListenPort() {
 		return true, ""
 	}
 	info := s.portInfo()

@@ -193,5 +193,5 @@ func applyStoredPort(ctx context.Context, st *store.Store, cfg *config.Config, l
 		logger.Warn("ignoring invalid stored server_port", "value", value)
 		return
 	}
-	cfg.Server.Port = port
+	cfg.SetListenPort(port)
 }

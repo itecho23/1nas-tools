@@ -337,7 +337,7 @@ func (s *Service) Get(ctx context.Context) (*Settings, error) {
 		Panel: Panel{
 			Version:     s.version,
 			BindAddress: s.cfg.Server.Host,
-			Port:        s.cfg.Server.Port,
+			Port:        s.cfg.ListenPort(),
 			DataDir:     s.dataRootLogical(ctx),
 			BackupDir:   s.backupDirLogical(ctx),
 		},

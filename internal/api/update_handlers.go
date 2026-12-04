@@ -533,7 +533,7 @@ func (s *Server) healthURL() string {
 	case "::", "0:0:0:0:0:0:0:0":
 		host = "::1"
 	}
-	return "http://" + net.JoinHostPort(host, strconv.Itoa(s.cfg.Server.Port)) + "/healthz"
+	return "http://" + net.JoinHostPort(host, strconv.Itoa(s.cfg.ListenPort())) + "/healthz"
 }
 
 // sameVersion compares two version strings, accepting a leading "v".

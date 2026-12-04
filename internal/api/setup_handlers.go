@@ -102,7 +102,7 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	// Reserve the new port before anything is written, so a busy port fails
 	// setup cleanly instead of leaving an admin on the old port.
-	port := s.cfg.Server.Port
+	port := s.cfg.ListenPort()
 	var commitPort func()
 	if req.Port != 0 && req.Port != port {
 		if req.Port < 1 || req.Port > 65535 {
@@ -171,7 +171,7 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	if commitPort != nil {
 		commitPort()
-		s.cfg.Server.Port = port
+		s.cfg.SetListenPort(port)
 	}
 	writeJSON(w, http.StatusCreated, setupResponse{
 		Initialized: true,

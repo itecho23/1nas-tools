@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -64,6 +65,25 @@ type ServerConfig struct {
 	Host          string `yaml:"host"`
 	Port          int    `yaml:"port"`
 	SecureCookies bool   `yaml:"secure_cookies"`
+}
+
+// portMu guards Server.Port after startup: the setup wizard can move the
+// panel to another port while background goroutines (update checks, settings
+// reads) read it.
+var portMu sync.RWMutex
+
+// ListenPort returns the current panel port; safe for concurrent use.
+func (c *Config) ListenPort() int {
+	portMu.RLock()
+	defer portMu.RUnlock()
+	return c.Server.Port
+}
+
+// SetListenPort changes the panel port; safe for concurrent use.
+func (c *Config) SetListenPort(port int) {
+	portMu.Lock()
+	c.Server.Port = port
+	portMu.Unlock()
 }
 
 // LogConfig controls structured logging.
