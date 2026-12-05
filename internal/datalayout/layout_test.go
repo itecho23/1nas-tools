@@ -106,3 +106,23 @@ func TestLayoutConstants(t *testing.T) {
 		}
 	}
 }
+
+func TestResolveAppDataDirAvoidsDoubleNesting(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{"", ""},
+		{"   ", ""},
+		{"/var/lib/1nas-tools", "/var/lib/1nas-tools/appdata"},
+		{"/var/lib/1nas-tools/appdata", "/var/lib/1nas-tools/appdata"},
+		{"/var/lib/1nas-tools/appdata/", "/var/lib/1nas-tools/appdata"},
+		{"/volume1/1nas", "/volume1/1nas/appdata"},
+		{"/appdata", "/appdata"},
+	}
+	for _, tc := range cases {
+		if got := ResolveAppDataDir(tc.in); got != tc.want {
+			t.Errorf("ResolveAppDataDir(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}

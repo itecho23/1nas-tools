@@ -24,8 +24,13 @@ import (
 )
 
 const (
-	// DefaultDirMode is the mode used when the panel creates a directory.
+	// DefaultDirMode is the mode used when the panel creates an owner-scoped
+	// directory (e.g. PUID/PGID app mounts and backups).
 	DefaultDirMode os.FileMode = 0o750
+	// SharedDirMode is used for shared parent appdata roots and app mounts
+	// without explicit PUID/PGID so non-root container processes (nginx,
+	// postgres, grafana, etc.) can traverse and read them without 403/EACCES.
+	SharedDirMode os.FileMode = 0o755
 )
 
 // defaultDeniedPaths are host directories that may never be used as app data,
@@ -819,12 +824,11 @@ func ExpandPath(raw string, vars PathVars) (string, error) {
 }
 
 // AppDataPath returns the conventional appdata directory below a data root.
+// If dataRoot already ends with "appdata" (for example the default
+// <DATA_DIR>/appdata written by setup), it is returned as-is instead of
+// nesting appdata/appdata.
 func AppDataPath(dataRoot string) string {
-	dataRoot = strings.TrimSpace(dataRoot)
-	if dataRoot == "" {
-		return ""
-	}
-	return datalayout.AppDataDir(dataRoot)
+	return datalayout.ResolveAppDataDir(dataRoot)
 }
 
 func probeDirWritable(path string) (bool, error) {

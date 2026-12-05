@@ -33,7 +33,7 @@ MCowBQYDK2VwAyEAs3Vjb2UrrUJg8DuGG7M990lCPpT+WKf63rxwCkkOxyY=
 INSTALLER_KEY_1_RAW='s3Vjb2UrrUJg8DuGG7M990lCPpT+WKf63rxwCkkOxyY='
 
 BASE_URL_DEFAULT='https://github.com/itecho23/1nas-tools/releases'
-GITHUB_PROXY_FALLBACKS_DEFAULT='https://ghfast.top/ https://gh-proxy.com/ https://ghproxy.net/ https://ghproxy.homeboyc.cn/ https://github.akams.cn/'
+GITHUB_PROXY_FALLBACKS_DEFAULT='https://ghfast.top/ https://hk.gh-proxy.com/ https://cdn.gh-proxy.com/ https://gh-proxy.org/ https://gh-proxy.com/'
 DOCKER_DOC_URL='https://github.com/itecho23/1nas-tools#docker'
 SERVICE_NAME='1nas-tools'
 DEFAULT_INSTALL_DIR='/opt/1nas-tools'

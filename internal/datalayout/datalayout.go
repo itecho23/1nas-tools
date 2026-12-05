@@ -3,7 +3,10 @@
 // and install modes; only the data directory itself is user configurable.
 package datalayout
 
-import "path/filepath"
+import (
+	"path/filepath"
+	"strings"
+)
 
 // Fixed names inside the data directory. CatalogRemote and CatalogBuiltin are
 // slash-separated relative paths so they read the same in logs and JSON.
@@ -53,6 +56,22 @@ func BackupsDir(dataDir string) string { return filepath.Join(dataDir, Backups) 
 
 // AppDataDir returns the default application data directory below dataDir.
 func AppDataDir(dataDir string) string { return filepath.Join(dataDir, AppData) }
+
+// ResolveAppDataDir returns the conventional appdata directory for dataRoot.
+// When dataRoot already ends with "appdata" (for example the default
+// <DataDir>/appdata written by setup), it is returned as-is instead of
+// nesting appdata/appdata.
+func ResolveAppDataDir(dataRoot string) string {
+	trimmed := strings.TrimSpace(dataRoot)
+	if trimmed == "" {
+		return ""
+	}
+	cleaned := filepath.Clean(trimmed)
+	if filepath.Base(cleaned) == AppData {
+		return cleaned
+	}
+	return AppDataDir(cleaned)
+}
 
 // UpdatesDir returns the update state and history directory below dataDir.
 func UpdatesDir(dataDir string) string { return filepath.Join(dataDir, Updates) }

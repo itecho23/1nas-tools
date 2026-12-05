@@ -19,10 +19,10 @@ const EnvReleaseMirrors = "PANEL_RELEASE_MIRRORS"
 // updates.
 var DefaultReleaseMirrors = []string{
 	"https://ghfast.top/",
+	"https://hk.gh-proxy.com/",
+	"https://cdn.gh-proxy.com/",
+	"https://gh-proxy.org/",
 	"https://gh-proxy.com/",
-	"https://ghproxy.net/",
-	"https://ghproxy.homeboyc.cn/",
-	"https://github.akams.cn/",
 }
 
 // DownloadCandidate is one concrete HTTPS URL to attempt for a release file.

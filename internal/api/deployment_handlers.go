@@ -222,8 +222,7 @@ func (s *Server) handleDeployments(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, CodeHostUnavailable, "无法访问宿主文件系统："+err.Error(), nil)
 		return
 	}
-	owner := deploymentOwner(puid, pgid)
-	if _, err := fs.EnsureDir(dataRoot, hostfs.DefaultDirMode, owner); err != nil {
+	if _, err := fs.EnsureDir(dataRoot, hostfs.SharedDirMode, nil); err != nil {
 		writeError(w, http.StatusBadRequest, CodePathInvalid, "dataRoot 不可用："+err.Error(), map[string]any{"field": "dataRoot", "path": dataRoot})
 		return
 	}
@@ -595,7 +594,18 @@ func (s *Server) preflightMounts(fs *hostfs.FS, app *catalog.App, plan *renderer
 	return nil
 }
 
+// deploymentDirMode picks 0750 when the app explicitly owns the directory via
+// PUID/PGID and 0755 otherwise so official non-root images (nginx, postgres,
+// grafana, etc.) can traverse and read the mount without hitting 403/EACCES.
+func deploymentDirMode(owner *hostfs.Owner) os.FileMode {
+	if owner != nil {
+		return hostfs.DefaultDirMode
+	}
+	return hostfs.SharedDirMode
+}
+
 func (s *Server) ensureMountDirs(fs *hostfs.FS, app *catalog.App, plan *renderer.Plan, owner *hostfs.Owner) error {
+	mode := deploymentDirMode(owner)
 	for _, mount := range plan.Mounts {
 		if mount.Type == "volume" {
 			continue
@@ -607,7 +617,7 @@ func (s *Server) ensureMountDirs(fs *hostfs.FS, app *catalog.App, plan *renderer
 		if !ok || !spec.Create {
 			continue
 		}
-		if _, err := fs.EnsureDir(mount.HostPath, hostfs.DefaultDirMode, owner); err != nil {
+		if _, err := fs.EnsureDir(mount.HostPath, mode, owner); err != nil {
 			return fmt.Errorf("创建挂载 %s 的宿主目录失败: %w", mount.Name, err)
 		}
 	}

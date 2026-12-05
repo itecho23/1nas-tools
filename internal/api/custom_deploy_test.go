@@ -152,7 +152,7 @@ func TestCustomDeploymentFormMode(t *testing.T) {
 		t.Fatalf("instance ports = %+v", instance.Ports)
 	}
 	for _, mount := range instance.Mounts {
-		if mount.Role == "data" && mount.HostPath != "/appdata/appdata/whoami" {
+		if mount.Role == "data" && mount.HostPath != "/appdata/whoami" {
 			t.Fatalf("mount = %+v", mount)
 		}
 	}

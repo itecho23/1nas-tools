@@ -202,3 +202,50 @@ func TestUpdateRejectsInvalidValues(t *testing.T) {
 		})
 	}
 }
+
+func TestEnsureDefaultRootsAppDataModeAndNoDoubleNesting(t *testing.T) {
+	service, st, cfg := newTestService(t)
+	ctx := context.Background()
+
+	// Fresh startup (before setup): appdata created with 0755, backups with 0750.
+	if err := service.EnsureDefaultRoots(ctx); err != nil {
+		t.Fatalf("EnsureDefaultRoots startup: %v", err)
+	}
+	appdataDir := filepath.Join(cfg.DataDir, "appdata")
+	backupsDir := filepath.Join(cfg.DataDir, "backups")
+	if info, err := os.Stat(appdataDir); err != nil {
+		t.Fatalf("stat appdata: %v", err)
+	} else if got := info.Mode().Perm(); got != 0o755 {
+		t.Fatalf("appdata mode = %04o, want 0755", got)
+	}
+	if info, err := os.Stat(backupsDir); err != nil {
+		t.Fatalf("stat backups: %v", err)
+	} else if got := info.Mode().Perm(); got != 0o750 {
+		t.Fatalf("backups mode = %04o, want 0750", got)
+	}
+
+	// After setup writes data_root=<DataDir>/appdata, default root stays single appdata.
+	for key, val := range map[string]string{
+		"data_root":          appdataDir,
+		"data_root_mounted":  appdataDir,
+		"backup_dir":         backupsDir,
+		"backup_dir_mounted": backupsDir,
+	} {
+		if err := st.SetSetting(ctx, key, val); err != nil {
+			t.Fatalf("SetSetting %s: %v", key, err)
+		}
+	}
+	if err := service.EnsureDefaultRoots(ctx); err != nil {
+		t.Fatalf("EnsureDefaultRoots post-setup: %v", err)
+	}
+	value, err := service.Get(ctx)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if value.Files.Roots[0].Path != appdataDir {
+		t.Fatalf("appdata root path = %q, want %q", value.Files.Roots[0].Path, appdataDir)
+	}
+	if _, err := os.Stat(filepath.Join(appdataDir, "appdata")); !os.IsNotExist(err) {
+		t.Fatalf("unexpected nested appdata/appdata created (stat err=%v)", err)
+	}
+}

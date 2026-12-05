@@ -132,8 +132,7 @@ func (s *Server) handleCustomDeployment(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusServiceUnavailable, CodeHostUnavailable, "无法访问宿主文件系统："+err.Error(), nil)
 		return
 	}
-	owner := deploymentOwner(req.PUID, req.PGID)
-	if _, err := fs.EnsureDir(dataRoot, hostfs.DefaultDirMode, owner); err != nil {
+	if _, err := fs.EnsureDir(dataRoot, hostfs.SharedDirMode, nil); err != nil {
 		writeError(w, http.StatusBadRequest, CodePathInvalid, "dataRoot 不可用："+err.Error(), map[string]any{"field": "dataRoot", "path": dataRoot})
 		return
 	}

@@ -128,9 +128,12 @@ func TestDockerModeSamePathMountDeploysDefaultDataRootAndExternalStorage(t *test
 		t.Fatalf("read compose.yaml: %v", err)
 	}
 	composeText := string(composeBytes)
-	wantConfigHost := filepath.Join(env.cfg.DataDir, "appdata", "appdata", "qbittorrent")
+	wantConfigHost := filepath.Join(env.cfg.DataDir, "appdata", "qbittorrent")
 	if !strings.Contains(composeText, wantConfigHost+":/config") {
 		t.Fatalf("compose.yaml missing host config mount %q:\n%s", wantConfigHost, composeText)
+	}
+	if strings.Contains(composeText, "appdata/appdata") {
+		t.Fatalf("compose.yaml should not nest appdata/appdata:\n%s", composeText)
 	}
 	if !strings.Contains(composeText, "/mnt/media/downloads:/downloads") {
 		t.Fatalf("compose.yaml missing external host downloads mount:\n%s", composeText)
@@ -227,17 +230,25 @@ func TestDockerModeLegacyMountTranslatesContainerPathsToHostPaths(t *testing.T) 
 		t.Fatalf("read compose.yaml: %v", err)
 	}
 	composeText := string(composeBytes)
-	wantHostMount := hostDataDir + "/appdata/appdata/my-nginx:/usr/share/nginx/html"
+	wantHostMount := hostDataDir + "/appdata/my-nginx:/usr/share/nginx/html"
 	if !strings.Contains(composeText, wantHostMount) {
 		t.Fatalf("compose.yaml should bind real host path %q, got:\n%s", wantHostMount, composeText)
+	}
+	if strings.Contains(composeText, "appdata/appdata") {
+		t.Fatalf("compose.yaml should not nest appdata/appdata:\n%s", composeText)
 	}
 	if strings.Contains(composeText, env.cfg.DataDir) {
 		t.Fatalf("compose.yaml leaked container-only DataDir %q:\n%s", env.cfg.DataDir, composeText)
 	}
-	// Directory was actually created inside the container's mapped DataDir.
-	wantContainerDir := filepath.Join(env.cfg.DataDir, "appdata", "appdata", "my-nginx")
-	if _, err := os.Stat(wantContainerDir); err != nil {
+	// Directory was actually created inside the container's mapped DataDir with
+	// 0755 permissions (non-PUID app like nginx can traverse/read without 403).
+	wantContainerDir := filepath.Join(env.cfg.DataDir, "appdata", "my-nginx")
+	stat, err := os.Stat(wantContainerDir)
+	if err != nil {
 		t.Fatalf("expected dir created inside container DataDir %s: %v", wantContainerDir, err)
+	}
+	if perm := stat.Mode().Perm(); perm != 0o755 {
+		t.Fatalf("non-PUID mount dir perm = %o, want 755", perm)
 	}
 }
 

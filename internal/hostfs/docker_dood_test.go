@@ -243,3 +243,22 @@ func TestDockerModeWithoutHostRootStillDeploys(t *testing.T) {
 		}
 	}
 }
+
+func TestAppDataPathAvoidsDoubleNesting(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{"/srv/1nas-tools", "/srv/1nas-tools/appdata"},
+		{"/srv/1nas-tools/appdata", "/srv/1nas-tools/appdata"},
+		{"/srv/1nas-tools/appdata/", "/srv/1nas-tools/appdata"},
+		{"/volume1/docker", "/volume1/docker/appdata"},
+		{"/appdata", "/appdata"},
+		{"", ""},
+	}
+	for _, tc := range cases {
+		if got := AppDataPath(tc.in); got != tc.want {
+			t.Errorf("AppDataPath(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}

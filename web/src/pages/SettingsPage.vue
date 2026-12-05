@@ -844,8 +844,8 @@ const quickDownloadLinks = computed(() => {
       pushLink(`自定义镜像 (${shortSource(base)})`, `${base}${url}`);
     }
     pushLink("加速镜像 1 (ghfast.top)", `https://ghfast.top/${url}`);
-    pushLink("加速镜像 2 (gh-proxy.com)", `https://gh-proxy.com/${url}`);
-    pushLink("加速镜像 3 (ghproxy.net)", `https://ghproxy.net/${url}`);
+    pushLink("加速镜像 2 (hk.gh-proxy.com)", `https://hk.gh-proxy.com/${url}`);
+    pushLink("加速镜像 3 (gh-proxy.org)", `https://gh-proxy.org/${url}`);
     pushLink("GitHub 直连", url);
   } else {
     pushLink("下载安装包", url);

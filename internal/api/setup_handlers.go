@@ -248,8 +248,19 @@ func (s *Server) resolveWritableDir(ctx context.Context, input, fallback, field 
 			}
 		}
 	}
-	if err := os.MkdirAll(mounted, 0o750); err != nil {
+	dirMode := os.FileMode(0o750)
+	if field == "dataRoot" {
+		// Shared appdata parent must be traversable (0755) so official non-root
+		// containers without PUID/PGID (nginx, postgres, grafana, etc.) can reach
+		// their mounted subdirectory without 403/EACCES.
+		dirMode = 0o755
+	}
+	_, statBeforeErr := os.Stat(mounted)
+	if err := os.MkdirAll(mounted, dirMode); err != nil {
 		return "", "", &validationError{code: CodeDataRootNotWritable, message: fmt.Sprintf("%s 无法创建：%v", field, err), details: map[string]any{"field": field, "path": logical}}
+	}
+	if os.IsNotExist(statBeforeErr) {
+		_ = os.Chmod(mounted, dirMode)
 	}
 	resolved, err := filepath.EvalSymlinks(mounted)
 	if err != nil {

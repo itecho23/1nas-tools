@@ -447,11 +447,7 @@ func expandHostPath(raw string, host HostInfo) (string, bool) {
 }
 
 func appDataPath(dataRoot string) string {
-	dataRoot = strings.TrimSpace(dataRoot)
-	if dataRoot == "" {
-		return ""
-	}
-	return datalayout.AppDataDir(dataRoot)
+	return datalayout.ResolveAppDataDir(dataRoot)
 }
 
 // ExpandHostPath expands ${APPDATA}/${DATA_ROOT}/${STORAGE} in a mount default

@@ -386,12 +386,12 @@ func (s *Service) loadRoots(ctx context.Context) ([]Root, error) {
 	return state.Roots, nil
 }
 
-// defaultRoots returns dataRoot/appdata plus backupDir.
+// defaultRoots returns the resolved appdata directory plus backupDir.
 func (s *Service) defaultRoots(ctx context.Context) []Root {
 	dataRoot := s.dataRootLogical(ctx)
 	backupDir := s.backupDirLogical(ctx)
 	return []Root{
-		{ID: "appdata", Label: "应用数据", Path: datalayout.AppDataDir(dataRoot), Mode: ModeReadWrite},
+		{ID: "appdata", Label: "应用数据", Path: datalayout.ResolveAppDataDir(dataRoot), Mode: ModeReadWrite},
 		{ID: "backups", Label: "备份", Path: backupDir, Mode: ModeReadWrite},
 	}
 }
@@ -681,7 +681,7 @@ func (s *Service) ensureRootUsable(ctx context.Context, path, mode string) error
 		if mode == ModeReadOnly {
 			return &ValidationError{Code: "E_PATH_INVALID", Field: "files.roots", Message: "只读根目录不存在：" + path, Details: map[string]any{"path": path}}
 		}
-		if err := ensureDirWithin(mounted, s.expectedBase(ctx, path)); err != nil {
+		if err := ensureDirWithin(mounted, s.expectedBase(ctx, path), 0o750); err != nil {
 			return &ValidationError{Code: "E_PATH_INVALID", Field: "files.roots", Message: fmt.Sprintf("根目录 %s 无法创建：%v", path, err), Details: map[string]any{"path": path}}
 		}
 		info, err = os.Stat(mounted)
@@ -738,7 +738,10 @@ func (s *Service) expectedBase(ctx context.Context, path string) string {
 // while verifying that every existing ancestor (including symlink targets)
 // stays inside base. This prevents a symlinked parent from redirecting the
 // creation outside the allowlisted base.
-func ensureDirWithin(target, base string) error {
+func ensureDirWithin(target, base string, mode fs.FileMode) error {
+	if mode == 0 {
+		mode = 0o750
+	}
 	current := filepath.Clean(target)
 	var missing []string
 	for {
@@ -749,9 +752,13 @@ func ensureDirWithin(target, base string) error {
 			}
 			for index := len(missing) - 1; index >= 0; index-- {
 				resolved = filepath.Join(resolved, missing[index])
-				if err := os.Mkdir(resolved, 0o750); err != nil && !errors.Is(err, fs.ErrExist) {
-					return err
+				if err := os.Mkdir(resolved, mode); err != nil {
+					if !errors.Is(err, fs.ErrExist) {
+						return err
+					}
+					continue
 				}
+				_ = os.Chmod(resolved, mode)
 			}
 			return nil
 		}
@@ -805,7 +812,14 @@ func (s *Service) EnsureDefaultRoots(ctx context.Context) error {
 		} else if !errors.Is(statErr, fs.ErrNotExist) {
 			return statErr
 		}
-		if err := ensureDirWithin(mounted, s.expectedBase(ctx, root.Path)); err != nil {
+		dirMode := fs.FileMode(0o750)
+		if root.ID == "appdata" {
+			// Shared appdata parent must be traversable (0755) so official non-root
+			// containers without PUID/PGID (nginx, postgres, grafana, etc.) can reach
+			// their mounted subdirectory without 403/EACCES.
+			dirMode = 0o755
+		}
+		if err := ensureDirWithin(mounted, s.expectedBase(ctx, root.Path), dirMode); err != nil {
 			return fmt.Errorf("settings: 创建默认文件根目录 %s 失败: %w", root.Path, err)
 		}
 	}
