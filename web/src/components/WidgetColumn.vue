@@ -6,6 +6,10 @@ import { formatBytes, formatBytesPerSec, formatMenuBarDate, formatPercent, split
 
 const now = ref(new Date());
 let timer: ReturnType<typeof setInterval> | undefined;
+/** 首帧绘制后再开启圆环与进度条的目标值，让首次加载和返回桌面都有平滑生长动画。 */
+const gaugesReady = ref(false);
+let gaugeRaf1 = 0;
+let gaugeRaf2 = 0;
 /** 网络图表按实际像素宽度绘制，圆点与线宽不会被拉伸变形。 */
 const chartRef = ref<HTMLElement | null>(null);
 const sparkW = ref(238);
@@ -13,6 +17,11 @@ const sparkH = ref(96);
 let chartObserver: ResizeObserver | undefined;
 onMounted(() => {
   timer = setInterval(() => (now.value = new Date()), 30_000);
+  gaugeRaf1 = requestAnimationFrame(() => {
+    gaugeRaf2 = requestAnimationFrame(() => {
+      gaugesReady.value = true;
+    });
+  });
   chartObserver = new ResizeObserver(() => {
     const width = chartRef.value?.clientWidth ?? 0;
     const height = chartRef.value?.clientHeight ?? 0;
@@ -23,8 +32,13 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   if (timer) clearInterval(timer);
+  if (gaugeRaf1) cancelAnimationFrame(gaugeRaf1);
+  if (gaugeRaf2) cancelAnimationFrame(gaugeRaf2);
   chartObserver?.disconnect();
 });
+
+/** 首次主机数据尚未返回（且未报错）时展示毛玻璃微光骨架，避免闪现「不可用 / 未连接」。 */
+const isInitialLoading = computed(() => !hostState.host && !hostState.error);
 
 const timeText = computed(() =>
   now.value.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false }),
@@ -60,8 +74,9 @@ const cpuPercent = computed(() => {
   return Math.min(100, Math.max(0, cpu.usedPercent));
 });
 
-const ramDash = computed(() => ((memoryPercent.value ?? 0) / 100) * memCirc);
-const cpuDash = computed(() => ((cpuPercent.value ?? 0) / 100) * cpuCirc);
+const ramDash = computed(() => (gaugesReady.value ? ((memoryPercent.value ?? 0) / 100) * memCirc : 0));
+const cpuDash = computed(() => (gaugesReady.value ? ((cpuPercent.value ?? 0) / 100) * cpuCirc : 0));
+const storageBarWidth = computed(() => (gaugesReady.value ? storageUsedPercent.value : 0));
 
 const docker = computed(() => hostState.host?.docker ?? null);
 const dockerRunning = computed(() => docker.value?.containersRunning ?? 0);
@@ -257,11 +272,14 @@ const networkTxDot = computed(() => {
 </script>
 
 <template>
-  <div class="widget-column">
+  <div class="widget-column" :class="{ 'is-loading': isInitialLoading }">
     <section class="widget-card clock-widget">
       <div class="clock-widget__date">{{ dateText }}</div>
       <div class="clock-widget__time">{{ timeText }}</div>
-      <div class="clock-widget__host">{{ hostLine }}</div>
+      <div v-if="isInitialLoading" class="clock-widget__host" aria-hidden="true">
+        <span class="widget-skel widget-skel--host" />
+      </div>
+      <div v-else class="clock-widget__host widget-reveal">{{ hostLine }}</div>
     </section>
 
     <section class="widget-card system-widget">
@@ -269,11 +287,11 @@ const networkTxDot = computed(() => {
         <span class="widget-head__title"><Cpu class="widget-head__glyph widget-head__glyph--green" :size="14" />系统状态</span>
       </div>
       <div class="activity">
-        <svg class="activity__rings" viewBox="0 0 100 100" aria-hidden="true">
+        <svg class="activity__rings" :class="{ 'is-loading': isInitialLoading }" viewBox="0 0 100 100" aria-hidden="true">
           <circle class="ring-svg__track ring-svg__track--green" cx="50" cy="50" :r="cpuRingR" :stroke-width="RING_STROKE" />
           <circle
-            v-if="cpuPercent !== null && cpuPercent > 0"
             class="ring-svg__fill ring-svg__fill--green"
+            :class="{ 'is-hidden': cpuDash <= 0 }"
             cx="50"
             cy="50"
             :r="cpuRingR"
@@ -283,8 +301,8 @@ const networkTxDot = computed(() => {
           />
           <circle class="ring-svg__track ring-svg__track--blue" cx="50" cy="50" :r="memRingR" :stroke-width="RING_STROKE" />
           <circle
-            v-if="memoryPercent !== null && memoryPercent > 0"
             class="ring-svg__fill ring-svg__fill--blue"
+            :class="{ 'is-hidden': ramDash <= 0 }"
             cx="50"
             cy="50"
             :r="memRingR"
@@ -296,11 +314,17 @@ const networkTxDot = computed(() => {
         <dl class="activity__legend">
           <div class="activity__row activity__row--green">
             <dt>CPU</dt>
-            <dd :class="{ 'is-empty': cpuPercent === null }">{{ cpuPercent === null ? "不可用" : formatPercent(cpuPercent) }}</dd>
+            <dd v-if="isInitialLoading" aria-hidden="true"><span class="widget-skel widget-skel--metric" /></dd>
+            <dd v-else class="widget-reveal" :class="{ 'is-empty': cpuPercent === null }">
+              {{ cpuPercent === null ? "不可用" : formatPercent(cpuPercent) }}
+            </dd>
           </div>
           <div class="activity__row activity__row--blue">
             <dt>内存</dt>
-            <dd :class="{ 'is-empty': memoryPercent === null }">{{ memoryPercent === null ? "不可用" : formatPercent(memoryPercent) }}</dd>
+            <dd v-if="isInitialLoading" aria-hidden="true"><span class="widget-skel widget-skel--metric" /></dd>
+            <dd v-else class="widget-reveal" :class="{ 'is-empty': memoryPercent === null }">
+              {{ memoryPercent === null ? "不可用" : formatPercent(memoryPercent) }}
+            </dd>
           </div>
         </dl>
       </div>
@@ -308,43 +332,61 @@ const networkTxDot = computed(() => {
       <div class="docker-summary">
         <div class="docker-summary__head">
           <span>Docker</span>
-          <span class="docker-summary__ver" :class="{ 'is-offline': !docker?.available }">
+          <span v-if="isInitialLoading" class="widget-skel widget-skel--pill" aria-hidden="true" />
+          <span v-else class="docker-summary__ver widget-reveal" :class="{ 'is-offline': !docker?.available }">
             {{ docker?.available ? (docker.version ? `v${docker.version}` : "在线") : "未连接" }}
           </span>
         </div>
-        <div v-if="docker?.available" class="docker-stats">
+        <div v-if="isInitialLoading" class="docker-stats" aria-hidden="true">
+          <span class="docker-stat docker-stat--skel"><span class="widget-skel widget-skel--stat" /></span>
+          <span class="docker-stat docker-stat--skel"><span class="widget-skel widget-skel--stat" /></span>
+          <span class="docker-stat docker-stat--skel"><span class="widget-skel widget-skel--stat" /></span>
+        </div>
+        <div v-else-if="docker?.available" class="docker-stats widget-reveal">
           <span class="docker-stat docker-stat--ok"><i /><strong>{{ dockerRunning }}</strong><span>运行</span></span>
           <span class="docker-stat docker-stat--stopped"><i /><strong>{{ dockerStopped }}</strong><span>停止</span></span>
           <span class="docker-stat docker-stat--error" :class="{ 'is-zero': dockerAbnormal === 0 }">
             <i /><strong>{{ dockerAbnormal }}</strong><span>异常</span>
           </span>
         </div>
-        <div v-else class="docker-summary__empty">Docker 守护进程不可用</div>
+        <div v-else class="docker-summary__empty widget-reveal">Docker 守护进程不可用</div>
       </div>
     </section>
 
     <section class="widget-card storage-widget">
       <div class="widget-head">
         <span class="widget-head__title"><HardDrive class="widget-head__glyph widget-head__glyph--gray" :size="14" />存储</span>
+        <span v-if="isInitialLoading" class="widget-skel widget-skel--pill" aria-hidden="true" />
         <span
-          v-if="primaryDisk"
-          class="widget-tag"
+          v-else-if="primaryDisk"
+          class="widget-tag widget-reveal"
           :class="storageUsedPercent >= 85 ? 'widget-tag--warning' : 'widget-tag--ok'"
         >{{ storageUsedPercent >= 85 ? "空间紧张" : "正常" }}</span>
       </div>
-      <template v-if="primaryDisk">
-        <div class="storage-widget__headline">
+      <template v-if="isInitialLoading">
+        <div class="storage-widget__headline" aria-hidden="true">
+          <span class="widget-skel widget-skel--headline" />
+        </div>
+        <div class="widget-progress widget-progress--loading" aria-hidden="true">
+          <i class="widget-progress__shimmer" />
+        </div>
+        <div class="storage-widget__caption" aria-hidden="true">
+          <span class="widget-skel widget-skel--caption" />
+        </div>
+      </template>
+      <template v-else-if="primaryDisk">
+        <div class="storage-widget__headline widget-reveal">
           <strong>{{ formatBytes(primaryDisk.freeBytes) }}</strong>
           <span>可用</span>
         </div>
         <div class="widget-progress" :class="{ 'is-warning': storageUsedPercent >= 85 }">
-          <i :style="{ width: `${storageUsedPercent}%` }" />
+          <i :style="{ width: `${storageBarWidth}%` }" />
         </div>
-        <div class="storage-widget__caption" :title="primaryDisk.path">
+        <div class="storage-widget__caption widget-reveal" :title="primaryDisk.path">
           已用 {{ formatPercent(storageUsedPercent, 1) }} · 共 {{ formatBytes(primaryDisk.totalBytes) }}
         </div>
       </template>
-      <div v-else class="widget-empty">尚未读取到磁盘信息</div>
+      <div v-else class="widget-empty widget-reveal">尚未读取到磁盘信息</div>
     </section>
 
     <section class="widget-card network-widget">
@@ -352,22 +394,27 @@ const networkTxDot = computed(() => {
         <span class="widget-head__title"><Wifi class="widget-head__glyph widget-head__glyph--blue" :size="14" />网络</span>
         <span
           class="network-widget__link"
-          :class="{ 'is-online': networkOnline, 'is-offline': networkAvailable && !networkOnline }"
+          :class="{ 'is-online': networkOnline, 'is-offline': networkAvailable && !networkOnline, 'is-connecting': isInitialLoading }"
           :title="networkBadgeText"
         >
           <i /><b>{{ networkBadgeText }}</b>
         </span>
       </div>
-      <div v-if="networkCaption" class="network-widget__caption" :title="networkCaption">{{ networkCaption }}</div>
+      <div v-if="isInitialLoading" class="network-widget__caption" aria-hidden="true">
+        <span class="widget-skel widget-skel--caption" />
+      </div>
+      <div v-else-if="networkCaption" class="network-widget__caption widget-reveal" :title="networkCaption">{{ networkCaption }}</div>
 
       <div class="network-widget__readouts">
         <div class="net-readout net-readout--rx" title="实时下载速率">
           <span class="net-readout__label"><ArrowDown :size="11" :stroke-width="2.6" />下载</span>
-          <span class="net-readout__value"><strong>{{ rxRate.value }}</strong><small>{{ rxRate.unit }}</small></span>
+          <span v-if="isInitialLoading" class="net-readout__value" aria-hidden="true"><span class="widget-skel widget-skel--net" /></span>
+          <span v-else class="net-readout__value widget-reveal"><strong>{{ rxRate.value }}</strong><small>{{ rxRate.unit }}</small></span>
         </div>
         <div class="net-readout net-readout--tx" title="实时上传速率">
           <span class="net-readout__label"><ArrowUp :size="11" :stroke-width="2.6" />上传</span>
-          <span class="net-readout__value"><strong>{{ txRate.value }}</strong><small>{{ txRate.unit }}</small></span>
+          <span v-if="isInitialLoading" class="net-readout__value" aria-hidden="true"><span class="widget-skel widget-skel--net" /></span>
+          <span v-else class="net-readout__value widget-reveal"><strong>{{ txRate.value }}</strong><small>{{ txRate.unit }}</small></span>
         </div>
       </div>
 
@@ -400,7 +447,10 @@ const networkTxDot = computed(() => {
             </g>
           </svg>
         </template>
-        <div v-else class="network-chart__placeholder">
+        <div v-else-if="isInitialLoading" class="network-chart__skel" aria-hidden="true">
+          <span class="network-chart__wave" />
+        </div>
+        <div v-else class="network-chart__placeholder widget-reveal">
           {{ networkAvailable && !networkOnline ? "网卡已断开，暂无流量" : "暂未采集网络数据" }}
         </div>
       </div>

@@ -167,8 +167,16 @@
 .ring-svg__fill {
   fill: none;
   stroke-linecap: round;
-  /* 30s 刷新的数值平滑"生长"而不是跳变 */
-  transition: stroke-dashoffset 900ms var(--ease-apple);
+  /* 首次载入与 30s 刷新的数值平滑"生长"而不是跳变 */
+  transition: stroke-dashoffset 900ms var(--ease-apple), opacity 280ms var(--ease-out);
+}
+
+.ring-svg__fill.is-hidden {
+  opacity: 0;
+}
+
+.activity__rings.is-loading .ring-svg__track {
+  animation: widget-ring-pulse 1800ms var(--ease-in-out) infinite;
 }
 
 .ring-svg__fill--green { stroke: var(--green); }
@@ -315,7 +323,21 @@
   height: 100%;
   border-radius: inherit;
   background: var(--green);
+  transform-origin: left center;
+  animation: bar-grow-in 680ms var(--ease-apple) backwards;
   transition: width 640ms var(--ease-apple);
+}
+
+.widget-progress--loading {
+  position: relative;
+}
+
+.widget-progress--loading > .widget-progress__shimmer {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 42%;
+  background: linear-gradient(90deg, transparent 0%, rgb(var(--overlay-rgb) / 0.28) 50%, transparent 100%);
+  animation: glass-progress-slide 1350ms var(--ease-in-out) infinite;
 }
 
 .widget-progress.is-warning > i {
@@ -377,6 +399,11 @@
 
 .network-widget__link.is-offline > i {
   background: var(--red);
+}
+
+.network-widget__link.is-connecting > i {
+  background: var(--blue);
+  animation: breathe 1600ms var(--ease-in-out) infinite;
 }
 
 .network-widget__link b {
@@ -1279,7 +1306,287 @@
   }
 }
 
+/* ---------- 首页首屏加载动效：编排入场 + 毛玻璃微光骨架 ---------- */
+
+@keyframes glass-shimmer {
+  0% { background-position: 180% 0; }
+  100% { background-position: -180% 0; }
+}
+
+@keyframes glass-progress-slide {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(270%); }
+}
+
+@keyframes bar-grow-in {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes widget-ring-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.95; }
+}
+
+@keyframes home-widget-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes home-search-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes home-tile-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes home-dock-in {
+  from {
+    opacity: 0;
+    transform: translateY(20px) scale(0.965);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes home-dock-item-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.88);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes home-empty-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -56%) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -62%) scale(1);
+  }
+}
+
+/* 左侧 4 张小组件卡片按序柔和上浮入场（backwards 不残留合成层） */
+.casa-page--overview .widget-column > .widget-card {
+  animation: home-widget-in 440ms var(--ease-apple) backwards;
+}
+
+.casa-page--overview .widget-column > .widget-card:nth-child(1) { animation-delay: 25ms; }
+.casa-page--overview .widget-column > .widget-card:nth-child(2) { animation-delay: 80ms; }
+.casa-page--overview .widget-column > .widget-card:nth-child(3) { animation-delay: 135ms; }
+.casa-page--overview .widget-column > .widget-card:nth-child(4) { animation-delay: 190ms; }
+
+/* Spotlight 搜索栏轻微下沉淡入 */
+.casa-page--overview .desktop-topline {
+  animation: home-search-in 380ms var(--ease-apple) 45ms backwards;
+}
+
+/* 桌面应用瓦片逐格微弹入场（--tile-i 上限 12，整体 480ms 内落位） */
+.apps-page > .app-tile:not(.app-tile--skeleton) {
+  animation: home-tile-in 400ms var(--ease-apple) backwards;
+  animation-delay: calc(50ms + var(--tile-i, 0) * 26ms);
+}
+
+/* macOS Dock 浮升 + 图标依次弹入（外层 .dock-item 执行动画，不干扰 .dock-item__icon 悬停放大） */
+.casa-page--overview .desktop-dock {
+  animation: home-dock-in 440ms var(--ease-apple) 85ms backwards;
+}
+
+.casa-page--overview .desktop-dock .dock-item {
+  animation: home-dock-item-in 360ms var(--ease-apple) backwards;
+  animation-delay: calc(130ms + var(--dock-i, 0) * 28ms);
+}
+
+.springboard-empty {
+  animation: home-empty-in 380ms var(--ease-apple) backwards;
+}
+
+/* 数据从骨架切换到真实数值时的柔和渐显 */
+.widget-reveal {
+  animation: enter-fade 260ms var(--ease-out) backwards;
+}
+
+/* 毛玻璃微光骨架基类 */
+.widget-skel {
+  display: inline-block;
+  border-radius: 6px;
+  background: linear-gradient(
+    105deg,
+    rgb(var(--overlay-rgb) / 0.06) 25%,
+    rgb(var(--overlay-rgb) / 0.16) 50%,
+    rgb(var(--overlay-rgb) / 0.06) 75%
+  );
+  background-size: 240% 100%;
+  animation: glass-shimmer 1650ms var(--ease-in-out) infinite;
+  vertical-align: middle;
+}
+
+.widget-skel--host {
+  width: 72%;
+  height: 13px;
+  margin: 2px 0;
+}
+
+.widget-skel--metric {
+  width: 60px;
+  height: 22px;
+  margin: 2px 0 1px;
+  border-radius: 7px;
+}
+
+.widget-skel--pill {
+  width: 48px;
+  height: 16px;
+  border-radius: 999px;
+}
+
+.docker-stat--skel {
+  justify-content: center;
+}
+
+.widget-skel--stat {
+  width: 100%;
+  height: 16px;
+  border-radius: 5px;
+}
+
+.widget-skel--headline {
+  width: 116px;
+  height: 26px;
+  margin: 1px 0;
+  border-radius: 8px;
+}
+
+.widget-skel--caption {
+  width: 78%;
+  height: 13px;
+  margin: 2px 0;
+}
+
+.widget-skel--net {
+  width: 70px;
+  height: 22px;
+  margin: 1px 0;
+  border-radius: 7px;
+}
+
+.network-chart__skel {
+  position: relative;
+  display: flex;
+  height: 100%;
+  align-items: flex-end;
+  overflow: hidden;
+  border-radius: 10px;
+  background: rgb(var(--overlay-rgb) / 0.04);
+  padding: 10px 8px;
+}
+
+.network-chart__wave {
+  display: block;
+  width: 100%;
+  height: 36%;
+  border-radius: 999px;
+  background: linear-gradient(
+    105deg,
+    rgb(var(--blue-rgb) / 0.06) 20%,
+    rgb(var(--blue-rgb) / 0.22) 50%,
+    rgb(var(--green-rgb) / 0.1) 80%
+  );
+  background-size: 240% 100%;
+  animation: glass-shimmer 1750ms var(--ease-in-out) infinite;
+}
+
+/* 应用桌面主区加载态骨架 */
+.apps-page--skeleton {
+  pointer-events: none;
+}
+
+.app-tile--skeleton {
+  cursor: default;
+  animation: enter-fade 280ms var(--ease-out) backwards;
+  animation-delay: calc(var(--tile-i, 0) * 35ms);
+}
+
+.app-tile__icon--skel {
+  border: 1px solid var(--hairline-soft);
+  background: linear-gradient(
+    120deg,
+    rgb(var(--overlay-rgb) / 0.07) 25%,
+    rgb(var(--overlay-rgb) / 0.17) 50%,
+    rgb(var(--overlay-rgb) / 0.07) 75%
+  );
+  background-size: 240% 100%;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
+  backdrop-filter: var(--material-blur);
+  -webkit-backdrop-filter: var(--material-blur);
+  animation: glass-shimmer 1650ms var(--ease-in-out) infinite;
+  animation-delay: calc(var(--tile-i, 0) * 90ms);
+}
+
+.app-tile__name-skel {
+  width: 48px;
+  height: 11px;
+  margin-top: 2px;
+  border-radius: 999px;
+  background: linear-gradient(
+    105deg,
+    rgb(var(--overlay-rgb) / 0.08) 25%,
+    rgb(var(--overlay-rgb) / 0.18) 50%,
+    rgb(var(--overlay-rgb) / 0.08) 75%
+  );
+  background-size: 240% 100%;
+  animation: glass-shimmer 1650ms var(--ease-in-out) infinite;
+  animation-delay: calc(var(--tile-i, 0) * 90ms);
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .casa-page--overview .widget-column > .widget-card,
+  .casa-page--overview .desktop-topline,
+  .apps-page > .app-tile:not(.app-tile--skeleton),
+  .casa-page--overview .desktop-dock,
+  .casa-page--overview .desktop-dock .dock-item,
+  .springboard-empty,
+  .widget-reveal,
+  .widget-skel,
+  .widget-progress > i,
+  .widget-progress--loading > .widget-progress__shimmer,
+  .activity__rings.is-loading .ring-svg__track,
+  .network-widget__link.is-connecting > i,
+  .network-chart__wave,
+  .app-tile--skeleton,
+  .app-tile__icon--skel,
+  .app-tile__name-skel {
+    animation: none;
+  }
+
   .apps-track,
   .app-tile__icon,
   .dock-item__icon,
