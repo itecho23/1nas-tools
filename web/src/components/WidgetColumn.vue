@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, useId } from "vue";
 import { ArrowDown, ArrowUp, Cpu, HardDrive, Wifi } from "lucide-vue-next";
 import { hostState } from "@/stores/host";
 import { formatBytes, formatBytesPerSec, formatMenuBarDate, formatPercent, splitBytesPerSec } from "@/utils/format";
+
+const gid = useId();
 
 const now = ref(new Date());
 let timer: ReturnType<typeof setInterval> | undefined;
@@ -13,7 +15,7 @@ let gaugeRaf2 = 0;
 /** 网络图表按实际像素宽度绘制，圆点与线宽不会被拉伸变形。 */
 const chartRef = ref<HTMLElement | null>(null);
 const sparkW = ref(238);
-const sparkH = ref(96);
+const sparkH = ref(92);
 let chartObserver: ResizeObserver | undefined;
 onMounted(() => {
   timer = setInterval(() => (now.value = new Date()), 30_000);
@@ -54,10 +56,10 @@ const hostLine = computed(() => {
   return `${os} · Tier ${info.tier} · ${info.arch}`;
 });
 
-// Activity 风格同心圆环：外圈 CPU（绿），内圈内存（蓝）。
-const RING_STROKE = 10;
+// Activity 风格同心圆环：外圈 CPU（绿 / 高负载转橙红），内圈内存（蓝 / 高占用转橙）。
+const RING_STROKE = 9.5;
 const cpuRingR = 40;
-const memRingR = 28;
+const memRingR = 27.5;
 const cpuCirc = 2 * Math.PI * cpuRingR;
 const memCirc = 2 * Math.PI * memRingR;
 
@@ -68,11 +70,26 @@ const memoryPercent = computed(() => {
   return Math.min(100, Math.max(0, used));
 });
 
+const memoryCompact = computed(() => {
+  const memory = hostState.host?.memory;
+  if (!memory || memory.totalBytes <= 0) return "";
+  const used = Math.max(0, memory.totalBytes - memory.availableBytes);
+  return `${formatCompactBytes(used)}/${formatCompactBytes(memory.totalBytes)}`;
+});
+
 const cpuPercent = computed(() => {
   const cpu = hostState.host?.cpu;
   if (!cpu || !cpu.available || !Number.isFinite(cpu.usedPercent)) return null;
   return Math.min(100, Math.max(0, cpu.usedPercent));
 });
+
+const cpuCores = computed(() => {
+  const cores = hostState.host?.cpu?.cores;
+  return typeof cores === "number" && cores > 0 ? cores : 0;
+});
+
+const cpuHot = computed(() => (cpuPercent.value ?? 0) >= 85);
+const memHot = computed(() => (memoryPercent.value ?? 0) >= 88);
 
 const ramDash = computed(() => (gaugesReady.value ? ((memoryPercent.value ?? 0) / 100) * memCirc : 0));
 const cpuDash = computed(() => (gaugesReady.value ? ((cpuPercent.value ?? 0) / 100) * cpuCirc : 0));
@@ -91,6 +108,17 @@ const primaryDisk = computed(() => {
 const storageUsedPercent = computed(() => {
   const disk = primaryDisk.value;
   return disk ? Math.min(100, Math.max(0, disk.usedPercent)) : 0;
+});
+const storageUsedBytes = computed(() => {
+  const disk = primaryDisk.value;
+  if (!disk) return 0;
+  return Math.max(0, disk.totalBytes - disk.freeBytes);
+});
+const storageLevel = computed<"ok" | "warn" | "danger">(() => {
+  const pct = storageUsedPercent.value;
+  if (pct >= 90) return "danger";
+  if (pct >= 80) return "warn";
+  return "ok";
 });
 
 const network = computed(() => hostState.host?.network ?? null);
@@ -113,6 +141,14 @@ const networkCaption = computed(() => {
   if (!networkOnline.value) return networkInterface.value ? `${networkInterface.value} 未连接` : "网络未连接";
   return networkIp.value ? `IP ${networkIp.value}` : "未分配 IP 地址";
 });
+const networkTotals = computed(() => {
+  const net = network.value;
+  if (!net || !net.available) return "";
+  const rx = Number.isFinite(net.rxBytes) && net.rxBytes > 0 ? net.rxBytes : 0;
+  const tx = Number.isFinite(net.txBytes) && net.txBytes > 0 ? net.txBytes : 0;
+  if (rx === 0 && tx === 0) return "";
+  return `↓${formatCompactBytes(rx)} ↑${formatCompactBytes(tx)}`;
+});
 
 const rxRate = computed(() =>
   networkAvailable.value ? splitBytesPerSec(network.value?.rxBytesPerSec ?? 0) : { value: "—", unit: "" },
@@ -127,27 +163,31 @@ const networkPeakText = computed(() => {
   return peak > 0 ? `峰值 ${formatBytesPerSec(peak)}` : "";
 });
 
+/** 紧凑字节格式化（小组件行内标注用，如 1.4G / 512M），避免撑宽列宽。 */
+function formatCompactBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0B";
+  const units = ["B", "K", "M", "G", "T"];
+  let value = bytes;
+  let idx = 0;
+  while (value >= 1024 && idx < units.length - 1) {
+    value /= 1024;
+    idx += 1;
+  }
+  return `${value >= 10 || idx === 0 ? value.toFixed(0) : value.toFixed(1)}${units[idx]}`;
+}
+
 // 单调三次样条实时流量图（Fritsch-Carlson Monotone Cubic Hermite）：
 // 严格从左向右单调递增，绝不产生回折斜线、绝不冲出上下边界或跌破零基线。
 // 宽高都跟随容器实测像素（sparkW / sparkH），矮屏下图表变矮也不会被裁切。
-// 图表位于卡片内边距以内：曲线从内容左边缘起笔（与「下载」标签对齐），右侧和零基线下方按末端光晕半径留白，
-// 顶部 18px 留给「峰值」文案（14px 行高 + 4px 间距）。
-/** 末端圆点（白色实心 + 彩色描边）与外圈光晕的半径；右侧留白、零基线下方留白和圆点合并阈值都按下载光晕（最大）推算。 */
-const SPARK_DOT_R = { rx: 3.2, tx: 2.8 };
-const SPARK_HALO_R = { rx: 6.5, tx: 5.5 };
-const SPARK_PAD_L = 0;
-/** 右侧留白（8px）：最大光晕半径再加 1.5px，末端光晕完整画在图表框内。 */
-const SPARK_PAD_R = SPARK_HALO_R.rx + 1.5;
-const SPARK_TOP = 18;
-/** 零基线下方的留白（7px）：最大光晕半径再加 0.5px，末端圆点落在零值时，圆点和光晕也完整画在图表框内。 */
-const SPARK_BOTTOM = SPARK_HALO_R.rx + 0.5;
-/** 零基线 y 坐标：由 networkSpark 在每次计算前按 sparkH 更新。 */
+const SPARK_DOT_R = { rx: 3.1, tx: 2.6 };
+const SPARK_HALO_R = { rx: 6.5, tx: 5.4 };
+const SPARK_PAD_L = 8;
+const SPARK_PAD_R = SPARK_HALO_R.rx + 4;
+const SPARK_TOP = 20;
+const SPARK_BOTTOM = SPARK_HALO_R.rx + 2;
 let SPARK_BASE = sparkH.value - SPARK_BOTTOM;
-/** 纵轴下限 1 KB/s：几百 B/s 的底噪不会被放大成满幅波浪，0.6-1.7 KB/s 的日常流量也能撑开图表。 */
 const SPARK_MIN_SPAN = 1024;
-/** 纵轴顶部余量：窗口最大值落在绘图区约 85% 的高度（1 / 1.18）。 */
 const SPARK_HEADROOM = 1.18;
-/** 两个末端圆点的圆心距小于此值（6px，比下载光晕半径小 0.5px）时，上传终点已落在下载圆点的光晕里，只画下载圆点。 */
 const SPARK_DOT_MERGE = SPARK_HALO_R.rx - 0.5;
 
 type SparkPoint = { x: number; y: number };
@@ -223,7 +263,6 @@ function buildSparkShape(values: number[], peak: number, maxSlots: number, width
     return { line: flatLine, area: "", dot: null, active: false };
   }
   if (count === 1) {
-    // 只有一个采样点：只画右端圆点，不画贯穿全宽的平线，避免伪造出一段「稳定历史」。
     const y = sparkY(values[0], peak);
     return { line: "", area: "", dot: { x: rightX, y }, active: values[0] > 0 };
   }
@@ -246,23 +285,20 @@ const networkSpark = computed(() => {
   const rxVals = history.map((item) => item.rx);
   const txVals = history.map((item) => item.tx);
   const maxVal = Math.max(0, ...rxVals, ...txVals);
-  // 零基线纵轴，下载与上传共用同一刻度：窗口最大值约到绘图区 85% 高度，波形舒展又不贴顶、不碰「峰值」文案
   const peak = Math.max(SPARK_MIN_SPAN, maxVal * SPARK_HEADROOM);
   const slots = hostState.networkHistoryLimit;
   const width = sparkW.value;
   SPARK_BASE = sparkH.value - SPARK_BOTTOM;
+  const mid = Number(((SPARK_BASE + SPARK_TOP) / 2).toFixed(1));
   return {
     rx: buildSparkShape(rxVals, peak, slots, width),
     tx: buildSparkShape(txVals, peak, slots, width),
     base: SPARK_BASE,
+    mid,
     right: width - SPARK_PAD_R,
   };
 });
 
-/**
- * 上传末端圆点是否单独画出：两条曲线的终点几乎重合时只画下载圆点（画在最上层），
- * 上传曲线照常画到自己的终点并收进这个圆点的光晕，不会出现两个圆点和光晕糊成一团。
- */
 const networkTxDot = computed(() => {
   const { rx, tx } = networkSpark.value;
   if (!tx.dot || !tx.active) return false;
@@ -284,43 +320,79 @@ const networkTxDot = computed(() => {
 
     <section class="widget-card system-widget">
       <div class="widget-head">
-        <span class="widget-head__title"><Cpu class="widget-head__glyph widget-head__glyph--green" :size="14" />系统状态</span>
+        <span class="widget-head__title">
+          <span class="widget-head__icon widget-head__icon--green" aria-hidden="true">
+            <Cpu :size="12.5" :stroke-width="2.2" />
+          </span>
+          系统状态
+        </span>
+        <span v-if="!isInitialLoading && cpuCores" class="widget-pill widget-reveal">{{ cpuCores }} 核</span>
       </div>
+
       <div class="activity">
-        <svg class="activity__rings" :class="{ 'is-loading': isInitialLoading }" viewBox="0 0 100 100" aria-hidden="true">
-          <circle class="ring-svg__track ring-svg__track--green" cx="50" cy="50" :r="cpuRingR" :stroke-width="RING_STROKE" />
-          <circle
-            class="ring-svg__fill ring-svg__fill--green"
-            :class="{ 'is-hidden': cpuDash <= 0 }"
-            cx="50"
-            cy="50"
-            :r="cpuRingR"
-            :stroke-width="RING_STROKE"
-            :stroke-dasharray="cpuCirc"
-            :stroke-dashoffset="cpuCirc - cpuDash"
-          />
-          <circle class="ring-svg__track ring-svg__track--blue" cx="50" cy="50" :r="memRingR" :stroke-width="RING_STROKE" />
-          <circle
-            class="ring-svg__fill ring-svg__fill--blue"
-            :class="{ 'is-hidden': ramDash <= 0 }"
-            cx="50"
-            cy="50"
-            :r="memRingR"
-            :stroke-width="RING_STROKE"
-            :stroke-dasharray="memCirc"
-            :stroke-dashoffset="memCirc - ramDash"
-          />
-        </svg>
+        <div class="activity__dial">
+          <svg class="activity__rings" :class="{ 'is-loading': isInitialLoading }" viewBox="0 0 100 100" aria-hidden="true">
+            <defs>
+              <linearGradient :id="`${gid}-ring-cpu`" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="var(--green)" />
+                <stop offset="100%" stop-color="var(--success-text)" />
+              </linearGradient>
+              <linearGradient :id="`${gid}-ring-cpu-hot`" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="var(--amber)" />
+                <stop offset="100%" stop-color="var(--red)" />
+              </linearGradient>
+              <linearGradient :id="`${gid}-ring-mem`" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="var(--teal)" />
+                <stop offset="100%" stop-color="var(--blue)" />
+              </linearGradient>
+              <linearGradient :id="`${gid}-ring-mem-hot`" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="var(--warning-text)" />
+                <stop offset="100%" stop-color="var(--amber)" />
+              </linearGradient>
+            </defs>
+            <circle class="ring-svg__track ring-svg__track--green" cx="50" cy="50" :r="cpuRingR" :stroke-width="RING_STROKE" />
+            <circle
+              class="ring-svg__fill ring-svg__fill--green"
+              :class="{ 'is-hidden': cpuDash <= 0, 'is-hot': cpuHot }"
+              cx="50"
+              cy="50"
+              :r="cpuRingR"
+              :stroke-width="RING_STROKE"
+              :stroke="cpuHot ? `url(#${gid}-ring-cpu-hot)` : `url(#${gid}-ring-cpu)`"
+              :stroke-dasharray="cpuCirc"
+              :stroke-dashoffset="cpuCirc - cpuDash"
+            />
+            <circle class="ring-svg__track ring-svg__track--blue" cx="50" cy="50" :r="memRingR" :stroke-width="RING_STROKE" />
+            <circle
+              class="ring-svg__fill ring-svg__fill--blue"
+              :class="{ 'is-hidden': ramDash <= 0, 'is-hot': memHot }"
+              cx="50"
+              cy="50"
+              :r="memRingR"
+              :stroke-width="RING_STROKE"
+              :stroke="memHot ? `url(#${gid}-ring-mem-hot)` : `url(#${gid}-ring-mem)`"
+              :stroke-dasharray="memCirc"
+              :stroke-dashoffset="memCirc - ramDash"
+            />
+          </svg>
+          <span v-if="!isInitialLoading && cpuCores" class="activity__center widget-reveal" aria-hidden="true">
+            <b>{{ cpuCores }}</b><small>C</small>
+          </span>
+        </div>
+
         <dl class="activity__legend">
-          <div class="activity__row activity__row--green">
-            <dt>CPU</dt>
+          <div class="activity__row activity__row--green" :class="{ 'is-hot': cpuHot }">
+            <dt><i class="activity__dot" />CPU</dt>
             <dd v-if="isInitialLoading" aria-hidden="true"><span class="widget-skel widget-skel--metric" /></dd>
             <dd v-else class="widget-reveal" :class="{ 'is-empty': cpuPercent === null }">
               {{ cpuPercent === null ? "不可用" : formatPercent(cpuPercent) }}
             </dd>
           </div>
-          <div class="activity__row activity__row--blue">
-            <dt>内存</dt>
+          <div class="activity__row activity__row--blue" :class="{ 'is-hot': memHot }">
+            <dt>
+              <i class="activity__dot" />内存
+              <em v-if="!isInitialLoading && memoryCompact" class="activity__sub">{{ memoryCompact }}</em>
+            </dt>
             <dd v-if="isInitialLoading" aria-hidden="true"><span class="widget-skel widget-skel--metric" /></dd>
             <dd v-else class="widget-reveal" :class="{ 'is-empty': memoryPercent === null }">
               {{ memoryPercent === null ? "不可用" : formatPercent(memoryPercent) }}
@@ -331,7 +403,10 @@ const networkTxDot = computed(() => {
 
       <div class="docker-summary">
         <div class="docker-summary__head">
-          <span>Docker</span>
+          <span class="docker-summary__label">
+            <i class="docker-summary__dot" :class="{ 'is-online': docker?.available, 'is-loading': isInitialLoading }" />
+            Docker
+          </span>
           <span v-if="isInitialLoading" class="widget-skel widget-skel--pill" aria-hidden="true" />
           <span v-else class="docker-summary__ver widget-reveal" :class="{ 'is-offline': !docker?.available }">
             {{ docker?.available ? (docker.version ? `v${docker.version}` : "在线") : "未连接" }}
@@ -343,9 +418,13 @@ const networkTxDot = computed(() => {
           <span class="docker-stat docker-stat--skel"><span class="widget-skel widget-skel--stat" /></span>
         </div>
         <div v-else-if="docker?.available" class="docker-stats widget-reveal">
-          <span class="docker-stat docker-stat--ok"><i /><strong>{{ dockerRunning }}</strong><span>运行</span></span>
-          <span class="docker-stat docker-stat--stopped"><i /><strong>{{ dockerStopped }}</strong><span>停止</span></span>
-          <span class="docker-stat docker-stat--error" :class="{ 'is-zero': dockerAbnormal === 0 }">
+          <span class="docker-stat docker-stat--ok" :class="{ 'is-active': dockerRunning > 0 }">
+            <i /><strong>{{ dockerRunning }}</strong><span>运行</span>
+          </span>
+          <span class="docker-stat docker-stat--stopped">
+            <i /><strong>{{ dockerStopped }}</strong><span>停止</span>
+          </span>
+          <span class="docker-stat docker-stat--error" :class="{ 'is-zero': dockerAbnormal === 0, 'is-alert': dockerAbnormal > 0 }">
             <i /><strong>{{ dockerAbnormal }}</strong><span>异常</span>
           </span>
         </div>
@@ -353,37 +432,47 @@ const networkTxDot = computed(() => {
       </div>
     </section>
 
-    <section class="widget-card storage-widget">
+    <section class="widget-card storage-widget" :class="`storage-widget--${storageLevel}`">
       <div class="widget-head">
-        <span class="widget-head__title"><HardDrive class="widget-head__glyph widget-head__glyph--gray" :size="14" />存储</span>
+        <span class="widget-head__title">
+          <span class="widget-head__icon widget-head__icon--teal" aria-hidden="true">
+            <HardDrive :size="12.5" :stroke-width="2.2" />
+          </span>
+          存储
+        </span>
         <span v-if="isInitialLoading" class="widget-skel widget-skel--pill" aria-hidden="true" />
         <span
           v-else-if="primaryDisk"
           class="widget-tag widget-reveal"
-          :class="storageUsedPercent >= 85 ? 'widget-tag--warning' : 'widget-tag--ok'"
-        >{{ storageUsedPercent >= 85 ? "空间紧张" : "正常" }}</span>
+          :class="storageLevel === 'ok' ? 'widget-tag--ok' : storageLevel === 'warn' ? 'widget-tag--warning' : 'widget-tag--danger'"
+        >{{ storageLevel === "ok" ? "正常" : storageLevel === "warn" ? "偏高" : "空间紧张" }}</span>
       </div>
       <template v-if="isInitialLoading">
         <div class="storage-widget__headline" aria-hidden="true">
           <span class="widget-skel widget-skel--headline" />
+          <span class="widget-skel widget-skel--pct" />
         </div>
         <div class="widget-progress widget-progress--loading" aria-hidden="true">
           <i class="widget-progress__shimmer" />
         </div>
-        <div class="storage-widget__caption" aria-hidden="true">
+        <div class="storage-widget__foot" aria-hidden="true">
           <span class="widget-skel widget-skel--caption" />
         </div>
       </template>
       <template v-else-if="primaryDisk">
         <div class="storage-widget__headline widget-reveal">
-          <strong>{{ formatBytes(primaryDisk.freeBytes) }}</strong>
-          <span>可用</span>
+          <div class="storage-widget__free">
+            <strong>{{ formatBytes(primaryDisk.freeBytes) }}</strong>
+            <span>可用</span>
+          </div>
+          <span class="storage-widget__pct" :class="`is-${storageLevel}`">{{ formatPercent(storageUsedPercent, 0) }}</span>
         </div>
-        <div class="widget-progress" :class="{ 'is-warning': storageUsedPercent >= 85 }">
+        <div class="widget-progress" :class="`is-${storageLevel}`">
           <i :style="{ width: `${storageBarWidth}%` }" />
         </div>
-        <div class="storage-widget__caption widget-reveal" :title="primaryDisk.path">
-          已用 {{ formatPercent(storageUsedPercent, 1) }} · 共 {{ formatBytes(primaryDisk.totalBytes) }}
+        <div class="storage-widget__foot widget-reveal" :title="primaryDisk.path">
+          <span>已用 {{ formatBytes(storageUsedBytes) }} / {{ formatBytes(primaryDisk.totalBytes) }}</span>
+          <code class="storage-widget__mount">{{ primaryDisk.path }}</code>
         </div>
       </template>
       <div v-else class="widget-empty widget-reveal">尚未读取到磁盘信息</div>
@@ -391,7 +480,12 @@ const networkTxDot = computed(() => {
 
     <section class="widget-card network-widget">
       <div class="widget-head">
-        <span class="widget-head__title"><Wifi class="widget-head__glyph widget-head__glyph--blue" :size="14" />网络</span>
+        <span class="widget-head__title">
+          <span class="widget-head__icon widget-head__icon--blue" aria-hidden="true">
+            <Wifi :size="12.5" :stroke-width="2.2" />
+          </span>
+          网络
+        </span>
         <span
           class="network-widget__link"
           :class="{ 'is-online': networkOnline, 'is-offline': networkAvailable && !networkOnline, 'is-connecting': isInitialLoading }"
@@ -403,7 +497,10 @@ const networkTxDot = computed(() => {
       <div v-if="isInitialLoading" class="network-widget__caption" aria-hidden="true">
         <span class="widget-skel widget-skel--caption" />
       </div>
-      <div v-else-if="networkCaption" class="network-widget__caption widget-reveal" :title="networkCaption">{{ networkCaption }}</div>
+      <div v-else-if="networkCaption || networkTotals" class="network-widget__meta widget-reveal">
+        <span class="network-widget__caption" :title="networkCaption">{{ networkCaption }}</span>
+        <span v-if="networkTotals" class="network-widget__totals" title="开机累计收发流量">{{ networkTotals }}</span>
+      </div>
 
       <div class="network-widget__readouts">
         <div class="net-readout net-readout--rx" title="实时下载速率">
@@ -423,18 +520,20 @@ const networkTxDot = computed(() => {
           <span v-if="networkPeakText" class="network-chart__peak">{{ networkPeakText }}</span>
           <svg :viewBox="`0 0 ${sparkW} ${sparkH}`" :width="sparkW" :height="sparkH" aria-hidden="true">
             <defs>
-              <linearGradient id="net-rx-fill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="var(--blue)" stop-opacity="0.36" />
-                <stop offset="85%" stop-color="var(--blue)" stop-opacity="0" />
+              <linearGradient :id="`${gid}-net-rx`" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="var(--blue)" stop-opacity="0.34" />
+                <stop offset="65%" stop-color="var(--teal)" stop-opacity="0.1" />
+                <stop offset="100%" stop-color="var(--blue)" stop-opacity="0" />
               </linearGradient>
-              <linearGradient id="net-tx-fill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="var(--green)" stop-opacity="0.24" />
-                <stop offset="85%" stop-color="var(--green)" stop-opacity="0" />
+              <linearGradient :id="`${gid}-net-tx`" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="var(--green)" stop-opacity="0.26" />
+                <stop offset="100%" stop-color="var(--green)" stop-opacity="0" />
               </linearGradient>
             </defs>
+            <line class="grid-line grid-line--mid" :x1="SPARK_PAD_L" :x2="networkSpark.right" :y1="networkSpark.mid" :y2="networkSpark.mid" />
             <line class="grid-line grid-line--base" :x1="SPARK_PAD_L" :x2="networkSpark.right" :y1="networkSpark.base" :y2="networkSpark.base" />
-            <path v-if="networkSpark.rx.area && networkSpark.rx.active" class="spark-area spark-area--rx" :d="networkSpark.rx.area" />
-            <path v-if="networkSpark.tx.area && networkSpark.tx.active" class="spark-area spark-area--tx" :d="networkSpark.tx.area" />
+            <path v-if="networkSpark.rx.area && networkSpark.rx.active" class="spark-area spark-area--rx" :fill="`url(#${gid}-net-rx)`" :d="networkSpark.rx.area" />
+            <path v-if="networkSpark.tx.area && networkSpark.tx.active" class="spark-area spark-area--tx" :fill="`url(#${gid}-net-tx)`" :d="networkSpark.tx.area" />
             <path v-if="networkSpark.rx.line" class="spark-line spark-line--rx" :d="networkSpark.rx.line" />
             <path v-if="networkSpark.tx.line" class="spark-line spark-line--tx" :d="networkSpark.tx.line" />
             <g v-if="networkSpark.tx.dot && networkTxDot">
