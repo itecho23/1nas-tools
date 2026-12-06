@@ -3,10 +3,12 @@ package host
 import (
 	"bufio"
 	"context"
+	"math"
 	"net"
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -406,4 +408,231 @@ func detectInterfaceStatus(hostRoot, iface string, hasTraffic bool) string {
 		return "up"
 	}
 	return "unknown"
+}
+
+func readProcMetricFile(hostRoot, rel string) ([]byte, error) {
+	trimmed := strings.TrimSpace(hostRoot)
+	if trimmed != "" {
+		return os.ReadFile(filepath.Join(trimmed, rel))
+	}
+	if runtime.GOOS == "linux" {
+		return os.ReadFile(filepath.Join("/", rel))
+	}
+	return nil, os.ErrNotExist
+}
+
+// readUptimeSeconds reads host uptime in whole seconds from /proc/uptime.
+func readUptimeSeconds(hostRoot string) uint64 {
+	data, err := readProcMetricFile(hostRoot, "proc/uptime")
+	if err != nil {
+		return 0
+	}
+	return parseUptimeSeconds(string(data))
+}
+
+func parseUptimeSeconds(content string) uint64 {
+	fields := strings.Fields(content)
+	if len(fields) == 0 {
+		return 0
+	}
+	seconds, err := strconv.ParseFloat(fields[0], 64)
+	if err != nil || math.IsNaN(seconds) || math.IsInf(seconds, 0) || seconds <= 0 {
+		return 0
+	}
+	return uint64(math.Floor(seconds))
+}
+
+// readLoadAvg reads Linux 1/5/15 minute load averages from /proc/loadavg.
+func readLoadAvg(hostRoot string) *LoadAvg {
+	data, err := readProcMetricFile(hostRoot, "proc/loadavg")
+	if err != nil {
+		return nil
+	}
+	return parseLoadAvg(string(data))
+}
+
+func parseLoadAvg(content string) *LoadAvg {
+	fields := strings.Fields(content)
+	if len(fields) < 3 {
+		return nil
+	}
+	vals := make([]float64, 3)
+	for i := 0; i < 3; i++ {
+		v, err := strconv.ParseFloat(fields[i], 64)
+		if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
+			return nil
+		}
+		vals[i] = math.Round(v*100) / 100
+	}
+	return &LoadAvg{
+		Available: true,
+		Load1:     vals[0],
+		Load5:     vals[1],
+		Load15:    vals[2],
+	}
+}
+
+type thermalCandidate struct {
+	priority int
+	tempC    float64
+	source   string
+}
+
+// readThermal probes Linux hwmon and thermal_zone sysfs nodes for a real CPU
+// or system temperature sensor. Returns nil when no valid sensor is exposed.
+func readThermal(hostRoot string) *ThermalInfo {
+	root := strings.TrimSpace(hostRoot)
+	if root == "" {
+		if runtime.GOOS != "linux" {
+			return nil
+		}
+		root = "/"
+	}
+
+	var candidates []thermalCandidate
+	candidates = append(candidates, readHwmonThermals(root)...)
+	candidates = append(candidates, readThermalZones(root)...)
+	if len(candidates) == 0 {
+		return nil
+	}
+	sort.SliceStable(candidates, func(i, j int) bool {
+		if candidates[i].priority != candidates[j].priority {
+			return candidates[i].priority > candidates[j].priority
+		}
+		return candidates[i].source < candidates[j].source
+	})
+	best := candidates[0]
+	return &ThermalInfo{
+		Available:    true,
+		TemperatureC: math.Round(best.tempC*10) / 10,
+		Source:       best.source,
+	}
+}
+
+func readHwmonThermals(root string) []thermalCandidate {
+	base := filepath.Join(root, "sys/class/hwmon")
+	entries, err := os.ReadDir(base)
+	if err != nil {
+		return nil
+	}
+	var out []thermalCandidate
+	for _, entry := range entries {
+		dir := filepath.Join(base, entry.Name())
+		nameBytes, err := os.ReadFile(filepath.Join(dir, "name"))
+		if err != nil {
+			continue
+		}
+		name := strings.TrimSpace(string(nameBytes))
+		basePrio := thermalSensorPriority(name)
+		for idx := 1; idx <= 6; idx++ {
+			tempBytes, err := os.ReadFile(filepath.Join(dir, "temp"+strconv.Itoa(idx)+"_input"))
+			if err != nil {
+				continue
+			}
+			tempC, ok := parseSysfsTemp(string(tempBytes))
+			if !ok {
+				continue
+			}
+			prio := basePrio
+			source := name
+			if labelBytes, err := os.ReadFile(filepath.Join(dir, "temp"+strconv.Itoa(idx)+"_label")); err == nil {
+				label := strings.TrimSpace(string(labelBytes))
+				if label != "" {
+					source = name + ":" + label
+					lowerLabel := strings.ToLower(label)
+					if strings.Contains(lowerLabel, "package") || strings.Contains(lowerLabel, "tctl") ||
+						strings.Contains(lowerLabel, "tdie") || strings.Contains(lowerLabel, "cpu") {
+						prio += 2
+					} else if strings.Contains(lowerLabel, "core 0") {
+						prio += 1
+					}
+				}
+			}
+			out = append(out, thermalCandidate{priority: prio, tempC: tempC, source: source})
+		}
+	}
+	return out
+}
+
+func readThermalZones(root string) []thermalCandidate {
+	base := filepath.Join(root, "sys/class/thermal")
+	entries, err := os.ReadDir(base)
+	if err != nil {
+		return nil
+	}
+	var out []thermalCandidate
+	for _, entry := range entries {
+		if !strings.HasPrefix(entry.Name(), "thermal_zone") {
+			continue
+		}
+		dir := filepath.Join(base, entry.Name())
+		tempBytes, err := os.ReadFile(filepath.Join(dir, "temp"))
+		if err != nil {
+			continue
+		}
+		tempC, ok := parseSysfsTemp(string(tempBytes))
+		if !ok {
+			continue
+		}
+		zoneType := entry.Name()
+		if typeBytes, err := os.ReadFile(filepath.Join(dir, "type")); err == nil {
+			if trimmed := strings.TrimSpace(string(typeBytes)); trimmed != "" {
+				zoneType = trimmed
+			}
+		}
+		out = append(out, thermalCandidate{
+			priority: thermalSensorPriority(zoneType),
+			tempC:    tempC,
+			source:   zoneType,
+		})
+	}
+	return out
+}
+
+func parseSysfsTemp(raw string) (float64, bool) {
+	val, err := strconv.ParseFloat(strings.TrimSpace(raw), 64)
+	if err != nil || math.IsNaN(val) || math.IsInf(val, 0) {
+		return 0, false
+	}
+	// Linux sysfs normally exposes millidegrees Celsius (e.g. 42500 -> 42.5°C).
+	if math.Abs(val) >= 200 {
+		val = val / 1000.0
+	}
+	if val <= 0 || val >= 130 {
+		return 0, false
+	}
+	return val, true
+}
+
+func thermalSensorPriority(name string) int {
+	lower := strings.ToLower(strings.TrimSpace(name))
+	switch {
+	case strings.Contains(lower, "coretemp"),
+		strings.Contains(lower, "k10temp"),
+		strings.Contains(lower, "zenpower"),
+		strings.Contains(lower, "x86_pkg_temp"),
+		strings.Contains(lower, "cpu_thermal"),
+		strings.Contains(lower, "cpu-thermal"),
+		strings.Contains(lower, "soc_thermal"),
+		strings.Contains(lower, "soc-thermal"),
+		strings.Contains(lower, "bcm2835_thermal"),
+		strings.Contains(lower, "rockchip_thermal"),
+		strings.Contains(lower, "armada_thermal"),
+		strings.Contains(lower, "scpi_sensors"),
+		lower == "tcpu":
+		return 30
+	case strings.Contains(lower, "acpitz"),
+		strings.Contains(lower, "thinkpad"),
+		strings.Contains(lower, "dell_smm"),
+		strings.HasPrefix(lower, "nct"),
+		strings.HasPrefix(lower, "it87"):
+		return 20
+	case strings.Contains(lower, "nvme"),
+		strings.Contains(lower, "drivetemp"),
+		strings.Contains(lower, "iwlwifi"),
+		strings.Contains(lower, "bat"):
+		return 5
+	default:
+		return 10
+	}
 }

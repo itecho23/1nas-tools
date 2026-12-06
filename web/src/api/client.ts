@@ -228,6 +228,19 @@ export interface CPUInfo {
   cores?: number;
 }
 
+export interface LoadAvgInfo {
+  available: boolean;
+  load1: number;
+  load5: number;
+  load15: number;
+}
+
+export interface ThermalInfo {
+  available: boolean;
+  temperatureC: number;
+  source?: string;
+}
+
 export interface NetworkInfo {
   available: boolean;
   interface?: string;
@@ -344,6 +357,9 @@ export interface HostCapabilities {
   cpu?: CPUInfo;
   memory: MemoryInfo;
   network?: NetworkInfo;
+  uptimeSeconds?: number;
+  load?: LoadAvgInfo;
+  thermal?: ThermalInfo;
   mounts: MountInfo[];
   disks: DiskInfo[];
   ports: PortInfo[];
@@ -1057,6 +1073,14 @@ export function startInstanceUpdate(
     csrfToken: options.csrfToken,
     headers: { "Idempotency-Key": options.idempotencyKey },
   });
+}
+
+export function listTasks(params: { limit?: number; status?: string } = {}): Promise<TaskListResponse> {
+  const search = new URLSearchParams();
+  if (typeof params.limit === "number" && params.limit > 0) search.set("limit", String(params.limit));
+  if (params.status) search.set("status", params.status);
+  const query = search.toString();
+  return apiRequest<TaskListResponse>(`/tasks${query ? `?${query}` : ""}`);
 }
 
 export function getTaskDetail(id: string): Promise<TaskDetail> {

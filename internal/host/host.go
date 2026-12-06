@@ -58,6 +58,22 @@ type CPUInfo struct {
 	Cores       int     `json:"cores,omitempty"`
 }
 
+// LoadAvg reports Linux 1/5/15 minute load averages from /proc/loadavg.
+type LoadAvg struct {
+	Available bool    `json:"available"`
+	Load1     float64 `json:"load1"`
+	Load5     float64 `json:"load5"`
+	Load15    float64 `json:"load15"`
+}
+
+// ThermalInfo reports host CPU or system temperature in degrees Celsius when a
+// real Linux sensor is readable.
+type ThermalInfo struct {
+	Available    bool    `json:"available"`
+	TemperatureC float64 `json:"temperatureC"`
+	Source       string  `json:"source,omitempty"`
+}
+
 // NetworkInfo summarises real-time host network activity.
 type NetworkInfo struct {
 	Available bool   `json:"available"`
@@ -106,16 +122,19 @@ type PortInfo struct {
 
 // Capabilities is the host summary returned by GET /api/v1/host.
 type Capabilities struct {
-	Platform    Platform     `json:"platform"`
-	Docker      DockerStatus `json:"docker"`
-	CPU         CPUInfo      `json:"cpu"`
-	Memory      MemoryInfo   `json:"memory"`
-	Network     NetworkInfo  `json:"network"`
-	Mounts      []Mount      `json:"mounts"`
-	Disks       []DiskInfo   `json:"disks"`
-	Ports       []PortInfo   `json:"ports"`
-	Warnings    []Warning    `json:"warnings"`
-	GeneratedAt time.Time    `json:"generatedAt"`
+	Platform      Platform     `json:"platform"`
+	Docker        DockerStatus `json:"docker"`
+	CPU           CPUInfo      `json:"cpu"`
+	Memory        MemoryInfo   `json:"memory"`
+	Network       NetworkInfo  `json:"network"`
+	UptimeSeconds uint64       `json:"uptimeSeconds,omitempty"`
+	Load          *LoadAvg     `json:"load,omitempty"`
+	Thermal       *ThermalInfo `json:"thermal,omitempty"`
+	Mounts        []Mount      `json:"mounts"`
+	Disks         []DiskInfo   `json:"disks"`
+	Ports         []PortInfo   `json:"ports"`
+	Warnings      []Warning    `json:"warnings"`
+	GeneratedAt   time.Time    `json:"generatedAt"`
 }
 
 // Probe collects a host capability snapshot. It never fails because a single
@@ -137,6 +156,9 @@ func Probe(ctx context.Context, opts Options) *Capabilities {
 
 	caps.Memory = readMemory(opts.HostRoot)
 	caps.CPU, caps.Network = sampleTelemetry(ctx, opts.HostRoot)
+	caps.UptimeSeconds = readUptimeSeconds(opts.HostRoot)
+	caps.Load = readLoadAvg(opts.HostRoot)
+	caps.Thermal = readThermal(opts.HostRoot)
 	mounts, mountErr := readMounts(opts.HostRoot)
 	if mountErr != nil {
 		addWarning(caps, "HOST_PROC_UNAVAILABLE", fmt.Sprintf("无法读取 %s：%s", filepath.Join(opts.HostRoot, "proc/mounts"), mountErr))

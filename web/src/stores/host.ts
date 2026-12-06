@@ -4,10 +4,12 @@ import {
   apiErrorMessage,
   apiRequest,
   listInstances,
+  listTasks,
   type DoctorReport,
   type HostCapabilities,
   type InstanceDetail,
   type InstanceListResponse,
+  type Task,
 } from "@/api/client";
 
 export interface NetworkPoint {
@@ -27,6 +29,9 @@ export const hostState = reactive({
   instances: [] as InstanceDetail[],
   hiddenExternalCount: 0,
   doctor: null as DoctorReport | null,
+  recentTasks: [] as Task[],
+  tasksLoaded: false,
+  tasksError: "",
   networkHistory: [] as NetworkPoint[],
   networkHistoryLimit: NETWORK_HISTORY_LIMIT,
   loading: false,
@@ -48,6 +53,24 @@ function pushNetworkSample(host: HostCapabilities | null) {
 }
 
 let metricsInFlight = false;
+let tasksInFlight = false;
+
+/** 按需拉取最近任务列表（仅在任务小组件开启或手动刷新时调用）。 */
+export async function refreshRecentTasks(limit = 6): Promise<void> {
+  if (tasksInFlight) return;
+  tasksInFlight = true;
+  try {
+    const response = await listTasks({ limit });
+    hostState.recentTasks = response.tasks ?? [];
+    hostState.tasksLoaded = true;
+    hostState.tasksError = "";
+  } catch (error) {
+    hostState.tasksLoaded = true;
+    hostState.tasksError = apiErrorMessage(error);
+  } finally {
+    tasksInFlight = false;
+  }
+}
 
 /** 轻量实时轮询：只刷新 /host 获取最新 CPU%、内存、Docker 状态与实时网速。 */
 export async function refreshHostMetrics(): Promise<void> {
@@ -129,6 +152,9 @@ export function resetHostState(): void {
   hostState.instances = [];
   hostState.hiddenExternalCount = 0;
   hostState.doctor = null;
+  hostState.recentTasks = [];
+  hostState.tasksLoaded = false;
+  hostState.tasksError = "";
   hostState.networkHistory = [];
   hostState.error = "";
   hostState.instancesAvailable = true;

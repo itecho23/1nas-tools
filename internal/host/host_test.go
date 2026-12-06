@@ -190,3 +190,61 @@ func TestClassifyContainers(t *testing.T) {
 		t.Fatalf("classify = (%d, %d, %d), want (2, 2, 4)", running, stopped, abnormal)
 	}
 }
+
+func TestReadUptimeAndLoadAvg(t *testing.T) {
+	root := t.TempDir()
+	writeFixture(t, root, "proc/uptime", "1234567.89 2400000.12\n")
+	writeFixture(t, root, "proc/loadavg", "0.42 0.37 0.29 2/198 1024\n")
+
+	if got := readUptimeSeconds(root); got != 1234567 {
+		t.Fatalf("uptime = %d, want 1234567", got)
+	}
+	load := readLoadAvg(root)
+	if load == nil || !load.Available || load.Load1 != 0.42 || load.Load5 != 0.37 || load.Load15 != 0.29 {
+		t.Fatalf("load = %+v", load)
+	}
+
+	empty := t.TempDir()
+	if got := readUptimeSeconds(empty); got != 0 {
+		t.Fatalf("missing uptime = %d, want 0", got)
+	}
+	if got := readLoadAvg(empty); got != nil {
+		t.Fatalf("missing load = %+v, want nil", got)
+	}
+}
+
+func TestReadThermalPrefersCPUSensors(t *testing.T) {
+	root := t.TempDir()
+	// Lower-priority NVMe sensor vs higher-priority coretemp Package id 0.
+	writeFixture(t, root, "sys/class/hwmon/hwmon0/name", "nvme\n")
+	writeFixture(t, root, "sys/class/hwmon/hwmon0/temp1_input", "38000\n")
+	writeFixture(t, root, "sys/class/hwmon/hwmon1/name", "coretemp\n")
+	writeFixture(t, root, "sys/class/hwmon/hwmon1/temp1_label", "Core 0\n")
+	writeFixture(t, root, "sys/class/hwmon/hwmon1/temp1_input", "47000\n")
+	writeFixture(t, root, "sys/class/hwmon/hwmon1/temp2_label", "Package id 0\n")
+	writeFixture(t, root, "sys/class/hwmon/hwmon1/temp2_input", "51500\n")
+	writeFixture(t, root, "sys/class/thermal/thermal_zone0/type", "acpitz\n")
+	writeFixture(t, root, "sys/class/thermal/thermal_zone0/temp", "44000\n")
+
+	thermal := readThermal(root)
+	if thermal == nil || !thermal.Available || thermal.TemperatureC != 51.5 {
+		t.Fatalf("thermal = %+v, want 51.5", thermal)
+	}
+	if !strings.Contains(thermal.Source, "coretemp") {
+		t.Fatalf("source = %q, want coretemp", thermal.Source)
+	}
+
+	// Fallback to thermal_zone when hwmon is absent, rejecting bogus 0°C / 255°C readings.
+	tzRoot := t.TempDir()
+	writeFixture(t, tzRoot, "sys/class/thermal/thermal_zone0/type", "x86_pkg_temp\n")
+	writeFixture(t, tzRoot, "sys/class/thermal/thermal_zone0/temp", "0\n")
+	writeFixture(t, tzRoot, "sys/class/thermal/thermal_zone1/type", "cpu-thermal\n")
+	writeFixture(t, tzRoot, "sys/class/thermal/thermal_zone1/temp", "46250\n")
+	writeFixture(t, tzRoot, "sys/class/thermal/thermal_zone2/type", "bad-zone\n")
+	writeFixture(t, tzRoot, "sys/class/thermal/thermal_zone2/temp", "255000\n")
+
+	tz := readThermal(tzRoot)
+	if tz == nil || !tz.Available || tz.TemperatureC != 46.3 || tz.Source != "cpu-thermal" {
+		t.Fatalf("tz thermal = %+v, want 46.3 cpu-thermal", tz)
+	}
+}

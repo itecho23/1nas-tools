@@ -31,6 +31,28 @@ func statDisk(path string) (DiskInfo, error) {
 }
 
 func probeDisks(opts Options) []DiskInfo {
+	if volumes := StorageVolumes(opts.HostRoot); len(volumes) > 0 {
+		disks := make([]DiskInfo, 0, len(volumes))
+		for _, vol := range volumes {
+			used := uint64(0)
+			if vol.TotalBytes >= vol.FreeBytes {
+				used = vol.TotalBytes - vol.FreeBytes
+			}
+			percent := 0.0
+			if vol.TotalBytes > 0 {
+				percent = float64(used) / float64(vol.TotalBytes) * 100
+			}
+			disks = append(disks, DiskInfo{
+				Path:        vol.Path,
+				FSType:      vol.FSType,
+				TotalBytes:  vol.TotalBytes,
+				FreeBytes:   vol.FreeBytes,
+				UsedPercent: percent,
+			})
+		}
+		return disks
+	}
+
 	disks := make([]DiskInfo, 0, 4)
 	seen := map[string]bool{}
 	add := func(path string) {
@@ -44,10 +66,10 @@ func probeDisks(opts Options) []DiskInfo {
 		seen[path] = true
 		disks = append(disks, info)
 	}
-	add(opts.DataDir)
 	if opts.HostRoot != "" {
 		add(opts.HostRoot)
 	}
+	add(opts.DataDir)
 	mounts, err := readMounts(opts.HostRoot)
 	if err == nil {
 		for _, mount := range mounts {
