@@ -654,3 +654,96 @@ func TestFilterOwnBindingsExcludesLiveDockerAndProcListeners(t *testing.T) {
 		}
 	}
 }
+
+func TestDeployFallbackStorageRootWhenUnset(t *testing.T) {
+	env := newDeployEnv(t, &fakeExecutor{})
+	cookie, csrf := env.login(t)
+	// Deploying a ${STORAGE}-mount app without specifying storageRoot must
+	// automatically fall back to <appdata>/storage instead of failing 400.
+	instance := deployAndWait(t, env, cookie, csrf, map[string]any{
+		"appId":    "dufs",
+		"name":     "dufs-default-storage",
+		"dataRoot": "/appdata",
+		"hostIp":   "127.0.0.1",
+		"ports":    map[string]any{"web": map[string]any{"hostPort": 18931}},
+	})
+	var dataMount string
+	for _, m := range instance.Mounts {
+		if m.Target == "/data" {
+			dataMount = m.HostPath
+		}
+	}
+	if !strings.HasSuffix(dataMount, "/storage/dufs") {
+		t.Fatalf("expected fallback storage mount .../storage/dufs, got %q (mounts=%+v)", dataMount, instance.Mounts)
+	}
+}
+
+func TestInstanceConfigMultiServiceUpdate(t *testing.T) {
+	env := newDeployEnv(t, &fakeExecutor{})
+	cookie, csrf := env.login(t)
+	// Multi-service stack (transmission + dufs aux service exposing downloads port)
+	// deployed with unset storageRoot, then updated via PUT /config.
+	instance := deployAndWait(t, env, cookie, csrf, map[string]any{
+		"appId":    "transmission-dufs",
+		"name":     "tx-multi-cfg",
+		"dataRoot": "/appdata",
+		"hostIp":   "127.0.0.1",
+		"puid":     1000,
+		"pgid":     1000,
+		"ports": map[string]any{
+			"web":       map[string]any{"hostPort": 18941},
+			"downloads": map[string]any{"hostPort": 18942},
+			"peer":      map[string]any{"hostPort": 18943},
+			"peer-udp":  map[string]any{"hostPort": 18943},
+		},
+	})
+
+	revealRes := env.request(t, http.MethodPost, "/api/v1/instances/"+instance.ID+"/secrets/reveal", nil, cookie, csrf)
+	if revealRes.status != http.StatusOK {
+		t.Fatalf("reveal status = %d, body = %s", revealRes.status, revealRes.body)
+	}
+	revealed := decode[struct {
+		Secrets map[string]string `json:"secrets"`
+	}](t, revealRes)
+	if revealed.Secrets["USER"] == "" || len(revealed.Secrets["PASS"]) < 12 {
+		t.Fatalf("expected generated USER/PASS, got %+v", revealed.Secrets)
+	}
+
+	cfgRes := env.request(t, http.MethodGet, "/api/v1/instances/"+instance.ID+"/config", nil, cookie, "")
+	if cfgRes.status != http.StatusOK {
+		t.Fatalf("config status = %d, body = %s", cfgRes.status, cfgRes.body)
+	}
+	if strings.Contains(string(cfgRes.body), revealed.Secrets["PASS"]) {
+		t.Fatalf("PASS leaked in multi-service /config response")
+	}
+
+	// Update aux service port (downloads: 18942 -> 18952) and TZ -> UTC.
+	cfg := decode[instanceConfigResponse](t, cfgRes)
+	for i := range cfg.Ports {
+		if cfg.Ports[i].Name == "downloads" {
+			cfg.Ports[i].HostPort = 18952
+		}
+	}
+	updRes := env.request(t, http.MethodPut, "/api/v1/instances/"+instance.ID+"/config", map[string]any{
+		"ports": cfg.Ports,
+		"env":   map[string]string{"TZ": "UTC"},
+	}, cookie, csrf)
+	if updRes.status != http.StatusAccepted {
+		t.Fatalf("update status = %d, body = %s", updRes.status, updRes.body)
+	}
+	if task := waitTask(t, env, decode[taskActionResponse](t, updRes).TaskID); task.Status != model.TaskStatusSucceeded {
+		t.Fatalf("update task = %s %s", task.Status, task.ErrorMessage)
+	}
+
+	composeBytes, err := os.ReadFile(filepath.Join(instance.ComposeDir, "compose.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := string(composeBytes)
+	if !strings.Contains(doc, "127.0.0.1:18952:5000/tcp") {
+		t.Fatalf("aux service downloads port not updated to 18952:\n%s", doc)
+	}
+	if !strings.Contains(doc, "TZ=UTC") {
+		t.Fatalf("TZ not updated to UTC:\n%s", doc)
+	}
+}

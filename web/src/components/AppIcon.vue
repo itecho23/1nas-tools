@@ -44,6 +44,25 @@ const SYSTEM_ICONS: Record<string, string> = {
   alist: "/apps/alist.svg",
 };
 
+/** 随前端打包的静态兜底应用图标（仅列出真实存在于 public/apps/ 的文件，避免无意义的 404）。 */
+const BUNDLED_APP_ICONS = new Set([
+  "adguard-home",
+  "home-assistant",
+  "jellyfin",
+  "moviepilot",
+  "openlist",
+  "qbittorrent",
+  "uptime-kuma",
+  "vaultwarden",
+]);
+
+// 清理旧版本残留在 localStorage 的永久失败黑名单，避免面板重启或会话过期导致图标永久失效。
+try {
+  window.localStorage.removeItem("1nas.icon-missing");
+} catch {
+  /* 忽略隐私模式等存储限制 */
+}
+
 const sources = computed<string[]>(() => {
   const list: string[] = [];
   if (props.src) list.push(props.src);
@@ -54,45 +73,20 @@ const sources = computed<string[]>(() => {
   } else if (props.catalog && props.id) {
     list.push(catalogIconUrl(props.id));
   }
-  if (!SYSTEM_ICONS[props.id] && props.id && !props.instance) list.push(`/apps/${props.id}.svg`);
+  if (!SYSTEM_ICONS[props.id] && BUNDLED_APP_ICONS.has(props.id) && !props.instance) {
+    list.push(`/apps/${props.id}.svg`);
+  }
   return [...new Set(list)];
 });
 
 const attempt = ref(0);
 const failed = ref(false);
 
-/** 失败过一次的后端图标（目录中缺少该应用图标时不再重复请求，避免控制台 404）。 */
-const KNOWN_MISSING_KEY = "1nas.icon-missing";
-const knownMissing = ref<Set<string>>(readMissing());
-
-function readMissing(): Set<string> {
-  try {
-    const raw = window.localStorage.getItem(KNOWN_MISSING_KEY);
-    const list = raw ? (JSON.parse(raw) as unknown) : [];
-    return new Set(Array.isArray(list) ? (list.filter((item) => typeof item === "string") as string[]) : []);
-  } catch {
-    return new Set();
-  }
-}
-
-function rememberMissing(url: string) {
-  if (!url.includes("/api/")) return;
-  const next = new Set(knownMissing.value);
-  next.add(url);
-  knownMissing.value = next;
-  try {
-    window.localStorage.setItem(KNOWN_MISSING_KEY, JSON.stringify([...next].slice(-50)));
-  } catch {
-    /* 存储不可用时仅本次会话内记忆 */
-  }
-}
-
-/** 后端提供的图标不在 sources 里？补充一个兜底条目，让本地打包图标先于首字母徽章生效。 */
 const resolvedSources = computed(() => {
   const list = [...sources.value];
-  const fallback = props.id ? `/apps/${props.id}.svg` : "";
+  const fallback = BUNDLED_APP_ICONS.has(props.id) ? `/apps/${props.id}.svg` : "";
   if (fallback && !list.includes(fallback)) list.push(fallback);
-  return list.filter((url) => !knownMissing.value.has(url));
+  return list;
 });
 
 watch(
@@ -106,8 +100,6 @@ watch(
 const current = computed(() => resolvedSources.value[Math.min(attempt.value, resolvedSources.value.length - 1)] ?? "");
 
 function handleError() {
-  const url = resolvedSources.value[Math.min(attempt.value, resolvedSources.value.length - 1)] ?? "";
-  rememberMissing(url);
   if (attempt.value < resolvedSources.value.length - 1) {
     attempt.value += 1;
     return;
@@ -157,6 +149,8 @@ function openOriginal() {
     :src="current"
     :style="boxStyle"
     :alt="alt"
+    loading="lazy"
+    decoding="async"
     draggable="false"
     :tabindex="linkable ? 0 : undefined"
     :role="linkable ? 'button' : undefined"

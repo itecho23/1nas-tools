@@ -226,7 +226,13 @@ func (s *Server) handleDeployments(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, CodePathInvalid, "dataRoot 不可用："+err.Error(), map[string]any{"field": "dataRoot", "path": dataRoot})
 		return
 	}
-	if storageRoot != "" {
+	if storageRoot == "" && appNeedsStorageRoot(&app, req.Mounts) {
+		storageRoot = filepath.Join(hostfs.AppDataPath(dataRoot), "storage")
+		if _, err := fs.EnsureDir(storageRoot, hostfs.SharedDirMode, nil); err != nil {
+			writeError(w, http.StatusBadRequest, CodePathInvalid, "默认存储目录不可用："+err.Error(), map[string]any{"field": "storageRoot", "path": storageRoot})
+			return
+		}
+	} else if storageRoot != "" {
 		info, err := fs.Check(storageRoot)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, CodePathInvalid, "storageRoot 不可用："+err.Error(), map[string]any{"field": "storageRoot", "path": storageRoot})
@@ -518,6 +524,33 @@ func toRendererPorts(input map[string]deploymentPortOverride) map[string]rendere
 		out[name] = renderer.PortOverride{HostPort: override.HostPort, BindIP: override.BindIP}
 	}
 	return out
+}
+
+// appNeedsStorageRoot reports whether any effective mount or non-secret env
+// default references ${STORAGE}, so fresh installs without a configured
+// storage_root can safely fall back to <appdata>/storage.
+func appNeedsStorageRoot(app *catalog.App, mountOverrides map[string]string) bool {
+	if app == nil {
+		return false
+	}
+	for name, mount := range app.Mounts {
+		raw := strings.TrimSpace(mount.Default)
+		if override := strings.TrimSpace(mountOverrides[name]); override != "" {
+			raw = override
+		}
+		if strings.Contains(raw, "${STORAGE}") {
+			return true
+		}
+	}
+	for _, env := range app.Env {
+		if env.Secret || env.Default == nil {
+			continue
+		}
+		if strings.Contains(fmt.Sprint(env.Default), "${STORAGE}") {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) reservedPortBindings(ctx context.Context) []ports.Binding {
