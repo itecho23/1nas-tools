@@ -1,0 +1,87 @@
+id: inkvoice
+name: Inkvoice
+version: "0.3.8"
+category: home
+description: 面向自由职业者与小团队的开源账单发票系统，支持报价单、周期账单、支出记录、多币种统计与自定义 PDF 导出。
+tags: [finance, invoicing, accounting, pdf]
+source: "https://github.com/pigontech/inkvoice"
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+  - data
+
+ports:
+  web:
+    container: 3000
+    prefer: 3000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /app/data
+    type: bind
+    default: "${APPDATA}/inkvoice"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  ADMIN_USER:
+    type: string
+    default: admin
+    description: 初始管理员用户名（仅首次启动创建账号时生效）
+  ADMIN_PASS:
+    type: password
+    secret: true
+    generator: password
+    description: 初始管理员密码，由面板自动生成，可在实例密钥中查看
+  JWT_SECRET:
+    type: password
+    secret: true
+    generator: hex
+    description: JWT 登录会话签名密钥，由面板自动生成
+  DATABASE_PATH:
+    type: string
+    default: /app/data/invoice.db
+    description: SQLite 数据库文件路径（通常无需修改）
+  PORT:
+    type: int
+    default: 3000
+    description: 容器内 Web 服务监听端口（通常无需修改）
+  HOST:
+    type: string
+    default: "0.0.0.0"
+    description: 容器内服务监听地址
+  COOKIE_SECURE:
+    type: bool
+    default: false
+    description: 是否仅通过 HTTPS 发送登录 Cookie（局域网纯 HTTP 访问保持 false）
+  PUBLIC_BASE_URL:
+    type: string
+    default: "http://${LAN_IP}:${PORT:web}"
+    description: 对外访问根地址，用于生成邮件发票与收款链接（通过 HTTPS 反代对外提供时请修改）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths:
+  - data
+
+compose: compose.yaml.tmpl

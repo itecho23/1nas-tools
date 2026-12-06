@@ -1,0 +1,65 @@
+id: bazarr
+name: Bazarr
+version: "1.6.2"
+category: media
+description: 面向 Sonarr 与 Radarr 的自动化字幕管理工具，可按语言偏好自动搜索、下载、时间轴同步与升级影视字幕。
+tags: [media, subtitles, sonarr, radarr, automation]
+source: https://github.com/morpheus65535/bazarr
+license: GPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config, media]
+
+ports:
+  web:
+    container: 6767
+    prefer: 6767
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /config
+    type: bind
+    default: "${APPDATA}/bazarr"
+    mode: rw
+    required: true
+    create: true
+  media:
+    target: /media
+    type: bind
+    default: "${STORAGE}/media"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+    description: 运行用户 UID，确保字幕文件权限与宿主机媒体库一致
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+    description: 运行用户组 GID
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [config]
+
+compose: compose.yaml.tmpl

@@ -1,0 +1,79 @@
+id: flatnotes
+name: Flatnotes
+version: "5.5.5"
+category: productivity
+description: 无数据库的轻量自托管 Markdown 笔记应用，笔记直接存为纯文本文件，支持全文搜索、标签、双链与所见即所得编辑。
+tags: [notes, markdown, wiki, productivity]
+source: https://github.com/dullage/flatnotes
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+    - data
+
+ports:
+  web:
+    container: 8080
+    prefer: 8080
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/flatnotes"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+    description: 运行进程的用户 UID
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+    description: 运行进程的用户组 GID
+  FLATNOTES_AUTH_TYPE:
+    type: string
+    default: password
+    description: 认证模式：password（密码）、totp（含二步验证）、read_only（只读）或 none（免密）
+  FLATNOTES_USERNAME:
+    type: string
+    default: admin
+    description: 登录用户名
+  FLATNOTES_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 登录密码（自动生成，可在实例密钥中查看）
+  FLATNOTES_SECRET_KEY:
+    type: password
+    secret: true
+    generator: hex
+    description: JWT 会话签名密钥（自动生成）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths:
+    - data
+
+compose: compose.yaml.tmpl

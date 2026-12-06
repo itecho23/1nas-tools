@@ -52,6 +52,7 @@
 | Instances | DELETE /api/v1/instances/{id} | 是 + CSRF | 卸载实例（异步任务，202 + taskId）：先 compose down，成功后标记已卸载、清理自定义元信息 |
 | Instances | GET /api/v1/instances/{id}/icon | 是 | 实例图标（自定义实例为生成的徽章） |
 | Instances | GET / PUT /api/v1/instances/{id}/config | 是（PUT + CSRF） | 读取 / 修改端口、挂载与环境变量；PUT 返回 202 任务 |
+| Instances | POST /api/v1/instances/{id}/secrets/reveal | 是 + CSRF | 解密查看实例自动生成并加密保存的密钥明文（`Cache-Control: no-store`，写审计日志） |
 | Instances | GET /api/v1/instances/updates | 是 | 可更新的实例（目录中的应用版本与实例记录不同） |
 | Instances | GET /api/v1/instances/{id}/update/preview | 是 | 更新预览：镜像、新增权限、新设置项、端口 / 挂载变化、备份策略；`blocked` 说明无法更新的原因 |
 | Instances | POST /api/v1/instances/{id}/update | 是 + CSRF | `{targetVersion, acceptRisks}`，202 任务；版本与预览不符 409 `E_UPDATE_STALE`，新权限未确认 400 `E_RISK_CONFIRM` |
@@ -457,7 +458,7 @@ Docker 或 `/host` 不可用时对应字段为默认值，`warnings` 中给出 `
 
 ## 10. Catalog API（应用中心 = 内置 Docker 应用商店）
 
-产品心智：**应用中心只陈列内置应用商店（25 个随镜像发布的 Docker Compose 应用）**。用户在应用中心
+产品心智：**应用中心只陈列内置应用商店（随镜像发布的 Docker Compose 应用目录）**。用户在应用中心
 「新增自定义应用」时输入自己的容器定义，会**直接部署到系统**（见 11.3），作为实例出现在桌面与「我的应用」，
 **不会写入应用中心目录**。
 

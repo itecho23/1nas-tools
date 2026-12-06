@@ -1,0 +1,75 @@
+id: opencode
+name: OpenCode
+version: "2.4.1"
+category: automation
+description: 开源浏览器端 AI 编程智能体工作台，提供文件编辑、终端命令执行、Git 协作与多模型代码辅助开发能力。
+tags: [ai, coding, agent, terminal]
+source: https://github.com/anomalyco/opencode
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 2048
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 4096
+    prefer: 4096
+    protocol: http
+    bind: lan
+    show: true
+  dev1:
+    container: 4097
+    prefer: 4097
+    protocol: http
+    bind: lan
+    show: false
+  dev2:
+    container: 4098
+    prefer: 4098
+    protocol: http
+    bind: lan
+    show: false
+
+mounts:
+  data:
+    target: /home/opencode
+    type: bind
+    default: "${APPDATA}/opencode"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  HOME:
+    type: string
+    default: /home/opencode
+    description: 容器内用户主目录及工作区根路径
+  OPENCODE_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: Web 界面登录密码（用户名固定为 opencode，密码可在「实例详情 → 密钥」查看）
+  OPENCODE_CONFIG_CONTENT:
+    type: string
+    default: '{"permissions":[{"action":"*","resource":"*","effect":"allow"}]}'
+    description: OpenCode 权限配置 JSON，默认允许智能体在容器内执行全部工具操作
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

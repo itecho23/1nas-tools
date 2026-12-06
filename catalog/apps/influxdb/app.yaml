@@ -1,0 +1,88 @@
+id: influxdb
+name: InfluxDB
+version: "2.10.1"
+category: storage
+description: 高性能开源时序数据库，专为物联网传感器、监控指标与实时事件分析设计，自带 Web 控制台并可对接 Grafana。
+tags: [database, timeseries, metrics, monitoring]
+source: "https://github.com/influxdata/influxdb"
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+  - data
+  - config
+
+ports:
+  web:
+    container: 8086
+    prefer: 8086
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /var/lib/influxdb2
+    type: bind
+    default: "${APPDATA}/influxdb/data"
+    mode: rw
+    required: true
+    create: true
+  config:
+    target: /etc/influxdb2
+    type: bind
+    default: "${APPDATA}/influxdb/config"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  DOCKER_INFLUXDB_INIT_MODE:
+    type: string
+    default: setup
+    description: 首次启动初始化模式（保持 setup 自动完成组织、存储桶与管理员初始化）
+  DOCKER_INFLUXDB_INIT_USERNAME:
+    type: string
+    default: admin
+    description: 初始管理员用户名
+  DOCKER_INFLUXDB_INIT_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 初始管理员密码，由面板自动生成，可在实例密钥中查看
+  DOCKER_INFLUXDB_INIT_ORG:
+    type: string
+    default: homelab
+    description: 初始组织名称
+  DOCKER_INFLUXDB_INIT_BUCKET:
+    type: string
+    default: default
+    description: 初始默认数据存储桶名称
+  DOCKER_INFLUXDB_INIT_ADMIN_TOKEN:
+    type: password
+    secret: true
+    generator: hex
+    description: 初始管理员 API 令牌，由面板自动生成，用于 Grafana 或 Telegraf 接入
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths:
+  - data
+  - config
+
+compose: compose.yaml.tmpl

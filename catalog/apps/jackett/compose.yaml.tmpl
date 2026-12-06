@@ -1,0 +1,30 @@
+# Jackett 部署模板（linuxserver/jackett:0.25.97）。
+# 由 besoeasy/yantr apps/jackett（Apache-2.0，提交 64718b7912e0）适配。
+# 仅允许 docs/product/v1-solution-design.md §4.1 中的白名单变量：
+# INSTANCE_ID / INSTANCE_NAME / APP_ID / APP_VERSION / APPDATA / DATA_ROOT
+# STORAGE / HOST_UID / HOST_GID / TZ / PORT:<name> / MOUNT:<name> /
+# SECRET:<name> / ENV:<name> / HOST_IP / LAN_IP（渲染时以花括号包裹）。
+services:
+  jackett:
+    image: linuxserver/jackett:0.25.97
+    container_name: ${INSTANCE_NAME}
+    restart: unless-stopped
+    hostname: "jackett"
+    environment:
+      - PUID=${HOST_UID}
+      - PGID=${HOST_GID}
+      - AUTO_UPDATE=${ENV:AUTO_UPDATE}
+      - TZ=${ENV:TZ}
+    ports:
+      - "${HOST_IP}:${PORT:web}:9117/tcp"
+    volumes:
+      - "${MOUNT:config}:/config:rw"
+      - "${MOUNT:downloads}:/downloads:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s

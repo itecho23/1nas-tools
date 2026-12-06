@@ -38,7 +38,7 @@ import { catalogState, refreshCatalog, refreshCatalogCategories } from "@/stores
 import { hostState, refreshInstances } from "@/stores/host";
 
 /**
- * App Store（macOS App Store）：只陈列内置 Docker 应用商店（25 个）。
+ * App Store（macOS App Store）：只陈列内置 Docker 应用商店。
  * 侧栏 = 搜索 / 探索 / 类别 / 管理；内容区 = 大标题 + 精选编辑卡（仅探索）+ App Store 排行行。
  * 用户新增的自定义 Docker 应用会「直接部署到系统」，作为实例出现在桌面与
  * 「启动台」，不进入本列表；这里只保留新增入口与部署完成后的提示。

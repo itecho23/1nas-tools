@@ -1,0 +1,56 @@
+id: qbitwebui
+name: qbitwebui
+version: "2.45.0"
+category: downloads
+description: 现代化的 qBittorrent 多实例网页管理界面，适配移动端，支持实时种子监控、交叉做种与 Prowlarr 集成。
+tags: [qbittorrent, torrent, downloads, webui]
+source: https://github.com/mkbula/qbitwebui
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 3000
+    prefer: 3000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/qbitwebui"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  ENCRYPTION_KEY:
+    type: password
+    secret: true
+    generator: hex
+    description: 用于加密存储 qBittorrent 凭据的 AES 密钥，由面板自动生成（生成后请勿随意更改）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

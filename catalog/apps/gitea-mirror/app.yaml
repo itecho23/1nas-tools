@@ -1,0 +1,66 @@
+id: gitea-mirror
+name: Gitea Mirror
+version: "3.68.3"
+category: storage
+description: 定时将 GitHub 公开与私有仓库镜像备份至自建 Gitea 或 Forgejo，支持同步议题、PR、Wiki、发布版本与 Git LFS。
+tags: [git, backup, mirror, gitea]
+source: "https://github.com/RayLabsHQ/gitea-mirror"
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+  - data
+
+ports:
+  web:
+    container: 4321
+    prefer: 4321
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /app/data
+    type: bind
+    default: "${APPDATA}/gitea-mirror"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PORT:
+    type: int
+    default: 4321
+    description: 容器内 Web 服务监听端口（通常无需修改）
+  BETTER_AUTH_SECRET:
+    type: password
+    secret: true
+    generator: hex
+    description: 会话认证签名密钥，由面板自动生成
+  BETTER_AUTH_URL:
+    type: string
+    default: "http://${LAN_IP}:${PORT:web}"
+    description: 对外访问地址；如通过反向代理加 HTTPS 访问请修改为外部完整地址
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths:
+  - data
+
+compose: compose.yaml.tmpl

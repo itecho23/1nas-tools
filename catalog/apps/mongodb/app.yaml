@@ -1,0 +1,59 @@
+id: mongodb
+name: MongoDB
+version: "9.0.8"
+category: storage
+description: 流行开源 NoSQL 文档数据库，采用灵活的 JSON 文档模型，支持索引、聚合查询与副本集，适合现代应用与数据分析后端。
+tags: [database, nosql, mongodb, document]
+source: https://github.com/mongodb/mongo
+license: SSPL-1.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  database:
+    container: 27017
+    prefer: 27017
+    protocol: tcp
+    bind: lan
+    show: false
+
+mounts:
+  data:
+    target: /data/db
+    type: bind
+    default: "${APPDATA}/mongodb"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  MONGO_INITDB_ROOT_USERNAME:
+    type: string
+    default: root
+    description: 初始管理员用户名（仅首次初始化空数据目录时生效，认证库为 admin）
+  MONGO_INITDB_ROOT_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 初始管理员密码，由面板自动生成，可在实例密钥中查看
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: tcp
+  port: database
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

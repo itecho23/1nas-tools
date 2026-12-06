@@ -1,0 +1,63 @@
+# Void 部署模板（alphanecron/void:v1 + postgres:16-alpine）。
+# 由 besoeasy/yantr apps/void（Apache-2.0，提交 64718b7912e0）适配并补全 PostgreSQL 与 config.json 启动配置。
+# 仅允许 docs/product/v1-solution-design.md §4.1 中的白名单变量：
+# INSTANCE_ID / INSTANCE_NAME / APP_ID / APP_VERSION / APPDATA / DATA_ROOT
+# STORAGE / HOST_UID / HOST_GID / TZ / PORT:<name> / MOUNT:<name> /
+# SECRET:<name> / ENV:<name> / HOST_IP / LAN_IP（渲染时以花括号包裹）。
+services:
+  void:
+    image: alphanecron/void:v1
+    container_name: ${INSTANCE_NAME}
+    restart: unless-stopped
+    command:
+      - sh
+      - -c
+      - |
+        node -e 'const fs=require("fs"); fs.writeFileSync("/void/config.json", JSON.stringify({void:{useHttps:process.env.DEFAULT_DOMAIN.startsWith("https://"),host:"0.0.0.0",port:3000,secret:process.env.VOID_SECRET,rateLimit:1200,databaseUrl:process.env.DATABASE_URL,defaultDomain:process.env.DEFAULT_DOMAIN,discordProvider:{clientId:"disabled",clientSecret:"disabled"},url:{allowVanityUrl:true,length:6},upload:{outputDirectory:"./uploads",blacklistedExtensions:[".exe"]}},neutron:{enabled:false,token:null,clientId:null}}, null, 2));' && exec yarn start
+    environment:
+      - "DATABASE_URL=postgres://void:${SECRET:POSTGRES_PASSWORD}@postgres:5432/void"
+      - DEFAULT_DOMAIN=${ENV:DEFAULT_DOMAIN}
+      - DEFAULT_USERNAME=${ENV:DEFAULT_USERNAME}
+      - DEFAULT_PASSWORD=${SECRET:DEFAULT_PASSWORD}
+      - VOID_SECRET=${SECRET:VOID_SECRET}
+      - TZ=${ENV:TZ}
+    ports:
+      - "${HOST_IP}:${PORT:web}:3000/tcp"
+    volumes:
+      - "${MOUNT:uploads}:/void/uploads:rw"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+  postgres:
+    image: postgres:16-alpine
+    container_name: ${INSTANCE_NAME}-db
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=void
+      - POSTGRES_PASSWORD=${SECRET:POSTGRES_PASSWORD}
+      - POSTGRES_DB=void
+      - TZ=${TZ}
+    volumes:
+      - "${MOUNT:db}:/var/lib/postgresql/data:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "void", "-d", "void"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s

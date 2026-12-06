@@ -1,0 +1,65 @@
+id: leafwiki
+name: LeafWiki
+version: "0.15.1"
+category: productivity
+description: 轻量级自托管 Markdown 知识库，采用单 Go 程序与本地文件存储，支持多级目录树、全文搜索、反向链接与角色权限管理。
+tags: [wiki, markdown, documentation, notes]
+source: https://github.com/perber/leafwiki
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 128
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 8080
+    prefer: 8080
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /app/data
+    type: bind
+    default: "${APPDATA}/leafwiki"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  LEAFWIKI_JWT_SECRET:
+    type: password
+    secret: true
+    generator: hex
+    description: 会话令牌签名密钥，由面板自动生成
+  LEAFWIKI_ADMIN_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 初始管理员（默认用户名 admin）密码，部署后可在实例详情的「密钥」中查看
+  LEAFWIKI_ALLOW_INSECURE:
+    type: bool
+    default: true
+    description: 允许通过局域网 HTTP 登录访问（使用 HTTPS 反向代理时可设为 false）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

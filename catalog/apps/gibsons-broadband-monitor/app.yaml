@@ -1,0 +1,63 @@
+id: gibsons-broadband-monitor
+name: Gibson's Broadband Monitor
+version: "0.4.1"
+category: monitoring
+description: 自托管宽带质量监控面板，定时测试上下行速率、延迟与断网记录，提供多时段统计图表、CSV 导出及运营商 PDF 报告。
+tags: [monitoring, speedtest, broadband, network]
+source: https://github.com/gibbo1973/gibsons-broadband-monitor
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+    - data
+
+ports:
+  web:
+    container: 8765
+    prefer: 8765
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/gibsons-broadband-monitor"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+  DASHBOARD_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 监控面板登录密码（自动生成，可在实例密钥中查看）
+  SECRET_KEY:
+    type: password
+    secret: true
+    generator: hex
+    description: Web 会话签名密钥（自动生成）
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /health
+  timeout: 120s
+
+backup:
+  paths:
+    - data
+
+compose: compose.yaml.tmpl

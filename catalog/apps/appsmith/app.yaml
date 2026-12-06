@@ -1,0 +1,60 @@
+id: appsmith
+name: Appsmith
+version: "2.7.3"
+category: automation
+description: 开源低代码内部工具搭建平台，通过拖拽组件与 JS 查询连接各类数据库和 REST API，快速构建后台管理面板。
+tags: [low-code, dashboard, internal-tools, crud]
+source: https://github.com/appsmithorg/appsmith
+license: Apache-2.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 2048
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 80
+    prefer: 8087
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /appsmith-stacks
+    type: bind
+    default: "${APPDATA}/appsmith"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  APPSMITH_ENCRYPTION_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 数据源凭据加密密码（由面板自动生成，请勿随意变更）
+  APPSMITH_ENCRYPTION_SALT:
+    type: password
+    secret: true
+    generator: password
+    description: 数据源凭据加密盐值（由面板自动生成，请勿随意变更）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

@@ -149,7 +149,7 @@ func Render(app *catalog.App, template []byte, params Params) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	env, err := resolveEnv(app, normalized)
+	env, err := resolveEnv(app, normalized, portValues)
 	if err != nil {
 		return nil, err
 	}
@@ -171,7 +171,7 @@ func Render(app *catalog.App, template []byte, params Params) (*Plan, error) {
 	if err := validateComposeDocument(document, app, normalized, ports, mounts, env); err != nil {
 		return nil, err
 	}
-	if err := validateSecretKeys(app, normalized, template); err != nil {
+	if err := validateSecretKeys(app, normalized, template, len(document.Services)); err != nil {
 		return nil, err
 	}
 	secretKeys := declaredSecretOrder(app)
@@ -495,7 +495,7 @@ func resolvePorts(app *catalog.App, params Params) ([]model.PortMapping, map[str
 	return ports, values, nil
 }
 
-func resolveEnv(app *catalog.App, params Params) (map[string]string, error) {
+func resolveEnv(app *catalog.App, params Params, portValues map[string]string) (map[string]string, error) {
 	env := make(map[string]string, len(app.Env))
 	for name := range params.EnvRefs {
 		if _, ok := app.Env[name]; !ok {
@@ -556,7 +556,7 @@ func resolveEnv(app *catalog.App, params Params) (map[string]string, error) {
 					env[name] = ""
 					continue
 				}
-				value, err = expandEnvValue(raw, params)
+				value, err = expandEnvValue(raw, params, portValues)
 				if err != nil {
 					return nil, fmt.Errorf("renderer: 环境变量 %s: %w", name, err)
 				}
@@ -594,8 +594,12 @@ func resolveEnvRefs(app *catalog.App, params Params, template []byte) (map[strin
 	return refs, nil
 }
 
-func expandEnvValue(raw string, params Params) (string, error) {
+func expandEnvValue(raw string, params Params, portValues map[string]string) (string, error) {
 	value := raw
+	host := params.HostIP
+	if ip := net.ParseIP(host); ip != nil && ip.IsUnspecified() {
+		host = "127.0.0.1"
+	}
 	replacements := []struct {
 		token string
 		value string
@@ -606,6 +610,14 @@ func expandEnvValue(raw string, params Params) (string, error) {
 		{"${APPDATA}", hostfs.AppDataPath(params.DataRoot)},
 		{"${DATA_ROOT}", params.DataRoot},
 		{"${STORAGE}", params.StorageRoot},
+		{"${HOST_IP}", host},
+		{"${LAN_IP}", host},
+	}
+	for name, port := range portValues {
+		replacements = append(replacements, struct {
+			token string
+			value string
+		}{"${PORT:" + name + "}", port})
 	}
 	for _, replacement := range replacements {
 		if !strings.Contains(value, replacement.token) {

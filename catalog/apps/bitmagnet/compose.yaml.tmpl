@@ -1,0 +1,63 @@
+# Bitmagnet 部署模板（ghcr.io/bitmagnet-io/bitmagnet:v0.10.1）。
+# 由 besoeasy/yantr apps/bitmagnet（Apache-2.0，提交 64718b7912e0）适配。
+# 仅允许 docs/product/v1-solution-design.md §4.1 中的白名单变量：
+# INSTANCE_ID / INSTANCE_NAME / APP_ID / APP_VERSION / APPDATA / DATA_ROOT
+# STORAGE / HOST_UID / HOST_GID / TZ / PORT:<name> / MOUNT:<name> /
+# SECRET:<name> / ENV:<name> / HOST_IP / LAN_IP（渲染时以花括号包裹）。
+services:
+  bitmagnet:
+    image: ghcr.io/bitmagnet-io/bitmagnet:v0.10.1
+    container_name: ${INSTANCE_NAME}
+    restart: unless-stopped
+    command: ["worker", "run", "--keys=http_server", "--keys=queue_server", "--keys=dht_crawler"]
+    environment:
+      - HOME=${ENV:HOME}
+      - XDG_CONFIG_HOME=${ENV:XDG_CONFIG_HOME}
+      - POSTGRES_HOST=${ENV:POSTGRES_HOST}
+      - POSTGRES_USER=${ENV:POSTGRES_USER}
+      - POSTGRES_PASSWORD=${SECRET:POSTGRES_PASSWORD}
+      - POSTGRES_NAME=${ENV:POSTGRES_NAME}
+      - TZ=${ENV:TZ}
+    ports:
+      - "${HOST_IP}:${PORT:web}:3333/tcp"
+      - "${HOST_IP}:${PORT:dht}:3334/tcp"
+      - "${HOST_IP}:${PORT:dht-udp}:3334/udp"
+    volumes:
+      - "${MOUNT:config}:/config/bitmagnet:rw"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 1m
+  postgres:
+    image: postgres:16-alpine
+    container_name: ${INSTANCE_NAME}-db
+    restart: unless-stopped
+    shm_size: "1g"
+    environment:
+      - POSTGRES_PASSWORD=${SECRET:POSTGRES_PASSWORD}
+      - POSTGRES_DB=bitmagnet
+      - POSTGRES_USER=postgres
+      - TZ=${TZ}
+    volumes:
+      - "${MOUNT:db}:/var/lib/postgresql/data:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "bitmagnet"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s

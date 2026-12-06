@@ -1,0 +1,70 @@
+id: homebox
+name: HomeBox
+version: "0.27.1"
+category: home
+description: 轻量级家庭物品与资产清点管理系统，支持按位置和标签归档设备与日用品，并记录保修、附件与照片以便检索。
+tags: [home, inventory, organization, assets]
+source: "https://github.com/sysadminsmedia/homebox"
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+  - data
+
+ports:
+  web:
+    container: 7745
+    prefer: 7745
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/homebox"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  HBOX_LOG_LEVEL:
+    type: string
+    default: info
+    description: 日志输出级别（可选 trace、debug、info、warn、error）
+  HBOX_LOG_FORMAT:
+    type: string
+    default: text
+    description: 日志输出格式（text 或 json）
+  HBOX_WEB_MAX_UPLOAD_SIZE:
+    type: int
+    default: 10
+    description: 单个附件最大上传大小（单位 MB）
+  HBOX_AUTH_API_KEY_PEPPER:
+    type: password
+    secret: true
+    generator: hex
+    description: API 密钥哈希加密盐值，由面板自动生成
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths:
+  - data
+
+compose: compose.yaml.tmpl

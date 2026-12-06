@@ -1,0 +1,89 @@
+id: immich
+name: Immich
+version: "2.5.6"
+category: media
+description: 自托管的照片与视频备份相册，支持移动端自动同步、人脸识别、智能搜索与共享相册，是私有化云相册方案。
+tags: [photos, backup, gallery, ai]
+source: "https://github.com/immich-app/immich"
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 2048
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+  - photos
+  - cache
+  - db
+
+ports:
+  web:
+    container: 2283
+    prefer: 2283
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  photos:
+    target: /data
+    type: bind
+    default: "${STORAGE}/photos"
+    mode: rw
+    required: true
+    create: true
+  cache:
+    target: /cache
+    type: bind
+    default: "${APPDATA}/immich/model-cache"
+    mode: rw
+    required: true
+    create: true
+  db:
+    target: /var/lib/postgresql/data
+    type: bind
+    default: "${APPDATA}/immich/db"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  DB_HOSTNAME:
+    type: string
+    default: database
+    description: 内置 PostgreSQL 数据库主机名，通常无需修改
+  DB_USERNAME:
+    type: string
+    default: postgres
+    description: 数据库用户名，需与内置数据库配置一致
+  DB_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 数据库密码，由面板自动生成
+  DB_DATABASE_NAME:
+    type: string
+    default: immich
+    description: 数据库名称，需与内置数据库配置一致
+  REDIS_HOSTNAME:
+    type: string
+    default: redis
+    description: 内置 Redis 服务主机名，通常无需修改
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+health:
+  type: http
+  port: web
+  path: /api/server/ping
+  timeout: 180s
+
+backup:
+  paths:
+  - db
+
+compose: compose.yaml.tmpl

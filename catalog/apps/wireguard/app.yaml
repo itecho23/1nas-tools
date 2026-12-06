@@ -1,0 +1,64 @@
+id: wireguard
+name: WireGuard
+version: "15"
+category: network
+description: 基于 wg-easy 的 WireGuard VPN 服务端与 Web 管理面板，支持一键增删客户端、生成二维码与远程安全访问内网。
+tags: [vpn, wireguard, network, remote-access]
+source: https://github.com/wg-easy/wg-easy
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 51821
+    prefer: 51821
+    protocol: http
+    bind: lan
+    show: true
+  vpn:
+    container: 51820
+    prefer: 51820
+    protocol: udp
+    bind: any
+    show: false
+
+mounts:
+  data:
+    target: /etc/wireguard
+    type: bind
+    default: "${APPDATA}/wireguard"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  INSECURE:
+    type: bool
+    default: true
+    description: 允许通过 HTTP 访问管理后台（局域网直连需开启；若经 HTTPS 反向代理访问建议设为 false）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks:
+  - id: cap_add
+    level: warning
+    message: 需要授予 NET_ADMIN 和 SYS_MODULE 权限并启用内核 IP 转发（sysctls），用于创建 WireGuard 虚拟网卡与路由转发
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

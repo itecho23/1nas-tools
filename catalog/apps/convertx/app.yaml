@@ -1,0 +1,73 @@
+id: convertx
+name: ConvertX
+version: "0.20.0"
+category: tools
+description: 自托管全能在线文件格式转换工具，支持上千种视频、音频、图片、文档与压缩包格式的本地批量转换。
+tags: [converter, tools, media, documents, ffmpeg]
+source: https://github.com/C4illin/ConvertX
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 1024
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 3000
+    prefer: 3000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /app/data
+    type: bind
+    default: "${APPDATA}/convertx"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+  TZ:
+    type: string
+    default: Asia/Shanghai
+  JWT_SECRET:
+    type: password
+    secret: true
+    generator: hex
+    description: JWT 会话签名密钥（由面板自动生成）
+  HTTP_ALLOWED:
+    type: bool
+    default: true
+    description: 允许局域网 HTTP 访问与登录（公网部署请搭配 HTTPS 并设为 false）
+  ACCOUNT_REGISTRATION:
+    type: bool
+    default: false
+    description: 是否开放注册新账号（首个管理员账号始终可注册）
+  AUTO_DELETE_EVERY_N_HOURS:
+    type: int
+    default: 24
+    description: 自动清理超过指定小时数的已转换文件，设为 0 则禁用自动清理
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

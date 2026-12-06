@@ -38,8 +38,8 @@ func TestCatalogAPIListAndDetail(t *testing.T) {
 	if payload.Signature.Verified || payload.Signature.Status != "builtin" {
 		t.Fatalf("signature = %+v", payload.Signature)
 	}
-	if payload.Count != 25 || len(payload.Apps) != 25 {
-		t.Fatalf("catalog count = %d / %d, want the 25 built-in apps", payload.Count, len(payload.Apps))
+	if payload.Count < 198 || len(payload.Apps) != payload.Count {
+		t.Fatalf("catalog count = %d / %d, want at least 198 built-in apps", payload.Count, len(payload.Apps))
 	}
 	if payload.Diagnostics.Dir == "" || payload.Diagnostics.Error != "" {
 		t.Fatalf("diagnostics = %+v", payload.Diagnostics)
@@ -72,7 +72,7 @@ func TestCatalogAPIListAndDetail(t *testing.T) {
 		t.Fatalf("category filter status = %d", media.status)
 	}
 	mediaPayload := decode[catalogListResponse](t, media)
-	if mediaPayload.Count != 5 {
+	if mediaPayload.Count < 5 || len(mediaPayload.Apps) != mediaPayload.Count {
 		t.Fatalf("media count = %d, body = %s", mediaPayload.Count, media.body)
 	}
 	for _, item := range mediaPayload.Apps {
@@ -99,7 +99,7 @@ func TestCatalogAPIListAndDetail(t *testing.T) {
 		t.Fatalf("source=custom status = %d", customSource.status)
 	}
 	builtinSource := env.request(t, http.MethodGet, "/api/v1/catalog/apps?source=builtin", nil, cookie, "")
-	if builtinSource.status != http.StatusOK || decode[catalogListResponse](t, builtinSource).Count != 25 {
+	if builtinSource.status != http.StatusOK || decode[catalogListResponse](t, builtinSource).Count != payload.Count {
 		t.Fatalf("source=builtin status = %d", builtinSource.status)
 	}
 

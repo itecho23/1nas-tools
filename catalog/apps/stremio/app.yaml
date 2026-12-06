@@ -1,0 +1,62 @@
+id: stremio
+name: Stremio
+version: "4.23.0"
+category: media
+description: 自托管 Stremio 后端流媒体与转码服务端，为 Stremio 桌面端、网页端及社区插件提供本地流媒体接入点。
+tags: [streaming, media, video, addons]
+source: "https://github.com/Stremio/server-docker"
+icon: icon.svg
+arch: [amd64, arm64, arm]
+min_memory_mb: 512
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+  - data
+
+ports:
+  web:
+    container: 11470
+    prefer: 11470
+    protocol: http
+    bind: lan
+    show: true
+  tls:
+    container: 12470
+    prefer: 12470
+    protocol: https
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /root/.stremio-server
+    type: bind
+    default: "${APPDATA}/stremio"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  NO_CORS:
+    type: int
+    default: 1
+    description: 设为 1 允许 web.stremio.com 跨域连接本流媒体服务
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /settings
+  timeout: 120s
+
+backup:
+  paths:
+  - data
+
+compose: compose.yaml.tmpl

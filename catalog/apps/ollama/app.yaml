@@ -1,0 +1,62 @@
+id: ollama
+name: Ollama
+version: "0.40.21"
+category: automation
+description: 本地开源大语言模型运行引擎，支持按需拉取并托管主流 LLM，提供 OpenAI 兼容 API 与文本嵌入接口。
+tags: [ai, llm, inference, api]
+source: https://github.com/ollama/ollama
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 4096
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [models]
+
+ports:
+  web:
+    container: 11434
+    prefer: 11434
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  models:
+    target: /root/.ollama
+    type: bind
+    default: "${STORAGE}/ollama"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  OLLAMA_ORIGINS:
+    type: string
+    default: "*"
+    description: 允许跨域访问 Ollama API 的来源地址（* 表示允许所有来源）
+  OLLAMA_CONTEXT_LENGTH:
+    type: int
+    default: 8192
+    description: 默认模型上下文窗口长度（token 数）
+  OLLAMA_KEEP_ALIVE:
+    type: string
+    default: 5m
+    description: 推理结束后模型在内存中的保活时长（如 5m、1h，设为 0 立即卸载）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: []
+
+compose: compose.yaml.tmpl

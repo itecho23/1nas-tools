@@ -1,0 +1,145 @@
+id: paperless-ngx
+name: Paperless-ngx
+version: "3.5.1"
+category: productivity
+description: 开源无纸化文档管理系统，支持扫描件 OCR 文字识别、全文检索、邮件导入与自动分类归档。
+tags: [documents, ocr, archive, productivity]
+source: https://github.com/paperless-ngx/paperless-ngx
+license: GPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 1024
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data, media, consume, export, redis, db]
+
+ports:
+  web:
+    container: 8000
+    prefer: 8000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /usr/src/paperless/data
+    type: bind
+    default: "${APPDATA}/paperless-ngx/data"
+    mode: rw
+    required: true
+    create: true
+  media:
+    target: /usr/src/paperless/media
+    type: bind
+    default: "${STORAGE}/paperless/media"
+    mode: rw
+    required: true
+    create: true
+  consume:
+    target: /usr/src/paperless/consume
+    type: bind
+    default: "${STORAGE}/paperless/consume"
+    mode: rw
+    required: true
+    create: true
+  export:
+    target: /usr/src/paperless/export
+    type: bind
+    default: "${STORAGE}/paperless/export"
+    mode: rw
+    required: true
+    create: true
+  redis:
+    target: /data
+    type: bind
+    default: "${APPDATA}/paperless-ngx/redis"
+    mode: rw
+    required: true
+    create: true
+  db:
+    target: /var/lib/postgresql/data
+    type: bind
+    default: "${APPDATA}/paperless-ngx/db"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PAPERLESS_URL:
+    type: string
+    default: "http://${LAN_IP}:${PORT:web}"
+    description: 外部访问地址（不含末尾斜杠），用于生成链接与 CSRF 校验
+  PAPERLESS_ADMIN_USER:
+    type: string
+    default: admin
+    description: 初始管理员用户名
+  PAPERLESS_ADMIN_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 初始管理员密码，部署后可在实例详情的「密钥」中查看
+  PAPERLESS_SECRET_KEY:
+    type: password
+    secret: true
+    generator: hex
+    description: 会话与令牌签名密钥，部署时自动生成
+  PAPERLESS_OCR_LANGUAGE:
+    type: string
+    default: eng
+    description: 默认 OCR 识别语言代码，多语言用 + 连接（如 chi_sim+eng）
+  PAPERLESS_OCR_LANGUAGES:
+    type: string
+    default: ""
+    description: 启动时额外安装的 Tesseract 语言包，空格分隔（识别简体中文可填 chi_sim）
+  PAPERLESS_TIME_ZONE:
+    type: string
+    default: "${TZ}"
+    description: 应用时区，默认跟随容器时区
+  USERMAP_UID:
+    type: int
+    default: "${HOST_UID}"
+    description: 容器进程映射的宿主 UID，确保文档与导入目录权限一致
+  USERMAP_GID:
+    type: int
+    default: "${HOST_GID}"
+    description: 容器进程映射的宿主 GID
+  PAPERLESS_REDIS:
+    type: string
+    default: "redis://paperless-broker:6379"
+    description: Redis 任务队列地址（内置服务请保持默认）
+  PAPERLESS_DBHOST:
+    type: string
+    default: paperless-db
+    description: PostgreSQL 主机名（内置服务请保持 paperless-db）
+  PAPERLESS_DBNAME:
+    type: string
+    default: paperless
+    description: 数据库名称（与内置 PostgreSQL 一致，一般无需修改）
+  PAPERLESS_DBUSER:
+    type: string
+    default: paperless
+    description: 数据库用户名（与内置 PostgreSQL 一致，一般无需修改）
+  POSTGRES_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: PostgreSQL 数据库密码，部署时自动生成
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 300s
+
+backup:
+  paths: [data, db]
+
+compose: compose.yaml.tmpl

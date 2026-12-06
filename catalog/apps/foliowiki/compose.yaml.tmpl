@@ -1,0 +1,89 @@
+# Folio Wiki 部署模板（ghcr.io/evergreen-it-dev/folio:v0.4.6）。
+# 由 besoeasy/yantr apps/foliowiki（Apache-2.0，提交 64718b7912e0）适配。
+# 仅允许 docs/product/v1-solution-design.md §4.1 中的白名单变量：
+# INSTANCE_ID / INSTANCE_NAME / APP_ID / APP_VERSION / APPDATA / DATA_ROOT
+# STORAGE / HOST_UID / HOST_GID / TZ / PORT:<name> / MOUNT:<name> /
+# SECRET:<name> / ENV:<name> / HOST_IP / LAN_IP（渲染时以花括号包裹）。
+services:
+  folio:
+    image: ghcr.io/evergreen-it-dev/folio:v0.4.6
+    container_name: ${INSTANCE_NAME}
+    restart: unless-stopped
+    init: true
+    environment:
+      - NODE_ENV=${ENV:NODE_ENV}
+      - PORT=${ENV:PORT}
+      - "DATABASE_URL=postgresql://folio:${SECRET:POSTGRES_PASSWORD}@postgres:5432/folio"
+      - REDIS_URL=${ENV:REDIS_URL}
+      - PUBLIC_URL=${ENV:PUBLIC_URL}
+      - ASSET_BACKEND=${ENV:ASSET_BACKEND}
+      - FOLIO_SECRET=${SECRET:FOLIO_SECRET}
+      - CURSOR_AGENT_WORKSPACE_ROOT=${ENV:CURSOR_AGENT_WORKSPACE_ROOT}
+      - CURSOR_AGENT_STATE_DIR=${ENV:CURSOR_AGENT_STATE_DIR}
+      - CURSOR_API_KEY=
+      - TZ=${ENV:TZ}
+    ports:
+      - "${HOST_IP}:${PORT:web}:4870/tcp"
+    volumes:
+      - "${MOUNT:data}:/app/data:rw"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4870/api/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+  postgres:
+    image: postgres:17.12-alpine
+    container_name: ${INSTANCE_NAME}-db
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=folio
+      - POSTGRES_PASSWORD=${SECRET:POSTGRES_PASSWORD}
+      - POSTGRES_DB=folio
+      - TZ=${TZ}
+    volumes:
+      - "${MOUNT:db}:/var/lib/postgresql/data:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "folio", "-d", "folio"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  redis:
+    image: redis:7.4.12-alpine
+    container_name: ${INSTANCE_NAME}-redis
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20

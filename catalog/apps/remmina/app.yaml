@@ -1,0 +1,73 @@
+id: remmina
+name: Remmina
+version: "1.4.43"
+category: network
+description: 基于浏览器的容器化 Remmina 远程桌面客户端，支持 RDP、VNC、SSH 与 SPICE 协议及会话配置持久化。
+tags: [rdp, vnc, ssh, remote-desktop]
+source: https://gitlab.com/Remmina/Remmina
+license: GPL-2.0-or-later
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 1024
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config]
+
+ports:
+  web:
+    container: 3001
+    prefer: 3001
+    protocol: https
+    bind: lan
+    show: true
+  http:
+    container: 3000
+    prefer: 3000
+    protocol: http
+    bind: lan
+    show: false
+
+mounts:
+  config:
+    target: /config
+    type: bind
+    default: "${APPDATA}/remmina"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+    description: 容器进程运行用户 UID
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+    description: 容器进程运行用户组 GID
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+  CUSTOM_USER:
+    type: string
+    default: ""
+    description: 可选，启用 Web 访问基础认证时的用户名（留空则免登录，仅建议局域网使用）
+  PASSWORD:
+    type: password
+    default: ""
+    description: 可选，启用 Web 访问基础认证时的密码（与 CUSTOM_USER 配合使用）
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths: [config]
+
+compose: compose.yaml.tmpl

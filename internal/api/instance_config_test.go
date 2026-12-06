@@ -448,6 +448,24 @@ func TestInstanceConfigSecretsNeverLeak(t *testing.T) {
 	if err != nil || after["ADMIN_TOKEN"] != token {
 		t.Fatalf("stored secret changed: %v", err)
 	}
+	// Explicit CSRF-protected reveal returns the decrypted secret without caching.
+	if unauth := env.request(t, http.MethodPost, "/api/v1/instances/"+instance.ID+"/secrets/reveal", nil, cookie, ""); unauth.status != http.StatusForbidden {
+		t.Fatalf("reveal without CSRF status = %d, want 403", unauth.status)
+	}
+	reveal := env.request(t, http.MethodPost, "/api/v1/instances/"+instance.ID+"/secrets/reveal", nil, cookie, csrf)
+	if reveal.status != http.StatusOK {
+		t.Fatalf("reveal status = %d, body = %s", reveal.status, reveal.body)
+	}
+	if got := reveal.header.Get("Cache-Control"); got != "no-store" {
+		t.Fatalf("reveal Cache-Control = %q, want no-store", got)
+	}
+	revealed := decode[struct {
+		InstanceID string            `json:"instanceId"`
+		Secrets    map[string]string `json:"secrets"`
+	}](t, reveal)
+	if revealed.InstanceID != instance.ID || revealed.Secrets["ADMIN_TOKEN"] != token {
+		t.Fatalf("revealed = %+v, want ADMIN_TOKEN=%q", revealed, token)
+	}
 	_ = json.Valid(compose)
 }
 

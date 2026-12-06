@@ -1,0 +1,51 @@
+id: networking-toolbox
+name: Networking Toolbox
+version: "1.6.0"
+category: network
+description: 集成上百款网络诊断与计算工具的自托管工具箱，支持子网划分、CIDR 计算、DNS 查询、TLS 证书检测与连通性排查。
+tags: [network, dns, subnet, diagnostics, tools]
+source: https://github.com/Lissy93/networking-toolbox
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 3000
+    prefer: 3000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /1nas-data
+    type: bind
+    default: "${APPDATA}/networking-toolbox"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /health
+  timeout: 120s
+
+backup:
+  paths: []
+
+compose: compose.yaml.tmpl

@@ -1,0 +1,66 @@
+id: onlyoffice
+name: ONLYOFFICE Docs
+version: "10.0.0.1"
+category: productivity
+description: 开源在线办公文档协作服务端，高度兼容 Word、Excel 与 PowerPoint 格式，可与 Nextcloud 等网盘集成实现多人实时编辑。
+tags: [office, documents, collaboration, productivity]
+source: https://github.com/ONLYOFFICE/DocumentServer
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 2048
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data, log]
+
+ports:
+  web:
+    container: 80
+    prefer: 8080
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /var/www/onlyoffice/Data
+    type: bind
+    default: "${APPDATA}/onlyoffice/data"
+    mode: rw
+    required: true
+    create: true
+  log:
+    target: /var/log/onlyoffice
+    type: bind
+    default: "${APPDATA}/onlyoffice/log"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  JWT_ENABLED:
+    type: bool
+    default: true
+    description: 是否开启 JWT 请求鉴权，建议保持开启以防止未授权调用
+  JWT_SECRET:
+    type: password
+    secret: true
+    generator: password
+    description: JWT 签名密钥，与 Nextcloud/ownCloud 对接时需填写此密钥（可在「实例详情 → 密钥」查看）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

@@ -48,6 +48,43 @@ type composeService struct {
 	User            string              "yaml:\"user\""
 	WorkingDir      string              "yaml:\"working_dir\""
 	Tmpfs           any                 "yaml:\"tmpfs\""
+	// Command / Entrypoint / Init / Hostname / ShmSize / ReadOnly /
+	// StdinOpen / Tty only change how the process starts inside the
+	// container; they grant no extra host access. Built-in templates are
+	// maintainer reviewed; user supplied custom compose files reject
+	// command/entrypoint before they reach the renderer.
+	Command    any    "yaml:\"command\""
+	Entrypoint any    "yaml:\"entrypoint\""
+	Init       *bool  "yaml:\"init\""
+	Hostname   string "yaml:\"hostname\""
+	ShmSize    any    "yaml:\"shm_size\""
+	ReadOnly   bool   "yaml:\"read_only\""
+	StdinOpen  bool   "yaml:\"stdin_open\""
+	Tty        bool   "yaml:\"tty\""
+	// Sysctls is only accepted together with a declared cap_add risk.
+	Sysctls any "yaml:\"sysctls\""
+}
+
+// auxContainerNamePattern is the suffix allowed after "<INSTANCE_NAME>-" for
+// the container_name of auxiliary services (databases, caches, workers) in
+// multi-service templates.
+var auxContainerNamePattern = regexp.MustCompile("^[a-z0-9][a-z0-9_.-]{0,40}$")
+
+// IsAuxContainerName reports whether name is a valid container_name for an
+// auxiliary service of instanceName: "<instanceName>-<suffix>".
+func IsAuxContainerName(name, instanceName string) bool {
+	suffix, ok := strings.CutPrefix(name, instanceName+"-")
+	return ok && auxContainerNamePattern.MatchString(suffix)
+}
+
+// embedsSecret reports whether value contains one of the rendered secrets.
+func embedsSecret(value string, secrets map[string]string) bool {
+	for _, secret := range secrets {
+		if len(secret) >= 8 && strings.Contains(value, secret) {
+			return true
+		}
+	}
+	return false
 }
 
 type composeHealthcheck struct {
@@ -100,6 +137,15 @@ func validateComposeDocument(document composeDocument, app *catalog.App, params 
 		if mount.Type == "volume" {
 			mountIndex[mount.Target+"|"+volumeName(params.InstanceID, mount.Name)] = mount
 		}
+	}
+	mainServices := 0
+	for _, service := range document.Services {
+		if service.ContainerName == params.InstanceName {
+			mainServices++
+		}
+	}
+	if mainServices != 1 {
+		return fmt.Errorf("renderer: compose 模板必须恰好有 1 个主 service 的 container_name 为实例名称 %q，实际 %d 个", params.InstanceName, mainServices)
 	}
 	usedPorts := map[string]bool{}
 	usedMounts := map[string]bool{}
@@ -193,8 +239,18 @@ func validateExtraEnvKeys(document composeDocument, extraEnv []string) error {
 
 // validateSecretKeys enforces that secret variables are only injected as
 // ${SECRET:<name>} values: a template that references a secret elsewhere
-// would print the plaintext secret into every occurrence.
-func validateSecretKeys(app *catalog.App, params Params, reference []byte) error {
+// would print the plaintext secret into every occurrence. Generated custom
+// app templates write each secret once; maintainer reviewed built-in
+// templates may hand the same secret to several services or embed it in a
+// composite value (for example a database URL). Every occurrence is still
+// redacted from task logs.
+func validateSecretKeys(app *catalog.App, params Params, reference []byte, services int) error {
+	if !app.IsCustom() {
+		return nil
+	}
+	if services < 1 {
+		services = 1
+	}
 	for _, name := range declaredSecretOrder(app) {
 		if params.Secrets[name] == "" {
 			continue
@@ -205,8 +261,8 @@ func validateSecretKeys(app *catalog.App, params Params, reference []byte) error
 				occurrences++
 			}
 		}
-		if occurrences > 1 {
-			return fmt.Errorf("renderer: 模板多次引用密钥 %s，密钥只能写入一次", name)
+		if occurrences > services {
+			return fmt.Errorf("renderer: 模板多次引用密钥 %s，每个 service 最多写入一次", name)
 		}
 	}
 	return nil
@@ -219,8 +275,9 @@ func validateService(name string, service composeService, app *catalog.App, para
 	if strings.TrimSpace(service.Image) == "" {
 		return fmt.Errorf("renderer: service %s 缺少 image", name)
 	}
-	if service.ContainerName != params.InstanceName {
-		return fmt.Errorf("renderer: service %s 的 container_name %q 与实例名称 %q 不一致", name, service.ContainerName, params.InstanceName)
+	isMain := service.ContainerName == params.InstanceName
+	if !isMain && !IsAuxContainerName(service.ContainerName, params.InstanceName) {
+		return fmt.Errorf("renderer: service %s 的 container_name %q 必须是实例名称 %q 或 %q-<后缀>", name, service.ContainerName, params.InstanceName, params.InstanceName)
 	}
 	if err := validateRestart(service.Restart); err != nil {
 		return fmt.Errorf("renderer: service %s: %w", name, err)
@@ -230,8 +287,24 @@ func validateService(name string, service composeService, app *catalog.App, para
 		return fmt.Errorf("renderer: service %s 的 environment 无效: %w", name, err)
 	}
 	for key, value := range entries {
+		if !isMain {
+			// Auxiliary services (databases, caches, workers) take values
+			// fixed by the maintainer reviewed template, for example a
+			// worker listening on its own PORT. User overrides only ever
+			// apply to the main service.
+			continue
+		}
 		expected, ok := env[key]
 		if !ok {
+			if value != "" && !app.IsCustom() && embedsSecret(value, params.Secrets) {
+				// Built-in templates are maintainer reviewed: the main
+				// service may carry a composite value built around a
+				// generated secret, e.g.
+				// DATABASE_URL=postgres://u:${SECRET:DB_PASSWORD}@db/x.
+				// Plain undeclared literals are still rejected as
+				// injections.
+				continue
+			}
 			if value != "" {
 				return fmt.Errorf("renderer: 模板注入了未声明的环境变量 %s", key)
 			}
@@ -505,6 +578,9 @@ func validateRisks(name string, service composeService, app *catalog.App) error 
 	}
 	if len(service.CapAdd) > 0 && !hasRisk("cap_add") {
 		return fmt.Errorf("renderer: service %s 使用了 cap_add 但应用未声明该风险", name)
+	}
+	if service.Sysctls != nil && !hasRisk("cap_add") {
+		return fmt.Errorf("renderer: service %s 使用了 sysctls 但应用未声明 cap_add 风险", name)
 	}
 	if strings.EqualFold(strings.TrimSpace(service.NetworkMode), "host") && !hasRisk("host_network") {
 		return fmt.Errorf("renderer: service %s 使用了 host network 但应用未声明该风险", name)

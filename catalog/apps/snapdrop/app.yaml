@@ -1,0 +1,61 @@
+id: snapdrop
+name: Snapdrop
+version: version-b8b78cc2
+category: network
+description: 类苹果 AirDrop 的局域网跨平台文件互传工具，同一网络下打开浏览器即可发现设备并点对点收发文件，无需注册或安装客户端。
+tags: [sharing, transfer, network, files]
+source: "https://github.com/RobinLinus/snapdrop"
+license: GPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 128
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+  - config
+
+ports:
+  web:
+    container: 80
+    prefer: 8085
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /config
+    type: bind
+    default: "${APPDATA}/snapdrop"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+    description: 容器运行用户 UID
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+    description: 容器运行用户组 GID
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths:
+  - config
+
+compose: compose.yaml.tmpl

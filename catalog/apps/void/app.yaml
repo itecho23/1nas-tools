@@ -1,0 +1,80 @@
+id: void
+name: Void
+version: "1"
+category: storage
+description: 自托管的极简文件托管与短链接分享服务，支持拖拽上传图片与文档并生成直链，内置用户权限管理与配额控制。
+tags: [files, hosting, sharing, shortener]
+source: https://github.com/AlphaNecron/Void
+license: MIT
+icon: icon.svg
+arch: [amd64]
+min_memory_mb: 512
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [uploads, db]
+
+ports:
+  web:
+    container: 3000
+    prefer: 3000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  uploads:
+    target: /void/uploads
+    type: bind
+    default: "${STORAGE}/void"
+    mode: rw
+    required: true
+    create: true
+  db:
+    target: /var/lib/postgresql/data
+    type: bind
+    default: "${APPDATA}/void/db"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  DEFAULT_DOMAIN:
+    type: string
+    default: "http://${LAN_IP}:${PORT:web}"
+    description: 对外访问基础地址，用于生成文件直链与短链接（反代域名访问时请修改）
+  DEFAULT_USERNAME:
+    type: string
+    default: void
+    description: 首次启动创建的管理员用户名
+  DEFAULT_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 首次启动创建的管理员密码（自动生成，可在实例详情密钥中查看）
+  VOID_SECRET:
+    type: password
+    secret: true
+    generator: hex
+    description: 会话与 Cookie 加密密钥（自动生成 48 位十六进制串，部署后勿修改）
+  POSTGRES_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 内置 PostgreSQL 数据库密码（自动生成）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths: [db]
+
+compose: compose.yaml.tmpl

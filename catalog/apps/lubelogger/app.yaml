@@ -1,0 +1,58 @@
+id: lubelogger
+name: LubeLogger
+version: "1.7.5"
+category: home
+description: 自托管车辆保养与油耗记录工具，支持记录保养维修、加油里程、保险开销与定期提醒，适合多车家庭管理用车成本。
+tags: [vehicle, maintenance, fuel, home]
+source: https://github.com/hargata/lubelog
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data, keys]
+
+ports:
+  web:
+    container: 8080
+    prefer: 8080
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /App/data
+    type: bind
+    default: "${APPDATA}/lubelogger/data"
+    mode: rw
+    required: true
+    create: true
+  keys:
+    target: /root/.aspnet/DataProtection-Keys
+    type: bind
+    default: "${APPDATA}/lubelogger/keys"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /health
+  timeout: 120s
+
+backup:
+  paths: [data, keys]
+
+compose: compose.yaml.tmpl

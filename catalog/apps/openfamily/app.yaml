@@ -1,0 +1,50 @@
+id: openfamily
+name: OpenFamily
+version: "2.2.0"
+category: home
+description: 自托管家庭生活协作中心，集共享日历、家务清单、购物清单、菜谱膳食规划与家庭预算记账于一体，支持多成员使用。
+tags: [family, calendar, chores, budget, recipes]
+source: https://github.com/NexaFlowFrance/OpenFamily
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 3000
+    prefer: 3000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/openfamily"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

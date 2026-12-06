@@ -1,0 +1,67 @@
+id: homarr
+name: Homarr
+version: "2.16.0"
+category: tools
+description: 可拖拽定制的家庭实验室导航仪表盘，内置丰富图标库与服务集成，集中展示应用入口、容器状态与系统指标。
+tags: [dashboard, portal, docker, homelab]
+source: "https://github.com/homarr-labs/homarr"
+license: Apache-2.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+  - docker
+  - data
+
+ports:
+  web:
+    container: 7575
+    prefer: 7575
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  docker:
+    target: /var/run/docker.sock
+    type: bind
+    default: /var/run/docker.sock
+    mode: rw
+    required: true
+  data:
+    target: /appdata
+    type: bind
+    default: "${APPDATA}/homarr"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  SECRET_ENCRYPTION_KEY:
+    type: string
+    default: "2dff4b06831e4608cc93dfee6fbe55b29ff0ee189cafd23ccc128698dae55884"
+    description: 64 位十六进制加密密钥（32 字节），用于加密保存的外部服务凭据；默认值仅便于快速体验，正式使用前请用 openssl rand -hex 32 替换（更换后需重配已有凭据）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks:
+- id: docker_socket
+  level: danger
+  message: 挂载 Docker socket 后容器可查看并管理宿主机上的全部容器，等同于宿主机 root 权限
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths:
+  - data
+
+compose: compose.yaml.tmpl

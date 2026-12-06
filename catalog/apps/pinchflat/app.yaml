@@ -1,0 +1,58 @@
+id: pinchflat
+name: Pinchflat
+version: "2025.6.6"
+category: downloads
+description: 基于 yt-dlp 的 YouTube 频道与播放列表定时下载工具，自动刮削元数据并整理目录，可直接对接 Plex、Jellyfin 与播客 RSS。
+tags: [youtube, downloads, yt-dlp, automation]
+source: https://github.com/kieraneglin/pinchflat
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config, downloads]
+
+ports:
+  web:
+    container: 8945
+    prefer: 8945
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /config
+    type: bind
+    default: "${APPDATA}/pinchflat"
+    mode: rw
+    required: true
+    create: true
+  downloads:
+    target: /downloads
+    type: bind
+    default: "${STORAGE}/downloads"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区（用于定时抓取与计划任务）
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths: [config]
+
+compose: compose.yaml.tmpl

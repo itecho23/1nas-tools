@@ -1,0 +1,59 @@
+id: dufs
+name: Dufs
+version: "0.47.0"
+category: storage
+description: Rust 编写的极轻文件服务器，支持网页拖拽上传、全文搜索、打包下载与 WebDAV 挂载，默认启用账号认证保护。
+tags: [files, webdav, sharing, http]
+source: https://github.com/sigoden/dufs
+license: MIT OR Apache-2.0
+icon: icon.svg
+arch: [amd64, arm64, arm]
+min_memory_mb: 64
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 5000
+    prefer: 5000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${STORAGE}/dufs"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  DUFS_ALLOW_ALL:
+    type: bool
+    default: true
+    description: 是否允许上传、删除、搜索、打包下载与 WebDAV 等全部文件操作
+  DUFS_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: Web UI 与 WebDAV 登录密码（默认用户名为 admin，可在实例详情密钥中查看）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /__dufs__/health
+  timeout: 60s
+
+backup:
+  paths: []
+
+compose: compose.yaml.tmpl

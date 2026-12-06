@@ -1,0 +1,80 @@
+# ownCloud 部署模板（owncloud/server:10.16.8）。
+# 由 besoeasy/yantr apps/owncloud（Apache-2.0，提交 64718b7912e0）适配。
+# 仅允许 docs/product/v1-solution-design.md §4.1 中的白名单变量：
+# INSTANCE_ID / INSTANCE_NAME / APP_ID / APP_VERSION / APPDATA / DATA_ROOT
+# STORAGE / HOST_UID / HOST_GID / TZ / PORT:<name> / MOUNT:<name> /
+# SECRET:<name> / ENV:<name> / HOST_IP / LAN_IP（渲染时以花括号包裹）。
+services:
+  owncloud:
+    image: owncloud/server:10.16.8
+    container_name: ${INSTANCE_NAME}
+    restart: unless-stopped
+    environment:
+      - OWNCLOUD_DOMAIN=${ENV:OWNCLOUD_DOMAIN}
+      - OWNCLOUD_DB_TYPE=${ENV:OWNCLOUD_DB_TYPE}
+      - OWNCLOUD_DB_NAME=${ENV:OWNCLOUD_DB_NAME}
+      - OWNCLOUD_DB_USERNAME=${ENV:OWNCLOUD_DB_USERNAME}
+      - OWNCLOUD_DB_PASSWORD=${SECRET:OWNCLOUD_DB_PASSWORD}
+      - OWNCLOUD_DB_HOST=${ENV:OWNCLOUD_DB_HOST}
+      - OWNCLOUD_ADMIN_USERNAME=${ENV:OWNCLOUD_ADMIN_USERNAME}
+      - OWNCLOUD_ADMIN_PASSWORD=${SECRET:OWNCLOUD_ADMIN_PASSWORD}
+      - OWNCLOUD_MYSQL_UTF8MB4=${ENV:OWNCLOUD_MYSQL_UTF8MB4}
+      - OWNCLOUD_REDIS_ENABLED=${ENV:OWNCLOUD_REDIS_ENABLED}
+      - OWNCLOUD_REDIS_HOST=${ENV:OWNCLOUD_REDIS_HOST}
+      - OWNCLOUD_LOG_LEVEL=${ENV:OWNCLOUD_LOG_LEVEL}
+      - TZ=${ENV:TZ}
+    ports:
+      - "${HOST_IP}:${PORT:web}:8080/tcp"
+    volumes:
+      - "${MOUNT:data}:/mnt/data:rw"
+      - "${MOUNT:files}:/mnt/data/files:rw"
+    depends_on:
+      owncloud-mariadb:
+        condition: service_started
+      owncloud-redis:
+        condition: service_started
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+  owncloud-mariadb:
+    image: mariadb:10.11
+    container_name: ${INSTANCE_NAME}-db
+    restart: unless-stopped
+    command: ["--max-allowed-packet=128M", "--innodb-log-file-size=64M"]
+    environment:
+      - MYSQL_ROOT_PASSWORD=${SECRET:OWNCLOUD_DB_PASSWORD}
+      - MYSQL_USER=owncloud
+      - MYSQL_PASSWORD=${SECRET:OWNCLOUD_DB_PASSWORD}
+      - MYSQL_DATABASE=owncloud
+      - MARIADB_AUTO_UPGRADE=1
+      - TZ=${TZ}
+    volumes:
+      - "${MOUNT:db}:/var/lib/mysql:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+  owncloud-redis:
+    image: redis:6-alpine
+    container_name: ${INSTANCE_NAME}-redis
+    restart: unless-stopped
+    command: ["--databases", "1"]
+    volumes:
+      - "${MOUNT:redis}:/data:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s

@@ -1,0 +1,74 @@
+id: valorgrid
+name: ValorGrid
+version: "3.36.4"
+category: home
+description: 本地优先的个人投资组合追踪面板，基于 SQLite 存储持仓、股息与交易流水，支持 Excel 导入与收益分析。
+tags: [finance, portfolio, investments, sqlite]
+source: https://github.com/aivm23/ValorGrid
+license: MPL-2.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 1325
+    prefer: 1325
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/valorgrid"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  HOST:
+    type: string
+    default: "0.0.0.0"
+    description: 容器内服务监听地址（保持 0.0.0.0 即可）
+  PORT:
+    type: int
+    default: 1325
+    description: 容器内服务监听端口（保持 1325 即可）
+  PORTFOLIO_DB_PATH:
+    type: string
+    default: /data/portfolio.sqlite
+    description: SQLite 数据库文件路径（保持默认即可）
+  VALORGRID_BACKUP_DIR:
+    type: string
+    default: /data/backups
+    description: 应用内自动备份存放目录（保持默认即可）
+  VALORGRID_AUTH_USER:
+    type: string
+    default: valorgrid
+    description: 可选的 Basic Auth 登录用户名（仅设置登录密码后生效）
+  VALORGRID_AUTH_PASSWORD:
+    type: password
+    default: ""
+    description: 可选的 Basic Auth 登录密码；留空则免密访问，公网暴露前建议设置
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /api/health
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

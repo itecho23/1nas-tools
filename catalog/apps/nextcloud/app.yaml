@@ -1,0 +1,104 @@
+id: nextcloud
+name: Nextcloud
+version: "34.0.6"
+category: storage
+description: 开源私有云盘与协同办公平台，支持多端文件同步、在线分享、日历联系人管理以及丰富的插件生态。
+tags: [cloud, storage, sync, files, productivity]
+source: "https://github.com/nextcloud/server"
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 1024
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+  - html
+  - data
+  - db
+
+ports:
+  web:
+    container: 80
+    prefer: 8092
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  html:
+    target: /var/www/html
+    type: bind
+    default: "${APPDATA}/nextcloud/html"
+    mode: rw
+    required: true
+    create: true
+  data:
+    target: /var/www/html/data
+    type: bind
+    default: "${STORAGE}/nextcloud"
+    mode: rw
+    required: true
+    create: true
+  db:
+    target: /var/lib/mysql
+    type: bind
+    default: "${APPDATA}/nextcloud/db"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  MYSQL_HOST:
+    type: string
+    default: nextcloud-db
+    description: 内置 MariaDB 数据库主机名，通常无需修改
+  MYSQL_DATABASE:
+    type: string
+    default: nextcloud
+    description: 数据库名称，需与内置数据库配置一致
+  MYSQL_USER:
+    type: string
+    default: nextcloud
+    description: 数据库用户名，需与内置数据库配置一致
+  MYSQL_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 数据库密码，由面板自动生成
+  MYSQL_ROOT_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 内置 MariaDB root 密码，由面板自动生成
+  NEXTCLOUD_ADMIN_USER:
+    type: string
+    default: admin
+    description: 首次初始化时创建的管理员账号
+  NEXTCLOUD_ADMIN_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 首次初始化时的管理员密码，由面板自动生成（可在实例密钥中查看）
+  NEXTCLOUD_TRUSTED_DOMAINS:
+    type: string
+    default: "${LAN_IP} localhost"
+    description: 允许访问的受信任域名或 IP（空格分隔）；使用自定义域名或反代访问时请追加
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+health:
+  type: http
+  port: web
+  path: /status.php
+  timeout: 180s
+
+backup:
+  paths:
+  - html
+  - db
+
+compose: compose.yaml.tmpl

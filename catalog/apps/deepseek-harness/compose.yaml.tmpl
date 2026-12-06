@@ -1,0 +1,35 @@
+# DeepSeek Harness 部署模板（ghcr.io/nilsonpmjr/deepseek-harness-umbrel@sha256:50bc18a7356fbe955db17a75d73457db856bd7758b28ae9bdd92f3a591dc1a45）。
+# 由 besoeasy/yantr apps/deepseek-harness（Apache-2.0，提交 64718b7912e0）适配。
+# 仅允许 docs/product/v1-solution-design.md §4.1 中的白名单变量：
+# INSTANCE_ID / INSTANCE_NAME / APP_ID / APP_VERSION / APPDATA / DATA_ROOT
+# STORAGE / HOST_UID / HOST_GID / TZ / PORT:<name> / MOUNT:<name> /
+# SECRET:<name> / ENV:<name> / HOST_IP / LAN_IP（渲染时以花括号包裹）。
+services:
+  deepseek-harness:
+    image: ghcr.io/nilsonpmjr/deepseek-harness-umbrel@sha256:50bc18a7356fbe955db17a75d73457db856bd7758b28ae9bdd92f3a591dc1a45
+    container_name: ${INSTANCE_NAME}
+    restart: unless-stopped
+    environment:
+      - DSH_HOME=${ENV:DSH_HOME}
+      - DSH_WORKSPACE=${ENV:DSH_WORKSPACE}
+      - HOME=${ENV:HOME}
+      - XDG_CONFIG_HOME=${ENV:XDG_CONFIG_HOME}
+      - XDG_CACHE_HOME=${ENV:XDG_CACHE_HOME}
+      - DSH_UMBREL_APP_PROXY_AUTH=${ENV:DSH_UMBREL_APP_PROXY_AUTH}
+      - TZ=${ENV:TZ}
+    ports:
+      - "${HOST_IP}:${PORT:web}:3080/tcp"
+      - "${HOST_IP}:${PORT:dev1}:3082/tcp"
+      - "${HOST_IP}:${PORT:dev2}:3083/tcp"
+    volumes:
+      - "${MOUNT:data}:/data/dsh-home:rw"
+      - "${MOUNT:workspace}:/data/workspace:rw"
+      - "${MOUNT:home}:/data/home:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s

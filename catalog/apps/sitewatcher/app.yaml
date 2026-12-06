@@ -1,0 +1,65 @@
+id: sitewatcher
+name: SiteWatcher
+version: 0.0.0-c66f8916f531
+category: monitoring
+description: 自托管网站监控面板，支持可用性、TLS 证书与域名到期检测，提供历史记录、告警推送及公开状态页。
+tags: [monitoring, uptime, tls, status-page]
+source: "https://github.com/NikKurkov/sitewatcher"
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+    - data
+
+ports:
+  web:
+    container: 8080
+    prefer: 8080
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/sitewatcher"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  DATABASE_PATH:
+    type: string
+    default: /data/sitewatcher.db
+    description: SQLite 数据库文件路径（Web 与 Worker 共享）
+  SITEWATCHER_WEB_BIND:
+    type: string
+    default: "0.0.0.0"
+    description: 容器内 Web 服务监听地址
+  SITEWATCHER_WEB_ALLOWED_HOSTS:
+    type: string
+    default: "127.0.0.1,localhost,[::1],${LAN_IP}"
+    description: 允许访问 Web 界面的主机名或 IP（逗号分隔，禁止使用通配符 *）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /healthz
+  timeout: 120s
+
+backup:
+  paths:
+    - data
+
+compose: compose.yaml.tmpl

@@ -1,0 +1,99 @@
+id: filex
+name: filex
+version: "0.62.1"
+category: storage
+description: 现代化自托管文件管理与网盘工具，统一管理本地目录及 S3、SFTP、WebDAV、FTP、SMB 存储并支持外链分享。
+tags: [files, storage, webdav, s3, sharing]
+source: https://github.com/BRF-Tech/filex
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+    - config
+    - files
+
+ports:
+  web:
+    container: 5212
+    prefer: 5212
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /data
+    type: bind
+    default: "${APPDATA}/filex"
+    mode: rw
+    required: true
+    create: true
+  files:
+    target: /srv/files
+    type: bind
+    default: "${STORAGE}/files"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+    description: 运行进程的用户 UID
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+    description: 运行进程的用户组 GID
+  FILEX_PUBLIC_URL:
+    type: string
+    default: "http://${LAN_IP}:${PORT:web}"
+    description: 对外访问地址，用于生成文件分享链接与外部回调
+  FILEX_TRUSTED_PROXIES:
+    type: string
+    default: "*"
+    description: 受信任的反向代理 IP 或网段，* 表示信任全部代理
+  FILEX_SECRET_KEY:
+    type: password
+    secret: true
+    generator: hex
+    description: 服务端加密密钥，用于保护分享密码与外部存储凭据（自动生成）
+  FILEX_ADMIN_EMAIL:
+    type: string
+    default: admin@local
+    description: 初始管理员登录邮箱
+  FILEX_ADMIN_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 初始管理员登录密码（自动生成，可在实例密钥中查看）
+  FILEX_DEFAULT_STORAGE_DRIVER:
+    type: string
+    default: local
+    description: 默认存储驱动类型
+  FILEX_DEFAULT_STORAGE_PATH:
+    type: string
+    default: /srv/files
+    description: 默认本地存储挂载路径，一般保持默认即可
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths:
+    - config
+
+compose: compose.yaml.tmpl

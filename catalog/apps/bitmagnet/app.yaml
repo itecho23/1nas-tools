@@ -1,0 +1,94 @@
+id: bitmagnet
+name: Bitmagnet
+version: "0.10.1"
+category: downloads
+description: 自托管的 BitTorrent 索引器与 DHT 爬虫搜索引擎，支持自动分类、网页检索及对接 Radarr/Sonarr 等工具。
+tags: [torrent, dht, indexer, search]
+source: https://github.com/bitmagnet-io/bitmagnet
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64, arm]
+min_memory_mb: 1024
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config, db]
+
+ports:
+  web:
+    container: 3333
+    prefer: 3333
+    protocol: http
+    bind: lan
+    show: true
+  dht:
+    container: 3334
+    prefer: 3334
+    protocol: tcp
+    bind: lan
+    show: false
+  dht-udp:
+    container: 3334
+    prefer: 3334
+    protocol: udp
+    bind: lan
+    show: false
+
+mounts:
+  config:
+    target: /config/bitmagnet
+    type: bind
+    default: "${APPDATA}/bitmagnet/config"
+    mode: rw
+    required: true
+    create: true
+  db:
+    target: /var/lib/postgresql/data
+    type: bind
+    default: "${APPDATA}/bitmagnet/db"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  POSTGRES_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 内置 PostgreSQL 数据库密码（自动生成）
+  POSTGRES_HOST:
+    type: string
+    default: postgres
+    description: 内置 PostgreSQL 服务主机名（保持默认即可）
+  POSTGRES_USER:
+    type: string
+    default: postgres
+    description: 内置 PostgreSQL 用户名（保持默认即可）
+  POSTGRES_NAME:
+    type: string
+    default: bitmagnet
+    description: 内置 PostgreSQL 数据库名称（保持默认即可）
+  HOME:
+    type: string
+    default: /tmp
+    description: 进程临时主目录（保持默认即可）
+  XDG_CONFIG_HOME:
+    type: string
+    default: /config
+    description: 配置文件根目录（保持默认即可）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [config, db]
+
+compose: compose.yaml.tmpl

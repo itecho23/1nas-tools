@@ -1,0 +1,65 @@
+id: stash
+name: Stash
+version: "1.0.1"
+category: productivity
+description: 本地 AI 驱动的自托管个人收藏箱，保存链接、截图与笔记后自动分类、摘要并建立语义索引，支持基于个人资料的引用式问答。
+tags: [ai, bookmarks, notes, knowledge]
+source: "https://github.com/savewithstash/stash"
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 4096
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+  - data
+  - models
+
+ports:
+  web:
+    container: 5173
+    prefer: 5173
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /app/data
+    type: bind
+    default: "${APPDATA}/stash/data"
+    mode: rw
+    required: true
+    create: true
+  models:
+    target: /app/models
+    type: bind
+    default: "${APPDATA}/stash/models"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PORT:
+    type: int
+    default: 5173
+    description: 容器内 Web 服务监听端口（通常无需修改）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths:
+  - data
+
+compose: compose.yaml.tmpl

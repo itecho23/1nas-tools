@@ -1,0 +1,111 @@
+id: kaeso
+name: Kaeso
+version: "0.7.7"
+category: automation
+description: Rust 编写的自托管 AI 网关，将 OpenAI、Anthropic、Gemini 等模型统一为单一接口，支持项目密钥、预算限额、请求日志与 MCP 门户。
+tags: [ai, llm, gateway, proxy, mcp]
+source: "https://github.com/logicplanes/kaeso"
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 2048
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+  - postgres
+  - clickhouse
+  - valkey
+
+ports:
+  web:
+    container: 8080
+    prefer: 8080
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  postgres:
+    target: /var/lib/postgresql
+    type: bind
+    default: "${APPDATA}/kaeso/postgres"
+    mode: rw
+    required: true
+    create: true
+  clickhouse:
+    target: /var/lib/clickhouse
+    type: bind
+    default: "${APPDATA}/kaeso/clickhouse"
+    mode: rw
+    required: true
+    create: true
+  valkey:
+    target: /data
+    type: bind
+    default: "${APPDATA}/kaeso/valkey"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  KAESO_PUBLIC_URL:
+    type: string
+    default: "http://localhost:${PORT:web}"
+    description: 对外访问地址；Kaeso 仅允许反向代理后的 https:// 域名，或本机试用时的 http://localhost:<端口>
+  KAESO_MAIL_TRANSPORT:
+    type: string
+    default: log
+    description: 邮件发送方式，默认 log 仅输出到容器日志；需发信时可改为 smtp 并补充 SMTP 变量
+  KAESO_TRUSTED_PROXIES:
+    type: string
+    default: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7,127.0.0.0/8,::1/128"
+    description: 信任的反向代理网段（逗号分隔），用于识别真实客户端 IP
+  KAESO_LOG_FORMAT:
+    type: string
+    default: json
+    description: 网关日志格式，支持 json 或 text
+  MASTER_KEY_1:
+    type: password
+    secret: true
+    generator: password
+    description: 加密主密钥前半段，由面板自动生成（请妥善备份，重装需保持一致）
+  MASTER_KEY_2:
+    type: password
+    secret: true
+    generator: password
+    description: 加密主密钥后半段，由面板自动生成（与前段拼装为 32 字节 AES-256 主密钥）
+  POSTGRES_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 内置 PostgreSQL 数据库密码，由面板自动生成
+  CLICKHOUSE_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 内置 ClickHouse 请求日志库密码，由面板自动生成
+  VALKEY_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 内置 Valkey 缓存密码，由面板自动生成
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+health:
+  type: http
+  port: web
+  path: /kaeso-edge/healthz
+  timeout: 180s
+
+backup:
+  paths:
+  - postgres
+  - clickhouse
+  - valkey
+
+compose: compose.yaml.tmpl

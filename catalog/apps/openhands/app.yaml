@@ -1,0 +1,57 @@
+id: openhands
+name: OpenHands
+version: "1.18.0"
+category: automation
+description: 自托管 OpenHands AI 软件工程智能体画布，支持在浏览器中规划任务、编写与调试代码并管理项目开发全流程。
+tags: [ai, coding, agent, automation]
+source: https://github.com/OpenHands/OpenHands
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 2048
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data, projects]
+
+ports:
+  web:
+    container: 8000
+    prefer: 8000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /home/openhands/.openhands
+    type: bind
+    default: "${APPDATA}/openhands/data"
+    mode: rw
+    required: true
+    create: true
+  projects:
+    target: /projects
+    type: bind
+    default: "${APPDATA}/openhands/projects"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths: [data, projects]
+
+compose: compose.yaml.tmpl

@@ -1,0 +1,69 @@
+id: donetick
+name: Donetick
+version: "0.1.91"
+category: home
+description: 面向家庭与合租场景的家务与待办管理工具，支持周期排班、成员轮值分配与积分追踪，内置 SQLite 无需外部数据库。
+tags: [tasks, chores, home, family]
+source: https://github.com/donetick/donetick
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64, arm]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data, config]
+
+ports:
+  web:
+    container: 2021
+    prefer: 2021
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /donetick-data
+    type: bind
+    default: "${APPDATA}/donetick/data"
+    mode: rw
+    required: true
+    create: true
+  config:
+    target: /config
+    type: bind
+    default: "${APPDATA}/donetick/config"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  DT_ENV:
+    type: string
+    default: selfhosted
+    description: 运行环境模式（自托管部署请保持 selfhosted）
+  DT_SQLITE_PATH:
+    type: string
+    default: /donetick-data/donetick.db
+    description: SQLite 数据库文件路径（容器内路径）
+  DT_SERVER_PUBLIC_HOST:
+    type: string
+    default: "http://${LAN_IP}:${PORT:web}"
+    description: 对外访问地址，用于分享链接、移动端接入与通知回调
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /api/v1/health
+  timeout: 120s
+
+backup:
+  paths: [data, config]
+
+compose: compose.yaml.tmpl

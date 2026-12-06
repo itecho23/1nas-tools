@@ -1,0 +1,58 @@
+id: glances
+name: Glances
+version: "5.0.0.1"
+category: monitoring
+description: 跨平台实时系统监控面板，集中展示 CPU、内存、磁盘、网络、硬件传感器与 Docker 容器资源占用。
+tags: [monitoring, system, docker, dashboard]
+source: "https://github.com/nicolargo/glances"
+license: LGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+  - docker
+
+ports:
+  web:
+    container: 61208
+    prefer: 61208
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  docker:
+    target: /var/run/docker.sock
+    type: bind
+    default: /var/run/docker.sock
+    mode: ro
+    required: true
+
+env:
+  GLANCES_OPT:
+    type: string
+    default: "-w"
+    description: Glances 启动参数，默认 -w 以 Web 界面模式运行
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks:
+- id: docker_socket
+  level: danger
+  message: 挂载 Docker socket 用于读取宿主机容器监控状态，容器借此访问 Docker API 等同于宿主机 root 权限
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: []
+
+compose: compose.yaml.tmpl

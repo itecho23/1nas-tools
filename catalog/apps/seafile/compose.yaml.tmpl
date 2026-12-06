@@ -1,0 +1,81 @@
+# Seafile 部署模板（seafileltd/seafile-mc:14.0.11）。
+# 由 besoeasy/yantr apps/seafile（Apache-2.0，提交 64718b7912e0）适配，并按 Seafile 14.0 官方配置修正端口、环境变量与 Redis 缓存服务。
+# 仅允许 docs/product/v1-solution-design.md §4.1 中的白名单变量：
+# INSTANCE_ID / INSTANCE_NAME / APP_ID / APP_VERSION / APPDATA / DATA_ROOT
+# STORAGE / HOST_UID / HOST_GID / TZ / PORT:<name> / MOUNT:<name> /
+# SECRET:<name> / ENV:<name> / HOST_IP / LAN_IP（渲染时以花括号包裹）。
+services:
+  seafile:
+    image: seafileltd/seafile-mc:14.0.11
+    container_name: ${INSTANCE_NAME}
+    restart: unless-stopped
+    environment:
+      - SEAFILE_SERVER_HOSTNAME=${ENV:SEAFILE_SERVER_HOSTNAME}
+      - SEAFILE_SERVER_PROTOCOL=${ENV:SEAFILE_SERVER_PROTOCOL}
+      - CSRF_TRUSTED_ORIGINS=${ENV:CSRF_TRUSTED_ORIGINS}
+      - INIT_SEAFILE_ADMIN_EMAIL=${ENV:INIT_SEAFILE_ADMIN_EMAIL}
+      - INIT_SEAFILE_ADMIN_PASSWORD=${SECRET:INIT_SEAFILE_ADMIN_PASSWORD}
+      - JWT_PRIVATE_KEY=${SECRET:JWT_PRIVATE_KEY}
+      - INIT_SEAFILE_MYSQL_ROOT_PASSWORD=${SECRET:INIT_SEAFILE_MYSQL_ROOT_PASSWORD}
+      - SEAFILE_MYSQL_DB_HOST=${ENV:SEAFILE_MYSQL_DB_HOST}
+      - SEAFILE_MYSQL_DB_PORT=${ENV:SEAFILE_MYSQL_DB_PORT}
+      - SEAFILE_MYSQL_DB_USER=${ENV:SEAFILE_MYSQL_DB_USER}
+      - SEAFILE_MYSQL_DB_PASSWORD=${SECRET:SEAFILE_MYSQL_DB_PASSWORD}
+      - SEAFILE_MYSQL_DB_CCNET_DB_NAME=${ENV:SEAFILE_MYSQL_DB_CCNET_DB_NAME}
+      - SEAFILE_MYSQL_DB_SEAFILE_DB_NAME=${ENV:SEAFILE_MYSQL_DB_SEAFILE_DB_NAME}
+      - SEAFILE_MYSQL_DB_SEAHUB_DB_NAME=${ENV:SEAFILE_MYSQL_DB_SEAHUB_DB_NAME}
+      - CACHE_PROVIDER=${ENV:CACHE_PROVIDER}
+      - REDIS_HOST=${ENV:REDIS_HOST}
+      - REDIS_PORT=${ENV:REDIS_PORT}
+      - ENABLE_SEADOC=${ENV:ENABLE_SEADOC}
+      - TIME_ZONE=${ENV:TIME_ZONE}
+      - TZ=${ENV:TZ}
+    ports:
+      - "${HOST_IP}:${PORT:web}:80/tcp"
+    volumes:
+      - "${MOUNT:data}:/shared:rw"
+    depends_on:
+      seafile-db:
+        condition: service_started
+      seafile-redis:
+        condition: service_started
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+  seafile-db:
+    image: mariadb:10.6
+    container_name: ${INSTANCE_NAME}-db
+    restart: unless-stopped
+    environment:
+      - MYSQL_ROOT_PASSWORD=${SECRET:INIT_SEAFILE_MYSQL_ROOT_PASSWORD}
+      - MYSQL_LOG_CONSOLE=true
+      - MARIADB_AUTO_UPGRADE=1
+      - TZ=${TZ}
+    volumes:
+      - "${MOUNT:db}:/var/lib/mysql:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+  seafile-redis:
+    image: redis:7-alpine
+    container_name: ${INSTANCE_NAME}-redis
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s

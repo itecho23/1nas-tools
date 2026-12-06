@@ -1,0 +1,36 @@
+# Dropgate Server 部署模板（willtda/dropgate-server:3.0.13）。
+# 由 besoeasy/yantr apps/dropgate-server（Apache-2.0，提交 64718b7912e0）适配。
+# 仅允许 docs/product/v1-solution-design.md §4.1 中的白名单变量：
+# INSTANCE_ID / INSTANCE_NAME / APP_ID / APP_VERSION / APPDATA / DATA_ROOT
+# STORAGE / HOST_UID / HOST_GID / TZ / PORT:<name> / MOUNT:<name> /
+# SECRET:<name> / ENV:<name> / HOST_IP / LAN_IP（渲染时以花括号包裹）。
+services:
+  dropgate-server:
+    image: willtda/dropgate-server:3.0.13
+    container_name: ${INSTANCE_NAME}
+    restart: unless-stopped
+    environment:
+      - SERVER_PORT=${ENV:SERVER_PORT}
+      - SERVER_NAME=${ENV:SERVER_NAME}
+      - ENABLE_WEB_UI=${ENV:ENABLE_WEB_UI}
+      - ENABLE_UPLOAD=${ENV:ENABLE_UPLOAD}
+      - UPLOAD_ENABLE_E2EE=${ENV:UPLOAD_ENABLE_E2EE}
+      - UPLOAD_PRESERVE_UPLOADS=${ENV:UPLOAD_PRESERVE_UPLOADS}
+      - UPLOAD_MAX_FILE_SIZE_MB=${ENV:UPLOAD_MAX_FILE_SIZE_MB}
+      - UPLOAD_MAX_STORAGE_GB=${ENV:UPLOAD_MAX_STORAGE_GB}
+      - UPLOAD_MAX_FILE_LIFETIME_HOURS=${ENV:UPLOAD_MAX_FILE_LIFETIME_HOURS}
+      - UPLOAD_MAX_FILE_DOWNLOADS=${ENV:UPLOAD_MAX_FILE_DOWNLOADS}
+      - ENABLE_P2P=${ENV:ENABLE_P2P}
+      - TZ=${ENV:TZ}
+    ports:
+      - "${HOST_IP}:${PORT:web}:52443/tcp"
+    volumes:
+      - "${MOUNT:uploads}:/usr/src/app/uploads:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s

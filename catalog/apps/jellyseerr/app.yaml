@@ -1,0 +1,55 @@
+id: jellyseerr
+name: Jellyseerr
+version: "3.5.2"
+category: media
+description: 面向 Jellyfin、Plex 和 Emby 的影视片单请求中心（Seerr），支持影片发现、审批队列与 Sonarr/Radarr 自动联动。
+tags: [media, requests, jellyfin, plex, emby]
+source: https://github.com/seerr-team/seerr
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config]
+
+ports:
+  web:
+    container: 5055
+    prefer: 5055
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /app/config
+    type: bind
+    default: "${APPDATA}/jellyseerr"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  LOG_LEVEL:
+    type: string
+    default: info
+    description: 日志输出级别（debug、info、warn、error）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /api/v1/status
+  timeout: 120s
+
+backup:
+  paths: [config]
+
+compose: compose.yaml.tmpl

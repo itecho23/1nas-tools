@@ -1,0 +1,68 @@
+# Standby 部署模板（ghcr.io/thefuckisalommy/standby:0.8.29）。
+# 由 besoeasy/yantr apps/standby（Apache-2.0，提交 64718b7912e0）适配。
+# 仅允许 docs/product/v1-solution-design.md §4.1 中的白名单变量：
+# INSTANCE_ID / INSTANCE_NAME / APP_ID / APP_VERSION / APPDATA / DATA_ROOT
+# STORAGE / HOST_UID / HOST_GID / TZ / PORT:<name> / MOUNT:<name> /
+# SECRET:<name> / ENV:<name> / HOST_IP / LAN_IP（渲染时以花括号包裹）。
+services:
+  standby:
+    image: ghcr.io/thefuckisalommy/standby:0.8.29
+    container_name: ${INSTANCE_NAME}
+    restart: unless-stopped
+    environment:
+      - PORT=${ENV:PORT}
+      - STANDBY_BIND=${ENV:STANDBY_BIND}
+      - STANDBY_DEPLOYMENT=${ENV:STANDBY_DEPLOYMENT}
+      - STANDBY_PASSWORD=${SECRET:STANDBY_PASSWORD}
+      - STANDBY_ALLOWED_HOSTS=
+      - DATA_DIR=${ENV:DATA_DIR}
+      - CHECKIN_DIR=${ENV:CHECKIN_DIR}
+      - TZ=${ENV:TZ}
+    ports:
+      - "${HOST_IP}:${PORT:web}:3100/tcp"
+    volumes:
+      - "${MOUNT:data}:/data:rw"
+      - "${MOUNT:checkin}:/checkin:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:3100/api/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+  checkin:
+    image: ghcr.io/thefuckisalommy/standby:0.8.29
+    container_name: ${INSTANCE_NAME}-checkin
+    restart: unless-stopped
+    command: ["node", "checkin-receiver/server.js"]
+    environment:
+      - PORT=3101
+      - STANDBY_BIND=0.0.0.0
+      - STANDBY_DEPLOYMENT=docker
+      - CHECKIN_DIR=/checkin
+      - TZ=${TZ}
+    ports:
+      - "${HOST_IP}:${PORT:checkin}:3101/tcp"
+    volumes:
+      - "${MOUNT:checkin}:/checkin:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:3101/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3

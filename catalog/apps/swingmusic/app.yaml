@@ -1,0 +1,65 @@
+id: swingmusic
+name: Swing Music
+version: "3.0.0"
+category: media
+description: 现代界面自托管本地音乐流媒体播放器，支持自动读取元数据、专辑与歌手视图、歌单管理、无缝播放及每日推荐歌单。
+tags: [music, audio, streaming, media]
+source: "https://github.com/swingmx/swingmusic"
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+  - config
+  - music
+
+ports:
+  web:
+    container: 1970
+    prefer: 1970
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /config
+    type: bind
+    default: "${APPDATA}/swingmusic"
+    mode: rw
+    required: true
+    create: true
+  music:
+    target: /music
+    type: bind
+    default: "${STORAGE}/music"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  SWINGMUSIC_DEVICE_NAME:
+    type: string
+    default: Swing Music
+    description: 向客户端显示的服务器设备名称
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths:
+  - config
+
+compose: compose.yaml.tmpl

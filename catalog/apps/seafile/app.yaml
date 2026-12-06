@@ -1,0 +1,137 @@
+id: seafile
+name: Seafile
+version: "14.0.11"
+category: storage
+description: 高性能自托管企业与团队云盘，支持增量文件同步、资料库加密、版本控制与在线协作预览。
+tags: [storage, sync, files, cloud]
+source: https://github.com/haiwen/seafile
+icon: icon.svg
+arch: [amd64]
+min_memory_mb: 1024
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data, db]
+
+ports:
+  web:
+    container: 80
+    prefer: 8002
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /shared
+    type: bind
+    default: "${STORAGE}/seafile"
+    mode: rw
+    required: true
+    create: true
+  db:
+    target: /var/lib/mysql
+    type: bind
+    default: "${APPDATA}/seafile/db"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  SEAFILE_SERVER_HOSTNAME:
+    type: string
+    default: "${LAN_IP}:${PORT:web}"
+    description: 外部访问地址（不含 http://，如 IP:端口 或域名）
+  SEAFILE_SERVER_PROTOCOL:
+    type: string
+    default: http
+    description: 访问协议（直连填 http，经 HTTPS 反向代理填 https）
+  CSRF_TRUSTED_ORIGINS:
+    type: string
+    default: '["http://${LAN_IP}:${PORT:web}"]'
+    description: 允许的 CSRF 来源列表（JSON 数组格式，如 ["http://IP:端口"]）
+  INIT_SEAFILE_ADMIN_EMAIL:
+    type: string
+    default: admin@example.com
+    description: 初始管理员登录邮箱（仅首次初始化生效）
+  INIT_SEAFILE_ADMIN_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 初始管理员密码，部署后可在实例详情的「密钥」中查看
+  JWT_PRIVATE_KEY:
+    type: password
+    secret: true
+    generator: hex
+    description: 内部服务 JWT 签名密钥（至少 32 位），部署时自动生成
+  INIT_SEAFILE_MYSQL_ROOT_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: MariaDB 管理员密码（仅首次建库初始化使用），部署时自动生成
+  SEAFILE_MYSQL_DB_HOST:
+    type: string
+    default: seafile-db
+    description: 数据库主机名（内置服务请保持 seafile-db）
+  SEAFILE_MYSQL_DB_PORT:
+    type: int
+    default: 3306
+    description: 数据库端口
+  SEAFILE_MYSQL_DB_USER:
+    type: string
+    default: seafile
+    description: Seafile 数据库用户名
+  SEAFILE_MYSQL_DB_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: Seafile 数据库用户密码，部署时自动生成
+  SEAFILE_MYSQL_DB_CCNET_DB_NAME:
+    type: string
+    default: ccnet_db
+    description: ccnet 数据库名称
+  SEAFILE_MYSQL_DB_SEAFILE_DB_NAME:
+    type: string
+    default: seafile_db
+    description: seafile 数据库名称
+  SEAFILE_MYSQL_DB_SEAHUB_DB_NAME:
+    type: string
+    default: seahub_db
+    description: seahub 数据库名称
+  CACHE_PROVIDER:
+    type: string
+    default: redis
+    description: 缓存服务类型（Seafile 14 默认使用 redis）
+  REDIS_HOST:
+    type: string
+    default: seafile-redis
+    description: Redis 主机名（内置服务请保持 seafile-redis）
+  REDIS_PORT:
+    type: int
+    default: 6379
+    description: Redis 端口
+  ENABLE_SEADOC:
+    type: bool
+    default: false
+    description: 是否启用 SeaDoc 协作文档扩展（开启需额外配置 sdoc-server）
+  TIME_ZONE:
+    type: string
+    default: "${TZ}"
+    description: Seafile 应用时区
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 300s
+
+backup:
+  paths: [db]
+
+compose: compose.yaml.tmpl

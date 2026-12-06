@@ -1,0 +1,51 @@
+id: mazanoke
+name: Mazanoke
+version: "1.1.7"
+category: tools
+description: 纯浏览器本地运行的图片压缩与格式转换工具，支持 JPG、PNG、WebP、HEIC 等格式互转并清除 EXIF，文件无需上传服务器。
+tags: [image, optimizer, converter, privacy, tools]
+source: https://github.com/civilblur/mazanoke
+license: GPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 64
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 80
+    prefer: 3474
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /1nas-data
+    type: bind
+    default: "${APPDATA}/mazanoke"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 60s
+
+backup:
+  paths: []
+
+compose: compose.yaml.tmpl

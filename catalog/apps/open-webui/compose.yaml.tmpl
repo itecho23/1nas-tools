@@ -1,0 +1,29 @@
+# Open WebUI 部署模板（ghcr.io/open-webui/open-webui:v0.6.18）。
+# 由 besoeasy/yantr apps/open-webui（Apache-2.0，提交 64718b7912e0）适配。
+# 仅允许 docs/product/v1-solution-design.md §4.1 中的白名单变量：
+# INSTANCE_ID / INSTANCE_NAME / APP_ID / APP_VERSION / APPDATA / DATA_ROOT
+# STORAGE / HOST_UID / HOST_GID / TZ / PORT:<name> / MOUNT:<name> /
+# SECRET:<name> / ENV:<name> / HOST_IP / LAN_IP（渲染时以花括号包裹）。
+services:
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:v0.6.18
+    container_name: ${INSTANCE_NAME}
+    restart: unless-stopped
+    environment:
+      - OLLAMA_BASE_URL=
+      - OPENAI_API_BASE_URL=
+      - OPENAI_API_KEY=
+      - WEBUI_SECRET_KEY=${SECRET:WEBUI_SECRET_KEY}
+      - TZ=${ENV:TZ}
+    ports:
+      - "${HOST_IP}:${PORT:web}:8080/tcp"
+    volumes:
+      - "${MOUNT:data}:/app/backend/data:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s

@@ -1,0 +1,64 @@
+id: samba
+name: Samba
+version: "4.23.10"
+category: storage
+description: 基于 SMB/CIFS 的局域网文件共享服务，支持 Windows、macOS 与 Linux 直接挂载访问共享目录。
+tags: [smb, cifs, files, storage]
+source: https://github.com/dockur/samba
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64, arm]
+min_memory_mb: 128
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [storage]
+
+ports:
+  smb:
+    container: 445
+    prefer: 445
+    protocol: tcp
+    bind: lan
+    show: false
+    fixed: true
+
+mounts:
+  storage:
+    target: /storage
+    type: bind
+    default: "${STORAGE}/samba"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  NAME:
+    type: string
+    default: Data
+    description: SMB 共享目录名称（客户端通过 \\IP\名称 访问）
+  USER:
+    type: string
+    default: admin
+    description: SMB 登录用户名
+  PASS:
+    type: password
+    secret: true
+    generator: password
+    description: SMB 登录密码，由面板自动生成，可在实例密钥中查看
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: tcp
+  port: smb
+  timeout: 120s
+
+backup:
+  paths: []
+
+compose: compose.yaml.tmpl

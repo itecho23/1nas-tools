@@ -1,0 +1,57 @@
+id: baikal
+name: Baikal
+version: "0.13.0"
+category: productivity
+description: 轻量级开源 CalDAV 与 CardDAV 同步服务器，提供网页后台管理，可在手机和电脑间自托管同步日历与通讯录。
+tags: [caldav, carddav, calendar, contacts, sync]
+source: https://github.com/sabre-io/Baikal
+license: GPL-3.0
+icon: icon.svg
+arch: [amd64, arm64, arm]
+min_memory_mb: 128
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config, data]
+
+ports:
+  web:
+    container: 80
+    prefer: 8091
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /var/www/baikal/config
+    type: bind
+    default: "${APPDATA}/baikal/config"
+    mode: rw
+    required: true
+    create: true
+  data:
+    target: /var/www/baikal/Specific
+    type: bind
+    default: "${APPDATA}/baikal/data"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [config, data]
+
+compose: compose.yaml.tmpl

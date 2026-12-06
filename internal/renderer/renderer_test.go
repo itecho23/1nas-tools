@@ -291,3 +291,104 @@ func containsString(list []string, want string) bool {
 	}
 	return false
 }
+
+func TestRenderMultiServiceBuiltinAndEnvExpansion(t *testing.T) {
+	app := &catalog.App{
+		ID:      "demo-stack",
+		Name:    "Demo Stack",
+		Version: "1.2.3",
+		Origin:  catalog.SourceBuiltin,
+		Ports: map[string]catalog.Port{
+			"web": {Container: 8000, Prefer: 8000, Protocol: "http", Bind: "lan", Show: true},
+		},
+		Mounts: map[string]catalog.Mount{
+			"data": {Target: "/data", Type: "bind", Default: "${APPDATA}/demo-stack/data", Mode: "rw", Required: true, Create: true},
+			"db":   {Target: "/var/lib/postgresql/data", Type: "bind", Default: "${APPDATA}/demo-stack/db", Mode: "rw", Required: true, Create: true},
+		},
+		Env: map[string]catalog.EnvVar{
+			"PUBLIC_URL":  {Type: "string", Default: "http://${LAN_IP}:${PORT:web}"},
+			"DB_PASSWORD": {Type: "password", Secret: true, Generator: "password"},
+			"TZ":          {Type: "string", Default: "Asia/Shanghai"},
+		},
+	}
+	tmpl := []byte(`services:
+  app:
+    image: example/app:1.2.3
+    container_name: ${INSTANCE_NAME}
+    restart: unless-stopped
+    command: ["serve", "--port", "8000"]
+    environment:
+      - PUBLIC_URL=${ENV:PUBLIC_URL}
+      - DB_PASSWORD=${SECRET:DB_PASSWORD}
+      - DATABASE_URL=postgres://app:${SECRET:DB_PASSWORD}@db:5432/app
+      - TZ=${ENV:TZ}
+    ports:
+      - "${HOST_IP}:${PORT:web}:8000/tcp"
+    volumes:
+      - "${MOUNT:data}:/data:rw"
+    depends_on:
+      db:
+        condition: service_started
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+  db:
+    image: postgres:16-alpine
+    container_name: ${INSTANCE_NAME}-db
+    restart: unless-stopped
+    environment:
+      - POSTGRES_DB=app
+      - POSTGRES_USER=app
+      - POSTGRES_PASSWORD=${SECRET:DB_PASSWORD}
+    volumes:
+      - "${MOUNT:db}:/var/lib/postgresql/data:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+`)
+	params := Params{
+		InstanceID:   "inst_demo_stack",
+		InstanceName: "demo-stack",
+		DataRoot:     "/volume1/app-panel",
+		StorageRoot:  "/volume1",
+		PUID:         1000,
+		PGID:         1000,
+		TZ:           "Asia/Shanghai",
+		HostIP:       "192.168.1.50",
+		Ports:        map[string]PortOverride{"web": {HostPort: 9001}},
+		Secrets:      map[string]string{"DB_PASSWORD": "SuperSecretPassword123"},
+	}
+	plan, err := Render(app, tmpl, params)
+	if err != nil {
+		t.Fatalf("Render multi-service: %v", err)
+	}
+	if plan.Env["PUBLIC_URL"] != "http://192.168.1.50:9001" {
+		t.Fatalf("PUBLIC_URL = %q, want http://192.168.1.50:9001", plan.Env["PUBLIC_URL"])
+	}
+	if !strings.Contains(plan.Compose, "container_name: demo-stack-db") {
+		t.Fatalf("missing aux container_name:\n%s", plan.Compose)
+	}
+	if !strings.Contains(plan.Compose, "DATABASE_URL=postgres://app:SuperSecretPassword123@db:5432/app") {
+		t.Fatalf("missing composite DATABASE_URL:\n%s", plan.Compose)
+	}
+
+	// Bad aux container name must still be rejected.
+	badAux := strings.Replace(string(tmpl), "${INSTANCE_NAME}-db", "unrelated-db", 1)
+	if _, err := Render(app, []byte(badAux), params); err == nil || !strings.Contains(err.Error(), "container_name") {
+		t.Fatalf("bad aux container_name err = %v", err)
+	}
+
+	// sysctls without cap_add risk must be rejected.
+	badSysctl := strings.Replace(string(tmpl), "    security_opt:\n      - no-new-privileges:true\n  db:", "    sysctls:\n      - net.ipv4.ip_forward=1\n    security_opt:\n      - no-new-privileges:true\n  db:", 1)
+	if _, err := Render(app, []byte(badSysctl), params); err == nil || !strings.Contains(err.Error(), "sysctls") {
+		t.Fatalf("undeclared sysctls err = %v", err)
+	}
+}

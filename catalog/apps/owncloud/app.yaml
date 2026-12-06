@@ -1,0 +1,122 @@
+id: owncloud
+name: ownCloud
+version: "10.16.8"
+category: storage
+description: 开源自托管私有云盘，支持桌面与移动端文件同步、WebDAV、密码分享链接与版本管理。
+tags: [cloud, storage, sync, files, webdav]
+source: https://github.com/owncloud/core
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 1024
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data, files, db, redis]
+
+ports:
+  web:
+    container: 8080
+    prefer: 8080
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /mnt/data
+    type: bind
+    default: "${APPDATA}/owncloud/data"
+    mode: rw
+    required: true
+    create: true
+  files:
+    target: /mnt/data/files
+    type: bind
+    default: "${STORAGE}/owncloud"
+    mode: rw
+    required: true
+    create: true
+  db:
+    target: /var/lib/mysql
+    type: bind
+    default: "${APPDATA}/owncloud/db"
+    mode: rw
+    required: true
+    create: true
+  redis:
+    target: /data
+    type: bind
+    default: "${APPDATA}/owncloud/redis"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  OWNCLOUD_DOMAIN:
+    type: string
+    default: "${LAN_IP}:${PORT:web}"
+    description: 外部访问地址（不含 http://，如 IP:端口 或域名），将自动加入受信任域名列表
+  OWNCLOUD_ADMIN_USERNAME:
+    type: string
+    default: admin
+    description: 初始管理员用户名
+  OWNCLOUD_ADMIN_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 初始管理员密码，部署后可在实例详情的「密钥」中查看
+  OWNCLOUD_DB_TYPE:
+    type: string
+    default: mysql
+    description: 数据库类型（内置 MariaDB 请保持 mysql）
+  OWNCLOUD_DB_HOST:
+    type: string
+    default: owncloud-mariadb
+    description: 数据库主机名（内置服务请保持 owncloud-mariadb）
+  OWNCLOUD_DB_NAME:
+    type: string
+    default: owncloud
+    description: 数据库名称（与内置 MariaDB 一致，一般无需修改）
+  OWNCLOUD_DB_USERNAME:
+    type: string
+    default: owncloud
+    description: 数据库用户名（与内置 MariaDB 一致，一般无需修改）
+  OWNCLOUD_DB_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: MariaDB 数据库密码，部署时自动生成
+  OWNCLOUD_MYSQL_UTF8MB4:
+    type: bool
+    default: true
+    description: 启用 MySQL utf8mb4 字符集以支持 Emoji 等四字节字符
+  OWNCLOUD_REDIS_ENABLED:
+    type: bool
+    default: true
+    description: 启用 Redis 内存缓存与文件锁
+  OWNCLOUD_REDIS_HOST:
+    type: string
+    default: owncloud-redis
+    description: Redis 服务主机名（内置服务请保持 owncloud-redis）
+  OWNCLOUD_LOG_LEVEL:
+    type: int
+    default: 2
+    description: 日志级别（0=调试，1=信息，2=警告，3=错误，4=致命）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 300s
+
+backup:
+  paths: [data, db]
+
+compose: compose.yaml.tmpl

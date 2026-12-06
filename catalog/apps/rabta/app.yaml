@@ -1,0 +1,54 @@
+id: rabta
+name: Rabta
+version: "0.0.2"
+category: storage
+description: 面向本地优先应用的自愈式同步中继服务，支持 Ed25519 签名事件、零知识加密对象存储与 P2P 节点互同步。
+tags: [sync, storage, p2p, privacy]
+source: https://github.com/rabta-protocol/rabta
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 128
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 3232
+    prefer: 3232
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/rabta"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  SYNC:
+    type: string
+    default: ""
+    description: 可选，逗号分隔的对等 Rabta 节点地址列表，用于多节点自动互同步
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /api/v1/health
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

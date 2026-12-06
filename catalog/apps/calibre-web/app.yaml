@@ -1,0 +1,63 @@
+id: calibre-web
+name: Calibre-Web
+version: "0.6.27"
+category: media
+description: 基于 Calibre 书库的自托管电子书管理与在线阅读器，支持元数据编辑、OPDS 订阅、多用户权限与格式下载。
+tags: [ebooks, reading, calibre, opds]
+source: https://github.com/janeczku/calibre-web
+license: GPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config, books]
+
+ports:
+  web:
+    container: 8083
+    prefer: 8083
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /config
+    type: bind
+    default: "${APPDATA}/calibre-web"
+    mode: rw
+    required: true
+    create: true
+  books:
+    target: /books
+    type: bind
+    default: "${STORAGE}/books"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [config]
+
+compose: compose.yaml.tmpl

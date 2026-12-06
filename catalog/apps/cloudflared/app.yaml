@@ -1,0 +1,54 @@
+id: cloudflared
+name: Cloudflared
+version: "2026.12.0"
+category: network
+description: Cloudflare Tunnel 内网穿透客户端，无需公网 IP 或开放防火墙端口即可通过零信任加密隧道安全发布本地服务。
+tags: [tunnel, cloudflare, network, proxy]
+source: https://github.com/cloudflare/cloudflared
+license: Apache-2.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 128
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config]
+
+ports:
+  metrics:
+    container: 2000
+    prefer: 20241
+    protocol: http
+    bind: lan
+    show: false
+
+mounts:
+  config:
+    target: /etc/cloudflared
+    type: bind
+    default: "${APPDATA}/cloudflared"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TUNNEL_TOKEN:
+    type: password
+    required: true
+    description: 在 Cloudflare Zero Trust 控制台（Networks → Tunnels）创建隧道后获取的令牌
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: metrics
+  path: /ready
+  timeout: 120s
+
+backup:
+  paths: [config]
+
+compose: compose.yaml.tmpl

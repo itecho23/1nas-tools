@@ -1,0 +1,49 @@
+id: cloud-torrent
+name: Cloud Torrent
+version: "0.0.0-2ae384f5f4b5"
+category: downloads
+description: 轻量级自托管 BitTorrent 下载器，提供简洁 Web 界面，支持磁力链接、种子上传、文件筛选与边下边播。
+tags: [torrent, downloads, p2p, streaming]
+source: https://github.com/jpillora/cloud-torrent
+icon: icon.svg
+arch: [amd64]
+min_memory_mb: 128
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [downloads]
+
+ports:
+  web:
+    container: 3000
+    prefer: 3000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  downloads:
+    target: /downloads
+    type: bind
+    default: "${STORAGE}/downloads"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: []
+
+compose: compose.yaml.tmpl

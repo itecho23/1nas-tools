@@ -1,0 +1,50 @@
+id: beszel
+name: Beszel
+version: "0.21.2"
+category: monitoring
+description: 轻量级服务器与容器资源监控中心，记录 CPU、内存、磁盘、网络与温度历史曲线，支持多主机集中管理与阈值告警。
+tags: [monitoring, metrics, alerts, dashboard]
+source: https://github.com/henrygd/beszel
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64, arm]
+min_memory_mb: 128
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 8090
+    prefer: 8090
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /beszel_data
+    type: bind
+    default: "${APPDATA}/beszel"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

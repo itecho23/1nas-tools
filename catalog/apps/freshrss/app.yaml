@@ -1,0 +1,61 @@
+id: freshrss
+name: FreshRSS
+version: "1.31.0"
+category: productivity
+description: 轻量高效的自托管 RSS 与 Atom 订阅聚合阅读器，支持多用户、OPML 导入导出、规则过滤、定时抓取与移动端 API。
+tags: [rss, reader, feeds, productivity]
+source: https://github.com/FreshRSS/FreshRSS
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+    - config
+
+ports:
+  web:
+    container: 80
+    prefer: 8087
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /config
+    type: bind
+    default: "${APPDATA}/freshrss"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+    description: 运行进程的用户 UID
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+    description: 运行进程的用户组 GID
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths:
+    - config
+
+compose: compose.yaml.tmpl

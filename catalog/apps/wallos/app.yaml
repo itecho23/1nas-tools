@@ -1,0 +1,65 @@
+id: wallos
+name: Wallos
+version: "5.13.1"
+category: home
+description: 自托管的个人订阅与周期性账单管理工具，支持多币种换算、消费统计图表、续费到期提醒及自定义图标与分类。
+tags: [finance, subscriptions, budgeting, tracker]
+source: https://github.com/ellite/Wallos
+license: GPL-3.0
+icon: icon.svg
+arch: [amd64, arm64, arm]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [db, logos]
+
+ports:
+  web:
+    container: 80
+    prefer: 8282
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  db:
+    target: /var/www/html/db
+    type: bind
+    default: "${APPDATA}/wallos/db"
+    mode: rw
+    required: true
+    create: true
+  logos:
+    target: /var/www/html/images/uploads/logos
+    type: bind
+    default: "${APPDATA}/wallos/logos"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+    description: 运行进程的用户 UID，用于匹配宿主机目录权限
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+    description: 运行进程的用户组 GID，用于匹配宿主机目录权限
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /health.php
+  timeout: 120s
+
+backup:
+  paths: [db, logos]
+
+compose: compose.yaml.tmpl

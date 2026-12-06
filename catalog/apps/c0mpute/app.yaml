@@ -1,0 +1,54 @@
+id: c0mpute
+name: c0mpute
+version: "0.3.103"
+category: network
+description: 去中心化算力网络 c0mpute 的工作节点，贡献本机算力执行 AI 推理、语音与转码任务，并提供本地状态管理界面。
+tags: [ai, compute, network, worker]
+source: https://github.com/profullstack/c0mpute
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 2048
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 8080
+    prefer: 8080
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/c0mpute"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  C0MPUTE_UI_BIND:
+    type: string
+    default: "0.0.0.0:8080"
+    description: 状态管理界面监听地址与端口，保持默认以匹配容器端口映射
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

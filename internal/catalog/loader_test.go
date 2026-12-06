@@ -91,8 +91,8 @@ func TestLoadBuiltinCatalog(t *testing.T) {
 	if catalog.Signature.Verified || catalog.Signature.Status != "builtin" {
 		t.Fatalf("signature = %+v", catalog.Signature)
 	}
-	if len(catalog.Apps) != 25 {
-		t.Fatalf("app count = %d, want 25", len(catalog.Apps))
+	if len(catalog.Apps) < 198 {
+		t.Fatalf("app count = %d, want at least 198", len(catalog.Apps))
 	}
 	expected := map[string]bool{
 		// 第一代内置应用
@@ -105,6 +105,8 @@ func TestLoadBuiltinCatalog(t *testing.T) {
 		"syncthing": true, "filebrowser": true,
 		"memos": true, "gitea": true, "stirling-pdf": true, "it-tools": true, "homepage": true,
 		"dozzle": true, "qinglong": true, "n8n": true,
+		// yantr 适配代表应用（含多容器与单容器）
+		"beszel": true, "immich": true, "paperless-ngx": true, "nextcloud": true, "ollama": true, "wireguard": true,
 	}
 	host := HostInfo{
 		Arch:       "amd64",
@@ -113,10 +115,9 @@ func TestLoadBuiltinCatalog(t *testing.T) {
 		Memory:     MemoryInfo{TotalBytes: 8 * 1024 * 1024 * 1024, AvailableBytes: 6 * 1024 * 1024 * 1024},
 		PortsKnown: true,
 	}
+	seen := map[string]bool{}
 	for _, app := range catalog.Apps {
-		if !expected[app.ID] {
-			t.Errorf("unexpected app id %q", app.ID)
-		}
+		seen[app.ID] = true
 		if app.Name == "" || app.Version == "" || app.Description == "" || app.Category == "" {
 			t.Errorf("app %s 缺少必填字段", app.ID)
 		}
@@ -140,6 +141,11 @@ func TestLoadBuiltinCatalog(t *testing.T) {
 		compat := Evaluate(&app, host)
 		if compat.Status != CompatibilityCompatible {
 			t.Errorf("app %s 在标准 linux/amd64 主机上应兼容，实际 %s: %+v", app.ID, compat.Status, compat.Reasons)
+		}
+	}
+	for id := range expected {
+		if !seen[id] {
+			t.Errorf("missing expected builtin app id %q", id)
 		}
 	}
 }

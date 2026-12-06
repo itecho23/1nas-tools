@@ -1,0 +1,47 @@
+# OmniRoute 部署模板（diegosouzapw/omniroute:3.8.54）。
+# 由 besoeasy/yantr apps/omniroute（Apache-2.0，提交 64718b7912e0）适配。
+# 仅允许 docs/product/v1-solution-design.md §4.1 中的白名单变量：
+# INSTANCE_ID / INSTANCE_NAME / APP_ID / APP_VERSION / APPDATA / DATA_ROOT
+# STORAGE / HOST_UID / HOST_GID / TZ / PORT:<name> / MOUNT:<name> /
+# SECRET:<name> / ENV:<name> / HOST_IP / LAN_IP（渲染时以花括号包裹）。
+services:
+  omniroute:
+    image: diegosouzapw/omniroute:3.8.54
+    container_name: ${INSTANCE_NAME}
+    restart: unless-stopped
+    environment:
+      - DATA_DIR=${ENV:DATA_DIR}
+      - PORT=${ENV:PORT}
+      - "REDIS_URL=redis://:${SECRET:REDIS_PASSWORD}@omniroute-redis:6379"
+      - REDIS_PASSWORD=${SECRET:REDIS_PASSWORD}
+      - TZ=${ENV:TZ}
+    ports:
+      - "${HOST_IP}:${PORT:web}:20128/tcp"
+    volumes:
+      - "${MOUNT:data}:/app/data:rw"
+    depends_on:
+      omniroute-redis:
+        condition: service_started
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 40s
+  omniroute-redis:
+    image: redis:7-alpine
+    container_name: ${INSTANCE_NAME}-redis
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${SECRET:REDIS_PASSWORD}"]
+    volumes:
+      - "${MOUNT:redis}:/data:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s

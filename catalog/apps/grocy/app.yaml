@@ -1,0 +1,61 @@
+id: grocy
+name: Grocy
+version: "4.7.1"
+category: home
+description: 面向家庭的食材库存与家务管理中心，支持购物清单、保质期提醒、食谱规划、电池记录与日常待办管理。
+tags: [home, recipes, inventory, chores]
+source: "https://github.com/grocy/grocy"
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+  - config
+
+ports:
+  web:
+    container: 80
+    prefer: 9283
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /config
+    type: bind
+    default: "${APPDATA}/grocy"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+    description: 运行进程的用户 UID
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+    description: 运行进程的用户组 GID
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths:
+  - config
+
+compose: compose.yaml.tmpl

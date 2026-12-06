@@ -1,0 +1,113 @@
+# Valeria One 部署模板（ghcr.io/valeriaone/valeria-one:v0.67.7）。
+# 由 besoeasy/yantr apps/valeria-one（Apache-2.0，提交 64718b7912e0）适配。
+# 仅允许 docs/product/v1-solution-design.md §4.1 中的白名单变量：
+# INSTANCE_ID / INSTANCE_NAME / APP_ID / APP_VERSION / APPDATA / DATA_ROOT
+# STORAGE / HOST_UID / HOST_GID / TZ / PORT:<name> / MOUNT:<name> /
+# SECRET:<name> / ENV:<name> / HOST_IP / LAN_IP（渲染时以花括号包裹）。
+services:
+  server:
+    image: ghcr.io/valeriaone/valeria-one:v0.67.7
+    container_name: ${INSTANCE_NAME}
+    restart: unless-stopped
+    command:
+      - python
+      - -c
+      - |
+        import base64, hashlib, os, subprocess
+        os.environ["VO_SECRET_KEY"] = base64.urlsafe_b64encode(
+            hashlib.sha256(os.environ["SECRET_KEY"].encode()).digest()
+        ).decode()
+        subprocess.check_call(["alembic", "upgrade", "head"])
+        try:
+            from valeria_one import db
+            from valeria_one.services import instance
+            with db.tx() as conn:
+                if instance.needs_setup(conn):
+                    print("Valeria One setup link:", instance.setup_link(), flush=True)
+            db.reset_engine()
+        except Exception as exc:
+            print("Setup link check skipped:", exc, flush=True)
+        os.execvp("uvicorn", [
+            "uvicorn", "valeria_one.api:app",
+            "--host", "0.0.0.0", "--port", "8000",
+            "--proxy-headers", "--forwarded-allow-ips", "*",
+        ])
+    environment:
+      - "VO_DATABASE_URL=postgresql+psycopg://vo:${SECRET:POSTGRES_PASSWORD}@db:5432/valeria_one"
+      - SECRET_KEY=${SECRET:SECRET_KEY}
+      - VO_PUBLIC_URL=${ENV:VO_PUBLIC_URL}
+      - VO_SIGNUP=${ENV:VO_SIGNUP}
+      - TZ=${ENV:TZ}
+    ports:
+      - "${HOST_IP}:${PORT:web}:8000/tcp"
+    depends_on:
+      db:
+        condition: service_healthy
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
+      interval: 10s
+      timeout: 6s
+      retries: 6
+      start_period: 45s
+  jobs:
+    image: ghcr.io/valeriaone/valeria-one:v0.67.7
+    container_name: ${INSTANCE_NAME}-jobs
+    restart: unless-stopped
+    command:
+      - python
+      - -c
+      - |
+        import base64, hashlib, os
+        os.environ["VO_SECRET_KEY"] = base64.urlsafe_b64encode(
+            hashlib.sha256(os.environ["SECRET_KEY"].encode()).digest()
+        ).decode()
+        os.execvp("python", ["python", "-m", "valeria_one.jobs", "loop"])
+    environment:
+      - "VO_DATABASE_URL=postgresql+psycopg://vo:${SECRET:POSTGRES_PASSWORD}@db:5432/valeria_one"
+      - SECRET_KEY=${SECRET:SECRET_KEY}
+      - "VO_PUBLIC_URL=http://${LAN_IP}:${PORT:web}"
+      - TZ=${TZ}
+    depends_on:
+      server:
+        condition: service_healthy
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+  db:
+    image: postgres:16
+    container_name: ${INSTANCE_NAME}-db
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=vo
+      - POSTGRES_PASSWORD=${SECRET:POSTGRES_PASSWORD}
+      - POSTGRES_DB=valeria_one
+      - TZ=${TZ}
+    volumes:
+      - "${MOUNT:db}:/var/lib/postgresql/data:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "vo", "-d", "valeria_one"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s

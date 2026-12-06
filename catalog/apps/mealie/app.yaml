@@ -1,0 +1,67 @@
+id: mealie
+name: Mealie
+version: "3.32.0"
+category: home
+description: 自托管家庭食谱与膳食计划管理工具，支持从网页抓取食谱、管理食材库存、规划每周菜单并自动生成购物清单。
+tags: [recipes, meal-plan, cooking, home]
+source: https://github.com/mealie-recipes/mealie
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 9000
+    prefer: 9925
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /app/data
+    type: bind
+    default: "${APPDATA}/mealie"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  ALLOW_SIGNUP:
+    type: bool
+    default: true
+    description: 是否允许访客自行注册账号（首次创建管理员账号后建议设为 false）
+  BASE_URL:
+    type: string
+    default: "http://${LAN_IP}:${PORT:web}"
+    description: 对外访问地址，用于分享与通知链接（走反向代理时请改为实际域名）
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+    description: 运行进程的用户 UID
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+    description: 运行进程的用户组 GID
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /api/app/about
+  timeout: 180s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

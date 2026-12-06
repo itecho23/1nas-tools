@@ -1,0 +1,31 @@
+# Forgejo 部署模板（codeberg.org/forgejo/forgejo:16-rootless）。
+# 由 besoeasy/yantr apps/forgejo（Apache-2.0，提交 64718b7912e0）适配。
+# 仅允许 docs/product/v1-solution-design.md §4.1 中的白名单变量：
+# INSTANCE_ID / INSTANCE_NAME / APP_ID / APP_VERSION / APPDATA / DATA_ROOT
+# STORAGE / HOST_UID / HOST_GID / TZ / PORT:<name> / MOUNT:<name> /
+# SECRET:<name> / ENV:<name> / HOST_IP / LAN_IP（渲染时以花括号包裹）。
+services:
+  forgejo:
+    image: codeberg.org/forgejo/forgejo:16-rootless
+    container_name: ${INSTANCE_NAME}
+    restart: unless-stopped
+    environment:
+      - FORGEJO__security__INSTALL_LOCK=${ENV:FORGEJO__security__INSTALL_LOCK}
+      - FORGEJO__server__ROOT_URL=${ENV:FORGEJO__server__ROOT_URL}
+      - FORGEJO__server__SSH_DOMAIN=${ENV:FORGEJO__server__SSH_DOMAIN}
+      - FORGEJO__server__SSH_PORT=${ENV:FORGEJO__server__SSH_PORT}
+      - FORGEJO__server__SSH_LISTEN_PORT=${ENV:FORGEJO__server__SSH_LISTEN_PORT}
+      - TZ=${ENV:TZ}
+    ports:
+      - "${HOST_IP}:${PORT:web}:3000/tcp"
+      - "${HOST_IP}:${PORT:ssh}:2222/tcp"
+    volumes:
+      - "${MOUNT:data}:/var/lib/gitea:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s

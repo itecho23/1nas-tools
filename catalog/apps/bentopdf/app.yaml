@@ -1,0 +1,50 @@
+id: bentopdf
+name: BentoPDF
+version: "2.8.12"
+category: productivity
+description: 隐私优先的浏览器端 PDF 工具箱，支持合并、拆分、压缩、转换与签名等处理，文件完全在本地浏览器完成无需上传。
+tags: [pdf, documents, converter, tools]
+source: https://github.com/alam00000/bentopdf
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 64
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 8080
+    prefer: 8080
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /1nas-data
+    type: bind
+    default: "${APPDATA}/bentopdf"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 60s
+
+backup:
+  paths: []
+
+compose: compose.yaml.tmpl

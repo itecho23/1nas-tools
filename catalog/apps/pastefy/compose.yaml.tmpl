@@ -1,0 +1,61 @@
+# Pastefy 部署模板（interaapps/pastefy:7.2.7 + mariadb:10.11）。
+# 由 besoeasy/yantr apps/pastefy（Apache-2.0，提交 64718b7912e0）适配，补齐上游必需的 MariaDB 数据库容器。
+# 仅允许 docs/product/v1-solution-design.md §4.1 中的白名单变量：
+# INSTANCE_ID / INSTANCE_NAME / APP_ID / APP_VERSION / APPDATA / DATA_ROOT
+# STORAGE / HOST_UID / HOST_GID / TZ / PORT:<name> / MOUNT:<name> /
+# SECRET:<name> / ENV:<name> / HOST_IP / LAN_IP（渲染时以花括号包裹）。
+services:
+  pastefy:
+    image: interaapps/pastefy:7.2.7
+    container_name: ${INSTANCE_NAME}
+    restart: unless-stopped
+    environment:
+      - HTTP_SERVER_PORT=${ENV:HTTP_SERVER_PORT}
+      - HTTP_SERVER_CORS=${ENV:HTTP_SERVER_CORS}
+      - SERVER_NAME=${ENV:SERVER_NAME}
+      - DATABASE_DRIVER=${ENV:DATABASE_DRIVER}
+      - DATABASE_HOST=${ENV:DATABASE_HOST}
+      - DATABASE_PORT=${ENV:DATABASE_PORT}
+      - DATABASE_NAME=${ENV:DATABASE_NAME}
+      - DATABASE_USER=${ENV:DATABASE_USER}
+      - DATABASE_PASSWORD=${SECRET:DATABASE_PASSWORD}
+      - TZ=${ENV:TZ}
+    ports:
+      - "${HOST_IP}:${PORT:web}:80/tcp"
+    depends_on:
+      pastefy-db:
+        condition: service_healthy
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+  pastefy-db:
+    image: mariadb:10.11
+    container_name: ${INSTANCE_NAME}-db
+    restart: unless-stopped
+    environment:
+      - MYSQL_DATABASE=pastefy
+      - MYSQL_USER=pastefy
+      - MYSQL_PASSWORD=${SECRET:DATABASE_PASSWORD}
+      - MYSQL_ROOT_PASSWORD=${SECRET:MYSQL_ROOT_PASSWORD}
+      - TZ=${TZ}
+    volumes:
+      - "${MOUNT:db}:/var/lib/mysql:rw"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s

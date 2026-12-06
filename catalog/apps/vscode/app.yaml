@@ -1,0 +1,67 @@
+id: vscode
+name: code-server
+version: "4.146.0"
+category: tools
+description: 基于 code-server 的浏览器版 VS Code 开发环境，内置终端、Git、调试与插件生态，随时随地通过网页编码。
+tags: [vscode, ide, development, terminal]
+source: https://github.com/coder/code-server
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 1024
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config]
+
+ports:
+  web:
+    container: 8443
+    prefer: 8443
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /config
+    type: bind
+    default: "${APPDATA}/vscode"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 网页端登录与终端 sudo 密码（自动生成，可在实例详情密钥中查看）
+  DEFAULT_WORKSPACE:
+    type: string
+    default: /config/workspace
+    description: 打开浏览器后默认进入的工作区目录路径
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+    description: 运行进程的用户 UID，用于匹配宿主机目录权限
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+    description: 运行进程的用户组 GID，用于匹配宿主机目录权限
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [config]
+
+compose: compose.yaml.tmpl

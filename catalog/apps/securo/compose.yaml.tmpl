@@ -1,0 +1,194 @@
+# Securo 部署模板（ghcr.io/securo-finance/securo-frontend:0.21.0）。
+# 由 besoeasy/yantr apps/securo（Apache-2.0，提交 64718b7912e0）适配。
+# 仅允许 docs/product/v1-solution-design.md §4.1 中的白名单变量：
+# INSTANCE_ID / INSTANCE_NAME / APP_ID / APP_VERSION / APPDATA / DATA_ROOT
+# STORAGE / HOST_UID / HOST_GID / TZ / PORT:<name> / MOUNT:<name> /
+# SECRET:<name> / ENV:<name> / HOST_IP / LAN_IP（渲染时以花括号包裹）。
+services:
+  frontend:
+    image: ghcr.io/securo-finance/securo-frontend:0.21.0
+    container_name: ${INSTANCE_NAME}
+    restart: unless-stopped
+    environment:
+      - BACKEND_URL=${ENV:BACKEND_URL}
+      - TZ=${ENV:TZ}
+    ports:
+      - "${HOST_IP}:${PORT:web}:8080/tcp"
+    depends_on:
+      backend:
+        condition: service_healthy
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+  backend:
+    image: ghcr.io/securo-finance/securo-backend:0.21.0
+    container_name: ${INSTANCE_NAME}-backend
+    restart: unless-stopped
+    working_dir: /app
+    entrypoint: ["sh", "-c", "alembic upgrade head && exec \"$$@\"", "sh"]
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      - "DATABASE_URL=postgresql+asyncpg://postgres:${SECRET:POSTGRES_PASSWORD}@db:5432/securo"
+      - SECRET_KEY=${SECRET:SECRET_KEY}
+      - DEBUG=false
+      - DB_JIT=off
+      - "FRONTEND_URL=http://${LAN_IP}:${PORT:web}"
+      - "REDIS_URL=redis://redis:6379/0"
+      - TRUSTED_PROXY_HOPS=1
+      - STORAGE_PROVIDER=local
+      - STORAGE_LOCAL_PATH=/app/data/attachments
+      - AGENTS_KNOWLEDGE_STORAGE_PATH=/app/data/agent_knowledge
+      - TZ=${TZ}
+    volumes:
+      - "${MOUNT:secrets}:/app/secrets:rw"
+      - "${MOUNT:attachments}:/app/data/attachments:rw"
+      - "${MOUNT:backups}:/app/data/backups:rw"
+      - "${MOUNT:agent-knowledge}:/app/data/agent_knowledge:rw"
+      - "${MOUNT:agent-embedding-models}:/app/data/embedding_models:rw"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=5)"]
+      interval: 5s
+      timeout: 6s
+      start_period: 30s
+      retries: 12
+  celery-worker:
+    image: ghcr.io/securo-finance/securo-backend:0.21.0
+    container_name: ${INSTANCE_NAME}-worker
+    restart: unless-stopped
+    working_dir: /app
+    entrypoint: ["sh", "-c", "alembic current --check-heads && exec \"$$@\"", "sh"]
+    command: ["celery", "-A", "app.worker", "worker", "--loglevel=info", "--concurrency=2"]
+    environment:
+      - "DATABASE_URL=postgresql+asyncpg://postgres:${SECRET:POSTGRES_PASSWORD}@db:5432/securo"
+      - SECRET_KEY=${SECRET:SECRET_KEY}
+      - DEBUG=false
+      - DB_JIT=off
+      - "FRONTEND_URL=http://${LAN_IP}:${PORT:web}"
+      - "REDIS_URL=redis://redis:6379/0"
+      - TRUSTED_PROXY_HOPS=1
+      - STORAGE_PROVIDER=local
+      - STORAGE_LOCAL_PATH=/app/data/attachments
+      - AGENTS_KNOWLEDGE_STORAGE_PATH=/app/data/agent_knowledge
+      - TZ=${TZ}
+    volumes:
+      - "${MOUNT:secrets}:/app/secrets:rw"
+      - "${MOUNT:attachments}:/app/data/attachments:rw"
+      - "${MOUNT:backups}:/app/data/backups:rw"
+      - "${MOUNT:agent-knowledge}:/app/data/agent_knowledge:rw"
+      - "${MOUNT:agent-embedding-models}:/app/data/embedding_models:rw"
+    depends_on:
+      backend:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+  celery-beat:
+    image: ghcr.io/securo-finance/securo-backend:0.21.0
+    container_name: ${INSTANCE_NAME}-beat
+    restart: unless-stopped
+    working_dir: /app
+    entrypoint: ["sh", "-c", "alembic current --check-heads && exec \"$$@\"", "sh"]
+    command: ["celery", "-A", "app.worker", "beat", "--loglevel=info"]
+    environment:
+      - "DATABASE_URL=postgresql+asyncpg://postgres:${SECRET:POSTGRES_PASSWORD}@db:5432/securo"
+      - SECRET_KEY=${SECRET:SECRET_KEY}
+      - DEBUG=false
+      - DB_JIT=off
+      - "FRONTEND_URL=http://${LAN_IP}:${PORT:web}"
+      - "REDIS_URL=redis://redis:6379/0"
+      - TRUSTED_PROXY_HOPS=1
+      - STORAGE_PROVIDER=local
+      - STORAGE_LOCAL_PATH=/app/data/attachments
+      - AGENTS_KNOWLEDGE_STORAGE_PATH=/app/data/agent_knowledge
+      - TZ=${TZ}
+    volumes:
+      - "${MOUNT:secrets}:/app/secrets:rw"
+      - "${MOUNT:attachments}:/app/data/attachments:rw"
+      - "${MOUNT:backups}:/app/data/backups:rw"
+      - "${MOUNT:agent-knowledge}:/app/data/agent_knowledge:rw"
+      - "${MOUNT:agent-embedding-models}:/app/data/embedding_models:rw"
+    depends_on:
+      backend:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: ${INSTANCE_NAME}-db
+    restart: unless-stopped
+    command: ["postgres", "-c", "jit=off"]
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=${SECRET:POSTGRES_PASSWORD}
+      - POSTGRES_DB=securo
+      - PGDATA=/var/lib/postgresql/data/pgdata
+      - TZ=${TZ}
+    volumes:
+      - "${MOUNT:db}:/var/lib/postgresql/data:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 1m
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "securo"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+  redis:
+    image: redis:8-alpine
+    container_name: ${INSTANCE_NAME}-redis
+    restart: unless-stopped
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10

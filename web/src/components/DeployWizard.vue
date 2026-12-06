@@ -70,6 +70,8 @@ const form = reactive({
   hostIp: "127.0.0.1",
   ports: {} as Record<string, string>,
   mounts: {} as Record<string, string>,
+  env: {} as Record<string, string>,
+  envDefaults: {} as Record<string, string>,
 });
 
 const bodyRef = ref<HTMLElement | null>(null);
@@ -104,11 +106,19 @@ function resetForm(app: CatalogApp) {
   form.hostIp = "127.0.0.1";
   form.ports = {};
   form.mounts = {};
+  form.env = {};
+  form.envDefaults = {};
   for (const [name, port] of Object.entries(app.ports ?? {})) {
     form.ports[name] = String(port.prefer || port.container);
   }
   for (const name of Object.keys(app.mounts ?? {})) {
     form.mounts[name] = "";
+  }
+  for (const [name, spec] of Object.entries(app.env ?? {})) {
+    if (spec.secret || name === "PUID" || name === "PGID" || name === "TZ") continue;
+    const def = spec.default === undefined || spec.default === null ? "" : String(spec.default);
+    form.env[name] = def;
+    form.envDefaults[name] = def;
   }
 }
 
@@ -201,6 +211,18 @@ function buildMounts(): Record<string, string> {
   return mounts;
 }
 
+function buildEnv(): Record<string, string> | undefined {
+  const env: Record<string, string> = {};
+  for (const [name, spec] of editableEnvEntries.value) {
+    const current = form.env[name] ?? "";
+    const initial = form.envDefaults[name] ?? "";
+    if (spec.required || current !== initial) {
+      env[name] = current;
+    }
+  }
+  return Object.keys(env).length > 0 ? env : undefined;
+}
+
 function errorDetails(error: unknown): string[] {
   if (!(error instanceof ApiError)) return [];
   const details = error.details;
@@ -241,6 +263,7 @@ async function submitDeployment() {
         hostIp: form.hostIp.trim() || "127.0.0.1",
         ports: buildPorts(),
         mounts: buildMounts(),
+        env: buildEnv(),
       },
       { csrfToken: authState.csrfToken, idempotencyKey },
     );
@@ -288,7 +311,18 @@ async function openInstances() {
 const portEntries = computed(() => Object.entries(app.value?.ports ?? {}));
 const mountEntries = computed(() => Object.entries(app.value?.mounts ?? {}));
 const envEntries = computed(() => Object.entries(app.value?.env ?? {}));
+const editableEnvEntries = computed(() =>
+  envEntries.value
+    .filter(([name, spec]) => !spec.secret && name !== "PUID" && name !== "PGID" && name !== "TZ")
+    .sort(([, a], [, b]) => Number(Boolean(b.required)) - Number(Boolean(a.required))),
+);
+const missingRequiredEnv = computed(() =>
+  editableEnvEntries.value
+    .filter(([name, spec]) => spec.required && !(form.env[name] ?? "").trim())
+    .map(([name]) => name),
+);
 const risks = computed(() => app.value?.risks ?? []);
+const usesDockerSocket = computed(() => risks.value.some((risk) => risk.id === "docker_socket"));
 
 /** 分类中文名：与后端 /catalog/categories 的中文名保持一致，避免显示 raw "media"。 */
 const categoryLabels: Record<string, string> = {
@@ -575,8 +609,8 @@ const portProtocol = (protocol: string) => (protocol === "http" ? "tcp" : protoc
           <div v-else-if="step === 4" key="step-4" class="wizard-step-panel">
             <div class="wizard-section-title">
               <div>
-                <h3>运行身份</h3>
-                <p>PUID/PGID 用于让容器写入与宿主用户一致的目录。</p>
+                <h3>运行身份与环境变量</h3>
+                <p>PUID/PGID 用于让容器写入与宿主用户一致的目录；应用配置变量可在此调整。</p>
               </div>
             </div>
             <div class="wizard-fields wizard-fields--3">
@@ -593,11 +627,34 @@ const portProtocol = (protocol: string) => (protocol === "http" ? "tcp" : protoc
                 <NInput v-model:value="form.tz" placeholder="Asia/Shanghai" />
               </label>
             </div>
+            <div v-if="editableEnvEntries.length" class="wizard-env-list">
+              <div
+                v-for="[name, spec] in editableEnvEntries"
+                :key="name"
+                class="wizard-env-row"
+                :class="{ 'is-missing': spec.required && !(form.env[name] ?? '').trim() }"
+              >
+                <div>
+                  <strong>
+                    {{ name }}
+                    <span v-if="spec.required" class="wizard-required-badge">必填</span>
+                  </strong>
+                  <span v-if="spec.description">{{ spec.description }}</span>
+                  <span v-else-if="spec.type">{{ spec.type }}</span>
+                </div>
+                <NInput
+                  v-model:value="form.env[name]"
+                  class="mono-input"
+                  :type="spec.type === 'password' ? 'password' : 'text'"
+                  :placeholder="spec.required ? '必填项' : '留空使用默认'"
+                />
+              </div>
+            </div>
             <div class="wizard-note wizard-note--plain">
               <User :size="16" />
               <div>
-                <strong>不会获得 Docker socket 权限</strong>
-                <p>应用以普通容器运行，挂载路径由 deployment 渲染器限制为白名单。</p>
+                <strong>{{ usesDockerSocket ? "该应用已声明 Docker socket 风险" : "不会获得 Docker socket 权限" }}</strong>
+                <p>{{ usesDockerSocket ? "仅此应用按模板声明挂载宿主 Docker socket，请确认你信任该镜像。" : "应用以普通容器运行，挂载路径由 deployment 渲染器限制为白名单。" }}</p>
               </div>
             </div>
           </div>
@@ -671,6 +728,7 @@ const portProtocol = (protocol: string) => (protocol === "http" ? "tcp" : protoc
           <div class="wizard-foot__note">
             <Lock :size="14" />
             <span v-if="step === 1 && incompatible">当前主机不兼容，无法进入下一步</span>
+            <span v-else-if="step === 4 && missingRequiredEnv.length">请填写必填环境变量：{{ missingRequiredEnv.join("、") }}</span>
             <span v-else>提交后任务由后端执行，失败会保留日志</span>
           </div>
           <div class="wizard-foot__actions">
@@ -678,11 +736,16 @@ const portProtocol = (protocol: string) => (protocol === "http" ? "tcp" : protoc
               <template #icon><ArrowLeft :size="14" /></template>
               上一步
             </NButton>
-            <NButton v-if="!isLastStep" type="primary" :disabled="step === 1 && incompatible" @click="nextStep">
+            <NButton
+              v-if="!isLastStep"
+              type="primary"
+              :disabled="(step === 1 && incompatible) || (step === 4 && missingRequiredEnv.length > 0)"
+              @click="nextStep"
+            >
               下一步
               <template #icon><ArrowRight :size="14" /></template>
             </NButton>
-            <NButton v-else type="primary" :loading="submitting" @click="submitDeployment">
+            <NButton v-else type="primary" :loading="submitting" :disabled="missingRequiredEnv.length > 0" @click="submitDeployment">
               <template #icon><Rocket :size="14" /></template>
               确认提交部署
             </NButton>

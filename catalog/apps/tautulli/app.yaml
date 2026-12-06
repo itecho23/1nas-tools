@@ -1,0 +1,61 @@
+id: tautulli
+name: Tautulli
+version: "2.19.1"
+category: media
+description: 面向 Plex 媒体服务器的监控与统计面板，提供实时播放流状态、观影历史、媒体库分析及新片入库与异常告警通知。
+tags: [plex, media, monitoring, stats]
+source: "https://github.com/Tautulli/Tautulli"
+license: GPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+  - config
+
+ports:
+  web:
+    container: 8181
+    prefer: 8181
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /config
+    type: bind
+    default: "${APPDATA}/tautulli"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+    description: 容器运行用户 UID
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+    description: 容器运行用户组 GID
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths:
+  - config
+
+compose: compose.yaml.tmpl

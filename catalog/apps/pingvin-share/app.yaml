@@ -1,0 +1,70 @@
+id: pingvin-share
+name: Pingvin Share
+version: "1.13.0"
+category: storage
+description: 自托管文件分享平台，支持生成带有效期、下载次数限制与密码保护的分享链接，适合作为私有 WeTransfer 替代方案。
+tags: [files, sharing, storage, wetransfer]
+source: https://github.com/stonith404/pingvin-share
+license: BSD-2-Clause
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data, images]
+
+ports:
+  web:
+    container: 3000
+    prefer: 3000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /opt/app/backend/data
+    type: bind
+    default: "${APPDATA}/pingvin-share/data"
+    mode: rw
+    required: true
+    create: true
+  images:
+    target: /opt/app/frontend/public/img
+    type: bind
+    default: "${APPDATA}/pingvin-share/images"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+    description: 容器运行用户 UID，默认跟随宿主机用户
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+    description: 容器运行用户组 GID，默认跟随宿主机用户组
+  TRUST_PROXY:
+    type: bool
+    default: false
+    description: 位于反向代理后时设为 true，以正确识别客户端真实 IP
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths: [data, images]
+
+compose: compose.yaml.tmpl

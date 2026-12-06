@@ -1,0 +1,59 @@
+id: overseerr
+name: Overseerr
+version: "1.35.0"
+category: media
+description: 面向 Plex 的影音点播与发现管理平台，支持用户请求审批、新片探索，并联动 Sonarr 与 Radarr 自动下载入库。
+tags: [media, plex, requests, arr]
+source: https://github.com/sct/overseerr
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config]
+
+ports:
+  web:
+    container: 5055
+    prefer: 5055
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /config
+    type: bind
+    default: "${APPDATA}/overseerr"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+    description: 容器运行用户 UID，默认跟随宿主机用户
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+    description: 容器运行用户组 GID，默认跟随宿主机用户组
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths: [config]
+
+compose: compose.yaml.tmpl

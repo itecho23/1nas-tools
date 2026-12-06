@@ -1,6 +1,6 @@
 # Catalog
 
-内置应用目录，随镜像发布，保证离线可用。目录版本 `2026.12.0`，当前包含 25 个应用（全部为可直接部署的真实 Docker Compose 模板）。
+内置应用目录，随镜像发布，保证离线可用。目录版本 `2026.12.0`，当前包含 **198 个应用**（全部为可直接部署的真实 Docker Compose 模板，含 25 个首批精修应用及 173 个适配自 [besoeasy/yantr](https://github.com/besoeasy/yantr) 的应用，支持单容器与多容器组合模板）。
 
 本目录始终只读，只承载应用中心的内置应用商店。用户在「应用中心 → 新增自定义应用」中描述自己的容器时，
 面板会临时生成一套同样的包定义（`app.yaml` + `compose.yaml.tmpl` + 图标徽章）、走完全相同的渲染 / 部署流水线，
@@ -28,18 +28,22 @@
 
 ## 内置应用
 
-| 分类 | 应用（镜像） |
-| --- | --- |
-| 影音 media | Jellyfin `jellyfin/jellyfin:10.10.3`、Navidrome `deluan/navidrome:0.54.3`、Audiobookshelf `ghcr.io/advplyr/audiobookshelf:2.17.5`、Komga `gotson/komga:1.19.0`、MoviePilot `jxxghp/moviepilot-v2:2.6.1` |
-| 下载 downloads | qBittorrent `linuxserver/qbittorrent:4.6.7`、Transmission `lscr.io/linuxserver/transmission:4.0.6`、MeTube `alexta69/metube:2024.11.6` |
-| 网络 network | AdGuard Home `adguard/adguardhome:v0.107.52`、Nginx Proxy Manager `jc21/nginx-proxy-manager:2.11.3`、DDNS-Go `jeessy/ddns-go:v6.7.7` |
-| 存储 storage | OpenList `openlistteam/openlist:v4.0.0`、Syncthing `lscr.io/linuxserver/syncthing:1.28.1`、FileBrowser `filebrowser/filebrowser:v2.31.2` |
-| 效率 productivity | Memos `neosmemo/memos:0.22.5`、Gitea `gitea/gitea:1.22.6`、Stirling PDF `frooodle/s-pdf:0.36.6` |
-| 监控 monitoring | Uptime Kuma `louislam/uptime-kuma:1.23.16`、Dozzle `amir20/dozzle:v8.5.3` |
-| 自动化 automation | 青龙面板 `whyour/qinglong:2.18.2`、n8n `n8nio/n8n:1.72.1` |
-| 家庭 home | Home Assistant `ghcr.io/home-assistant/home-assistant:2024.12.5` |
-| 安全 security | Vaultwarden `vaultwarden/server:1.32.4` |
-| 工具 tools | IT Tools `corentinth/it-tools:2024.10.22-7ca5933`、Homepage `ghcr.io/gethomepage/homepage:v0.10.9` |
+按分类共 198 个内置应用（具体名单见 `catalog/apps/<id>/app.yaml`）：
+
+| 分类 | 数量 | 代表应用 |
+| --- | --- | --- |
+| 影音 media | 25 | Jellyfin、Emby、Plex、Immich、PhotoPrism、Navidrome、Audiobookshelf、Komga、MoviePilot、Jellyseerr、Overseerr、Calibre-Web 等 |
+| 下载 downloads | 14 | qBittorrent、Transmission、Deluge、SABnzbd、MeTube、Autobrr、Bazarr、Jackett、Pinchflat、pyLoad-ng 等 |
+| 网络 network | 20 | AdGuard Home、Nginx Proxy Manager、DDNS-Go、WireGuard、Cloudflared、Zoraxy、SearXNG、LibreSpeed、Element、ntfy 等 |
+| 存储 storage | 23 | OpenList、Syncthing、FileBrowser、Nextcloud、ownCloud、Seafile、MinIO、Duplicati、Dufs、Samba、MariaDB、MongoDB、InfluxDB 等 |
+| 效率 productivity | 30 | Memos、Gitea、Forgejo、Paperless-ngx、OnlyOffice、Stirling PDF、Trilium Notes、Flatnotes、Excalidraw、Wiki.js、FreshRSS、Ghost 等 |
+| 监控 monitoring | 14 | Uptime Kuma、Dozzle、Beszel、Glances、Grafana、Prometheus、Pi.Alert、Lunalytics、SiteWatcher 等 |
+| 自动化 automation | 19 | 青龙面板、n8n、Ollama、Open WebUI、AnythingLLM、Node-RED、changedetection.io、Appsmith、Budibase、Semaphore 等 |
+| 家庭 home | 22 | Home Assistant、Actual Budget、Wallos、Mealie、Grocy、Homebox、LubeLogger、OctoPrint、Donetick、Baïkal 等 |
+| 安全 security | 7 | Vaultwarden、PrivateBin、Enclosed、fCaptcha 等 |
+| 工具 tools | 24 | IT Tools、Homepage、Homarr、Portainer、code-server (VS Code)、JupyterLab、Remmina、ConvertX、BentoPDF、Bifrost 等 |
+
+其中 173 个扩展应用基于 [besoeasy/yantr](https://github.com/besoeasy/yantr)（Apache-2.0，提交 `64718b7912e0`）适配：已将浮动 `:latest` 镜像固定为真实版本 tag / digest 并核验架构、将命名卷改为 `${APPDATA}` / `${STORAGE}` 绑定挂载、弱口令改为自动生成密钥，并补全中文元数据与风险声明。
 
 所有内置应用都必须在 `internal/renderer` 的 `TestEveryBuiltinAppRenders` 中真实渲染通过（含端口覆盖渲染）。
 
@@ -98,5 +102,7 @@
 | Transmission | [transmission/transmission](https://raw.githubusercontent.com/transmission/transmission/be6b9f4db11ee63fb3bc9d7122626656e6299f0c/icons/hicolor_apps_scalable_transmission.svg) | GPL-2.0 / GPL-3.0（transmission 仓库 COPYING） | 官方 SVG，只改 viewBox 与根节点属性 |
 | Uptime Kuma | [louislam/uptime-kuma](https://raw.githubusercontent.com/louislam/uptime-kuma/2578ee7b2fab2b6c3b3aed327c8b8e3bfd287a09/public/icon.svg) | MIT（uptime-kuma 仓库） | 官方 SVG，只改 viewBox 与根节点属性 |
 | Vaultwarden | [dani-garcia/vaultwarden](https://raw.githubusercontent.com/dani-garcia/vaultwarden/2545ee1c310d15e3475e9cadd420d01acf34cafc/resources/vaultwarden-icon-white.svg) | AGPL-3.0（vaultwarden 仓库 LICENSE.txt） | 选用官方白色版（黑色版在深色主题上看不见），删除 Inkscape 元数据 |
+
+其余 173 个适配自 [besoeasy/yantr](https://github.com/besoeasy/yantr)（Apache-2.0，提交 `64718b7912e0`）的应用图标分别来自 `besoeasy/yantr` 对应应用目录的 `logo.svg`（142 个，超限光栅内嵌 SVG 已缩放至 64KB 以内）、上游项目官方仓库 SVG（18 个）、[selfh.st icons](https://github.com/selfhst/icons)（11 个，CC BY 4.0），以及 2 个尚无官方 SVG 的项目使用面板字母徽章兜底。
 
 `web/public/apps/` 里 adguard-home、home-assistant、jellyfin、moviepilot、openlist、qbittorrent、uptime-kuma、vaultwarden 的兜底图标与这里逐字节相同；改目录图标时一起复制过去。

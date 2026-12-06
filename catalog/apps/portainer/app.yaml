@@ -1,0 +1,60 @@
+id: portainer
+name: Portainer
+version: "2.45.4"
+category: tools
+description: 直观易用的 Docker 容器管理面板，通过网页统一管理容器、镜像、数据卷、网络与 Compose 编排，并支持实时日志与监控。
+tags: [docker, containers, devops, management]
+source: https://github.com/portainer/portainer
+license: Zlib
+icon: icon.svg
+arch: [amd64, arm64, arm]
+min_memory_mb: 128
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [docker, data]
+
+ports:
+  web:
+    container: 9443
+    prefer: 9443
+    protocol: https
+    bind: lan
+    show: true
+
+mounts:
+  docker:
+    target: /var/run/docker.sock
+    type: bind
+    default: /var/run/docker.sock
+    mode: rw
+    required: true
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/portainer"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks:
+  - id: docker_socket
+    level: danger
+    message: 挂载可读写 Docker socket 后容器可以创建、修改和删除宿主机上的全部容器，等同于宿主机 root 权限
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

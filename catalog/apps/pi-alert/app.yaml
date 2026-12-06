@@ -1,0 +1,69 @@
+id: pi-alert
+name: Pi.Alert
+version: "25.2.8"
+category: monitoring
+description: 局域网设备扫描与入侵监控工具，通过 ARP 发现网络内全部主机与厂商信息，新设备接入即时告警并记录在线历史。
+tags: [network, scanner, monitoring, arp, security]
+source: https://github.com/jokob-sk/NetAlertX
+license: GPL-3.0
+icon: icon.svg
+arch: [amd64, arm64, arm]
+min_memory_mb: 512
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config, db]
+
+ports:
+  web:
+    container: 20211
+    prefer: 20211
+    protocol: http
+    bind: lan
+    show: true
+    fixed: true
+
+mounts:
+  config:
+    target: /app/config
+    type: bind
+    default: "${APPDATA}/pi-alert/config"
+    mode: rw
+    required: true
+    create: true
+  db:
+    target: /app/db
+    type: bind
+    default: "${APPDATA}/pi-alert/db"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PORT:
+    type: int
+    default: 20211
+    description: Web 界面监听端口（host 网络模式下直接占用宿主机对应端口）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks:
+  - id: host_network
+    level: warning
+    message: 需要使用宿主机网络（host 模式）以通过 ARP 扫描发现局域网设备，Web 端口将直接占用宿主机 20211
+  - id: cap_add
+    level: warning
+    message: 需要 NET_ADMIN 与 NET_RAW 权限用于发送 ARP/ICMP 数据包探测局域网设备
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths: [config, db]
+
+compose: compose.yaml.tmpl

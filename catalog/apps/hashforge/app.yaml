@@ -1,0 +1,171 @@
+id: hashforge
+name: HashForge
+version: "0.1.7"
+category: tools
+description: 自托管比特币矿池，对接自有 Bitcoin Core 节点，支持 Solo 与共享矿池、实时算力监控及无托管直付区块奖励。
+tags: [bitcoin, mining, stratum, pool]
+source: https://github.com/owenashurst/HashForge
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 1024
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data, db, redis]
+
+ports:
+  web:
+    container: 8080
+    prefer: 8080
+    protocol: http
+    bind: lan
+    show: true
+  stratum-solo:
+    container: 3342
+    prefer: 3342
+    protocol: tcp
+    bind: lan
+    show: false
+  stratum-pool-1:
+    container: 3337
+    prefer: 3337
+    protocol: tcp
+    bind: lan
+    show: false
+  stratum-pool-2:
+    container: 3338
+    prefer: 3338
+    protocol: tcp
+    bind: lan
+    show: false
+  stratum-pool-3:
+    container: 3339
+    prefer: 3339
+    protocol: tcp
+    bind: lan
+    show: false
+  stratum-pool-4:
+    container: 3340
+    prefer: 3340
+    protocol: tcp
+    bind: lan
+    show: false
+  stratum-pool-5:
+    container: 3341
+    prefer: 3341
+    protocol: tcp
+    bind: lan
+    show: false
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/hashforge/data"
+    mode: rw
+    required: true
+    create: true
+  db:
+    target: /var/lib/postgresql/data
+    type: bind
+    default: "${APPDATA}/hashforge/db"
+    mode: rw
+    required: true
+    create: true
+  redis:
+    target: /data
+    type: bind
+    default: "${APPDATA}/hashforge/redis"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  BitcoinNode__RpcUrl:
+    type: string
+    required: true
+    description: 外部 Bitcoin Core 节点的 RPC 地址（如 http://192.168.1.10:8332/，需在节点 bitcoin.conf 启用 server=1）
+  BitcoinNode__RpcUser:
+    type: string
+    required: true
+    description: 外部 Bitcoin Core 节点的 RPC 用户名（在节点 bitcoin.conf 的 rpcuser 配置中获取）
+  BitcoinNode__RpcPassword:
+    type: password
+    required: true
+    description: 外部 Bitcoin Core 节点的 RPC 密码（在节点 bitcoin.conf 的 rpcpassword 配置中获取）
+  BitcoinNode__ZmqBlockUrl:
+    type: string
+    default: ""
+    description: 可选的 Bitcoin Core ZeroMQ 区块推送地址（如 tcp://192.168.1.10:28332，对应 -zmqpubhashblock；留空则仅用 RPC 轮询）
+  Web__StratumHost:
+    type: string
+    default: "${LAN_IP}"
+    description: 网页展示给矿机的 Stratum 连接主机名或 IP 地址
+  Admin__AllowedNetworks__0:
+    type: string
+    default: 0.0.0.0/0
+    description: 允许访问管理后台的 IP 网段（CIDR，建议按需收紧为局域网网段）
+  ADMIN_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 管理后台登录密码（自动生成，部署后可在「实例详情 → 密钥」查看）
+  POSTGRES_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 内置 PostgreSQL 数据库密码（自动生成）
+  REDIS_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 内置 Redis 访问密码（自动生成）
+  Mining__CoinbaseTag:
+    type: string
+    default: /HashForge/
+    description: 区块 Coinbase 签名标记文字
+  Mining__MaxCoinbaseOutputsCeiling:
+    type: int
+    default: 10
+    description: 单个区块 Coinbase 收益输出数量上限（0 表示不限制）
+  Mining__Pools__0__Name:
+    type: string
+    default: solo
+    description: 默认矿池名称
+  Mining__Pools__0__Scheme:
+    type: string
+    default: Solo
+    description: 默认矿池分配方案（Solo、Pplns、Prop 或 FinderBonus）
+  Mining__Pools__0__Enabled:
+    type: bool
+    default: true
+    description: 是否启用默认矿池
+  Mining__Pools__0__Port:
+    type: int
+    default: 3342
+    description: 默认矿池容器内 Stratum 监听端口
+  Mining__Pools__0__FeePercent:
+    type: int
+    default: 0
+    description: 默认矿池手续费百分比（0 表示免手续费）
+  HOME:
+    type: string
+    default: /data
+    description: 进程主目录（保持默认即可）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /healthz
+  timeout: 120s
+
+backup:
+  paths: [data, db, redis]
+
+compose: compose.yaml.tmpl

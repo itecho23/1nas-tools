@@ -1,0 +1,94 @@
+id: dropgate-server
+name: Dropgate Server
+version: "3.0.13"
+category: storage
+description: 注重隐私的自托管临时文件分享服务，支持端到端加密上传、阅后即焚定时过期与浏览器点对点（P2P）直传。
+tags: [files, sharing, transfer, p2p, e2ee]
+source: https://github.com/diamonddigitaldev/Dropgate
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [uploads]
+
+ports:
+  web:
+    container: 52443
+    prefer: 52443
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  uploads:
+    target: /usr/src/app/uploads
+    type: bind
+    default: "${APPDATA}/dropgate-server/uploads"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  SERVER_PORT:
+    type: int
+    default: 52443
+    description: 容器内服务监听端口（需与容器端口映射保持一致）
+  SERVER_NAME:
+    type: string
+    default: Dropgate Server
+    description: 网页界面显示的站点名称
+  ENABLE_WEB_UI:
+    type: bool
+    default: true
+    description: 是否启用内置 Web 上传与下载界面
+  ENABLE_UPLOAD:
+    type: bool
+    default: true
+    description: 是否允许上传文件到服务器临时存储
+  UPLOAD_ENABLE_E2EE:
+    type: bool
+    default: true
+    description: 是否启用上传文件端到端加密（E2EE）
+  UPLOAD_PRESERVE_UPLOADS:
+    type: bool
+    default: false
+    description: 设为 true 时忽略过期时间与下载次数限制，持久保留已上传文件
+  UPLOAD_MAX_FILE_SIZE_MB:
+    type: int
+    default: 100
+    description: 单个上传文件的体积上限（MB）
+  UPLOAD_MAX_STORAGE_GB:
+    type: int
+    default: 10
+    description: 上传目录总存储容量上限（GB）
+  UPLOAD_MAX_FILE_LIFETIME_HOURS:
+    type: int
+    default: 24
+    description: 文件最长保留时长（小时），过期自动清理
+  UPLOAD_MAX_FILE_DOWNLOADS:
+    type: int
+    default: 1
+    description: 单个文件的最大下载次数，达到后自动销毁
+  ENABLE_P2P:
+    type: bool
+    default: true
+    description: 是否启用基于 WebRTC 的浏览器点对点直传
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: []
+
+compose: compose.yaml.tmpl

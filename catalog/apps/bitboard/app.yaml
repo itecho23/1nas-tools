@@ -1,0 +1,54 @@
+id: bitboard
+name: BitBoard
+version: "1.0.0"
+category: home
+description: 轻量级加密货币实时行情看板，基于 CoinGecko 公开数据展示价格，支持搜索币种、拖拽排序与多计价货币切换。
+tags: [crypto, dashboard, finance, homelab]
+source: https://github.com/egzola/bitboard
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 128
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 3711
+    prefer: 3711
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/bitboard"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PORT:
+    type: int
+    default: 3711
+    description: 容器内服务监听端口，一般保持默认 3711 即可
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

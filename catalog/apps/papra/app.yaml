@@ -1,0 +1,60 @@
+id: papra
+name: Papra
+version: "0.0.0-d1f596a35332"
+category: productivity
+description: 极简开源文档归档与管理平台，支持多组织协作、标签规则、OCR 文字提取与全文检索，适合长期整理个人和家庭文档。
+tags: [documents, archive, ocr, search, productivity]
+source: https://github.com/papra-hq/papra
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 1221
+    prefer: 1221
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /app/app-data
+    type: bind
+    default: "${APPDATA}/papra"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  AUTH_SECRET:
+    type: password
+    secret: true
+    generator: hex
+    description: 认证签名密钥，由面板自动生成（可在实例密钥中查看）
+  APP_BASE_URL:
+    type: string
+    default: "http://${LAN_IP}:${PORT:web}"
+    description: 应用对外访问地址（用于认证回调与跨域校验），通过反代域名访问时请修改为实际 URL
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

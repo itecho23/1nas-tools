@@ -1,0 +1,102 @@
+# HashForge 部署模板（ghcr.io/owenashurst/hashforge:0.1.7）。
+# 由 besoeasy/yantr apps/hashforge（Apache-2.0，提交 64718b7912e0）适配。
+# 仅允许 docs/product/v1-solution-design.md §4.1 中的白名单变量：
+# INSTANCE_ID / INSTANCE_NAME / APP_ID / APP_VERSION / APPDATA / DATA_ROOT
+# STORAGE / HOST_UID / HOST_GID / TZ / PORT:<name> / MOUNT:<name> /
+# SECRET:<name> / ENV:<name> / HOST_IP / LAN_IP（渲染时以花括号包裹）。
+services:
+  pool:
+    image: ghcr.io/owenashurst/hashforge:0.1.7
+    container_name: ${INSTANCE_NAME}
+    restart: unless-stopped
+    environment:
+      - HOME=${ENV:HOME}
+      - BitcoinNode__RpcUrl=${ENV:BitcoinNode__RpcUrl}
+      - BitcoinNode__RpcUser=${ENV:BitcoinNode__RpcUser}
+      - BitcoinNode__RpcPassword=${ENV:BitcoinNode__RpcPassword}
+      - BitcoinNode__ZmqBlockUrl=
+      - "Persistence__RedisConnectionString=redis:6379,password=${SECRET:REDIS_PASSWORD}"
+      - "Persistence__PostgresConnectionString=Host=db;Database=hashforge;Username=hashforge;Password=${SECRET:POSTGRES_PASSWORD}"
+      - Mining__CoinbaseTag=${ENV:Mining__CoinbaseTag}
+      - Mining__MaxCoinbaseOutputsCeiling=${ENV:Mining__MaxCoinbaseOutputsCeiling}
+      - Mining__Pools__0__Name=${ENV:Mining__Pools__0__Name}
+      - Mining__Pools__0__Scheme=${ENV:Mining__Pools__0__Scheme}
+      - Mining__Pools__0__Enabled=${ENV:Mining__Pools__0__Enabled}
+      - Mining__Pools__0__Port=${ENV:Mining__Pools__0__Port}
+      - Mining__Pools__0__FeePercent=${ENV:Mining__Pools__0__FeePercent}
+      - Web__StratumHost=${ENV:Web__StratumHost}
+      - Admin__AllowedNetworks__0=${ENV:Admin__AllowedNetworks__0}
+      - Admin__Password=${SECRET:ADMIN_PASSWORD}
+      - ADMIN_PASSWORD=${SECRET:ADMIN_PASSWORD}
+      - TZ=${ENV:TZ}
+    ports:
+      - "${HOST_IP}:${PORT:web}:8080/tcp"
+      - "${HOST_IP}:${PORT:stratum-solo}:3342/tcp"
+      - "${HOST_IP}:${PORT:stratum-pool-1}:3337/tcp"
+      - "${HOST_IP}:${PORT:stratum-pool-2}:3338/tcp"
+      - "${HOST_IP}:${PORT:stratum-pool-3}:3339/tcp"
+      - "${HOST_IP}:${PORT:stratum-pool-4}:3340/tcp"
+      - "${HOST_IP}:${PORT:stratum-pool-5}:3341/tcp"
+    volumes:
+      - "${MOUNT:data}:/data:rw"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+  db:
+    image: postgres:17.12
+    container_name: ${INSTANCE_NAME}-db
+    restart: unless-stopped
+    environment:
+      - POSTGRES_DB=hashforge
+      - POSTGRES_USER=hashforge
+      - POSTGRES_PASSWORD=${SECRET:POSTGRES_PASSWORD}
+      - TZ=${TZ}
+    volumes:
+      - "${MOUNT:db}:/var/lib/postgresql/data:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "hashforge", "-d", "hashforge"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  redis:
+    image: redis:7.4.12
+    container_name: ${INSTANCE_NAME}-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${SECRET:REDIS_PASSWORD}"]
+    environment:
+      - REDIS_PASSWORD=${SECRET:REDIS_PASSWORD}
+      - REDISCLI_AUTH=${SECRET:REDIS_PASSWORD}
+      - TZ=${TZ}
+    volumes:
+      - "${MOUNT:redis}:/data:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10

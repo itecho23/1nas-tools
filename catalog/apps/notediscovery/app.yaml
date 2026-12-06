@@ -1,0 +1,51 @@
+id: notediscovery
+name: NoteDiscovery
+version: "0.36.2"
+category: productivity
+description: 轻量自托管 Markdown 笔记与个人知识库，以纯文本存储笔记，支持全文检索、标签、双向链接图谱、绘图与 MCP 接入。
+tags: [notes, markdown, wiki, knowledge-base]
+source: https://github.com/gamosoft/NoteDiscovery
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 8000
+    prefer: 8000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /app/data
+    type: bind
+    default: "${APPDATA}/notediscovery"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /health
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

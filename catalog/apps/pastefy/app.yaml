@@ -1,0 +1,93 @@
+id: pastefy
+name: Pastefy
+version: "7.2.7"
+category: productivity
+description: 现代开源代码与文本剪贴板服务，支持 190 余种语言高亮、文件夹归类、加密分享、阅后即焚与 API 调用。
+tags: [pastebin, snippets, sharing, api, productivity]
+source: https://github.com/interaapps/pastefy
+license: MIT
+icon: icon.svg
+arch: [amd64]
+min_memory_mb: 768
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [db]
+
+ports:
+  web:
+    container: 80
+    prefer: 9999
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  db:
+    target: /var/lib/mysql
+    type: bind
+    default: "${APPDATA}/pastefy/db"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  HTTP_SERVER_PORT:
+    type: int
+    default: 80
+    description: 容器内 HTTP 服务监听端口，通常无需修改
+  HTTP_SERVER_CORS:
+    type: string
+    default: "*"
+    description: 允许的跨域来源（CORS）
+  SERVER_NAME:
+    type: string
+    default: "http://${LAN_IP}:${PORT:web}"
+    description: 对外访问地址，使用自定义域名或反向代理时请修改
+  DATABASE_DRIVER:
+    type: string
+    default: mysql
+    description: 数据库驱动类型（使用内置 MariaDB 时保持 mysql）
+  DATABASE_HOST:
+    type: string
+    default: pastefy-db
+    description: 内置数据库服务主机名，通常无需修改
+  DATABASE_PORT:
+    type: int
+    default: 3306
+    description: 内置数据库端口，通常无需修改
+  DATABASE_NAME:
+    type: string
+    default: pastefy
+    description: 数据库名称，需与内置 MariaDB 配置一致
+  DATABASE_USER:
+    type: string
+    default: pastefy
+    description: 数据库用户名，需与内置 MariaDB 配置一致
+  DATABASE_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 数据库密码，由面板自动生成
+  MYSQL_ROOT_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 内置 MariaDB root 密码，由面板自动生成
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths: [db]
+
+compose: compose.yaml.tmpl

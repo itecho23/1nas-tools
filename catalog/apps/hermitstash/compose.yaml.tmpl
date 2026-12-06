@@ -1,0 +1,34 @@
+# HermitStash 部署模板（ghcr.io/dotcoocoo/hermitstash:1.16.2）。
+# 由 besoeasy/yantr apps/hermitstash（Apache-2.0，提交 64718b7912e0）适配。
+# 仅允许 docs/product/v1-solution-design.md §4.1 中的白名单变量：
+# INSTANCE_ID / INSTANCE_NAME / APP_ID / APP_VERSION / APPDATA / DATA_ROOT
+# STORAGE / HOST_UID / HOST_GID / TZ / PORT:<name> / MOUNT:<name> /
+# SECRET:<name> / ENV:<name> / HOST_IP / LAN_IP（渲染时以花括号包裹）。
+services:
+  hermitstash:
+    image: ghcr.io/dotcoocoo/hermitstash:1.16.2
+    container_name: ${INSTANCE_NAME}
+    restart: unless-stopped
+    init: true
+    shm_size: "256m"
+    environment:
+      - PUID=${ENV:PUID}
+      - PGID=${ENV:PGID}
+      - UMASK=${ENV:UMASK}
+      - TZ=${ENV:TZ}
+      - NODE_ENV=${ENV:NODE_ENV}
+      - EMAIL_VERIFICATION=${ENV:EMAIL_VERIFICATION}
+    ports:
+      - "${HOST_IP}:${PORT:web}:3000/tcp"
+    volumes:
+      - "${MOUNT:data}:/app/data:rw"
+      - "${MOUNT:uploads}:/app/uploads:rw"
+      - "${MOUNT:custom}:/app/public/img/custom:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s

@@ -1,0 +1,55 @@
+id: nostrudel
+name: noStrudel
+version: "1.1.0"
+category: network
+description: 去中心化 Nostr 协议网页客户端，支持浏览发布动态、私信、列表管理与闪电网络打赏，内置 CORS 代理方便连接中继。
+tags: [nostr, social, network, client]
+source: "https://github.com/hzrd149/nostrudel"
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+  - data
+
+ports:
+  web:
+    container: 80
+    prefer: 8093
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /1nas-data
+    type: bind
+    default: "${APPDATA}/nostrudel"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  REQUEST_PROXY:
+    type: string
+    default: "cors:8080"
+    description: 内置 CORS 代理服务地址，用于浏览器跨域访问中继与媒体资源，通常无需修改
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 60s
+
+backup:
+  paths: []
+
+compose: compose.yaml.tmpl

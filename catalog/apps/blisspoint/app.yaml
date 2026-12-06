@@ -1,0 +1,50 @@
+id: blisspoint
+name: Blisspoint
+version: "0.6.5"
+category: tools
+description: 面向家庭取暖场景的比特币 ASIC 矿机控制面板，支持滑动调节功率与发热量、启停控制及实时算力温度监控。
+tags: [bitcoin, miner, dashboard, tools]
+source: https://github.com/heatpunk/blisspoint
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 128
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 80
+    prefer: 8180
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/blisspoint"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

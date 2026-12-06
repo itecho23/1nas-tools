@@ -1,0 +1,100 @@
+id: securo
+name: Securo
+version: "0.21.0"
+category: home
+description: 开源自托管个人与家庭财务管理应用，支持账单对账、预算规划、发票管理与净资产统计。
+tags: [finance, budget, accounting, home]
+source: https://github.com/securo-finance/securo
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 1024
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [secrets, attachments, backups, agent-knowledge, agent-embedding-models, db]
+
+ports:
+  web:
+    container: 8080
+    prefer: 8080
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  secrets:
+    target: /app/secrets
+    type: bind
+    default: "${APPDATA}/securo/secrets"
+    mode: rw
+    required: true
+    create: true
+  attachments:
+    target: /app/data/attachments
+    type: bind
+    default: "${APPDATA}/securo/attachments"
+    mode: rw
+    required: true
+    create: true
+  backups:
+    target: /app/data/backups
+    type: bind
+    default: "${APPDATA}/securo/backups"
+    mode: rw
+    required: true
+    create: true
+  agent-knowledge:
+    target: /app/data/agent_knowledge
+    type: bind
+    default: "${APPDATA}/securo/agent-knowledge"
+    mode: rw
+    required: true
+    create: true
+  agent-embedding-models:
+    target: /app/data/embedding_models
+    type: bind
+    default: "${APPDATA}/securo/agent-embedding-models"
+    mode: rw
+    required: true
+    create: true
+  db:
+    target: /var/lib/postgresql/data
+    type: bind
+    default: "${APPDATA}/securo/db"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  BACKEND_URL:
+    type: string
+    default: "http://backend:8000"
+    description: 前端反向代理的后端服务地址（内置服务请保持 http://backend:8000）
+  POSTGRES_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: PostgreSQL 数据库密码，部署时自动生成
+  SECRET_KEY:
+    type: password
+    secret: true
+    generator: hex
+    description: 应用签名与加密密钥，部署时自动生成
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 300s
+
+backup:
+  paths: [secrets, attachments, agent-knowledge, db]
+
+compose: compose.yaml.tmpl

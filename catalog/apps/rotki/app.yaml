@@ -1,0 +1,51 @@
+id: rotki
+name: Rotki
+version: "1.44.3"
+category: home
+description: 注重隐私的自托管加密资产组合追踪与会计工具，支持多交易所、链上钱包、DeFi 持仓分析与税务报表生成。
+tags: [crypto, portfolio, defi, finance]
+source: https://github.com/rotki/rotki
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 1024
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 80
+    prefer: 4242
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/rotki"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

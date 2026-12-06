@@ -1,0 +1,75 @@
+id: sabnzbd
+name: SABnzbd
+version: "5.1.3"
+category: downloads
+description: 开源 Usenet 自动化下载客户端，支持队列管理、PAR2 校验修复、自动解压并与 Sonarr/Radarr 联动。
+tags: [usenet, downloads, nzb, automation]
+source: https://github.com/sabnzbd/sabnzbd
+license: GPL-2.0-or-later
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config, downloads]
+
+ports:
+  web:
+    container: 8080
+    prefer: 8080
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /config
+    type: bind
+    default: "${APPDATA}/sabnzbd"
+    mode: rw
+    required: true
+    create: true
+  downloads:
+    target: /downloads
+    type: bind
+    default: "${STORAGE}/downloads"
+    mode: rw
+    required: true
+    create: true
+    hardlink_group: media
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+    description: 容器进程运行用户 UID
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+    description: 容器进程运行用户组 GID
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+  DOCKER_MODS:
+    type: string
+    default: "linuxserver/mods:universal-package-install"
+    description: LinuxServer 扩展模块，用于在启动时自动安装额外工具包
+  INSTALL_PACKAGES:
+    type: string
+    default: ffmpeg
+    description: 随模块自动安装的软件包列表（空格分隔，默认安装 ffmpeg 用于媒体后处理）
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths: [config]
+
+compose: compose.yaml.tmpl

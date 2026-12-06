@@ -1,0 +1,50 @@
+id: bitwatch
+name: Bitwatch
+version: "1.8.0"
+category: monitoring
+description: 自托管比特币地址与余额实时监控面板，支持链上与内存池变动追踪、自定义标签及 Telegram 推送告警。
+tags: [bitcoin, monitoring, dashboard, crypto]
+source: https://github.com/zapomatic/bitwatch
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 3117
+    prefer: 3117
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /app/server/data
+    type: bind
+    default: "${APPDATA}/bitwatch"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

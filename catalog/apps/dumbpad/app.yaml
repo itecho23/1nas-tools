@@ -1,0 +1,62 @@
+id: dumbpad
+name: DumbPad
+version: "1.0.5"
+category: productivity
+description: 极简自托管在线记事本，支持 Markdown 实时渲染、多文档切换、模糊搜索与链接分享，免注册开箱即用。
+tags: [notes, markdown, notepad, sharing]
+source: https://github.com/DumbWareio/DumbPad
+license: GPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 128
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 3000
+    prefer: 3000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /app/data
+    type: bind
+    default: "${APPDATA}/dumbpad"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  SITE_TITLE:
+    type: string
+    default: DumbPad
+    description: 网页顶部显示的站点标题
+  BASE_URL:
+    type: string
+    default: "http://${LAN_IP}:${PORT:web}"
+    description: 应用对外访问地址（用于 CORS 校验与生成分享链接）
+  DUMBPAD_PIN:
+    type: string
+    default: ""
+    description: 可选访问 PIN 码（4–10 位数字），留空则免密直接访问
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

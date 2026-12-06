@@ -1,0 +1,87 @@
+# Immich 部署模板（ghcr.io/immich-app/immich-server:v2.5.6）。
+# 由 besoeasy/yantr apps/immich（Apache-2.0，提交 64718b7912e0）适配，并对齐 v2.5.6 官方组件版本。
+# 仅允许 docs/product/v1-solution-design.md §4.1 中的白名单变量：
+# INSTANCE_ID / INSTANCE_NAME / APP_ID / APP_VERSION / APPDATA / DATA_ROOT
+# STORAGE / HOST_UID / HOST_GID / TZ / PORT:<name> / MOUNT:<name> /
+# SECRET:<name> / ENV:<name> / HOST_IP / LAN_IP（渲染时以花括号包裹）。
+services:
+  immich-server:
+    image: ghcr.io/immich-app/immich-server:v2.5.6
+    container_name: ${INSTANCE_NAME}
+    restart: unless-stopped
+    environment:
+      - DB_HOSTNAME=${ENV:DB_HOSTNAME}
+      - DB_USERNAME=${ENV:DB_USERNAME}
+      - DB_PASSWORD=${SECRET:DB_PASSWORD}
+      - DB_DATABASE_NAME=${ENV:DB_DATABASE_NAME}
+      - REDIS_HOSTNAME=${ENV:REDIS_HOSTNAME}
+      - TZ=${ENV:TZ}
+    ports:
+      - "${HOST_IP}:${PORT:web}:2283/tcp"
+    volumes:
+      - "${MOUNT:photos}:/data:rw"
+    depends_on:
+      redis:
+        condition: service_started
+      database:
+        condition: service_healthy
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+  immich-machine-learning:
+    image: ghcr.io/immich-app/immich-machine-learning:v2.5.6
+    container_name: ${INSTANCE_NAME}-ml
+    restart: unless-stopped
+    volumes:
+      - "${MOUNT:cache}:/cache:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+  redis:
+    image: redis:6.2-alpine
+    container_name: ${INSTANCE_NAME}-redis
+    restart: unless-stopped
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+  database:
+    image: ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0
+    container_name: ${INSTANCE_NAME}-db
+    restart: unless-stopped
+    shm_size: 128mb
+    environment:
+      - POSTGRES_PASSWORD=${SECRET:DB_PASSWORD}
+      - POSTGRES_USER=postgres
+      - POSTGRES_DB=immich
+      - POSTGRES_INITDB_ARGS=--data-checksums
+    volumes:
+      - "${MOUNT:db}:/var/lib/postgresql/data:rw"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "immich"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s

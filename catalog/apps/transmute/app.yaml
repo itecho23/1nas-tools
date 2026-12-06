@@ -1,0 +1,50 @@
+id: transmute
+name: Transmute
+version: "2.2.1"
+category: tools
+description: 本地自托管的多格式文件转换与压缩工具，支持图片、音视频、文档、表格与字体互转，后台队列处理且无文件大小限制。
+tags: [converter, files, compression, tools]
+source: https://transmute.sh
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 1024
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 3313
+    prefer: 3313
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /app/data
+    type: bind
+    default: "${APPDATA}/transmute"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /api/health/ready
+  timeout: 180s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl
