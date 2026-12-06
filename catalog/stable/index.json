@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "version": "2026.12.3",
-  "publishedAt": "2026-12-06T13:14:02Z",
+  "version": "2026.12.4",
+  "publishedAt": "2026-12-06T13:31:41Z",
   "bundle": {
-    "path": "catalog-2026.12.3.tar.gz",
-    "size": 736433,
-    "sha256": "674dc7ac5fd82b604341659bbcc5cab732466724f4b9783e32076f2d833d143f"
+    "path": "catalog-2026.12.4.tar.gz",
+    "size": 734197,
+    "sha256": "74666ee80dcca233769464548440c17e8169f7370710dfb258934e429145262e"
   },
   "apps": [
     {
@@ -1059,6 +1059,12 @@
       "category": "downloads"
     },
     {
+      "id": "transmission-dufs",
+      "name": "Transmission + Dufs",
+      "version": "4.1.4",
+      "category": "downloads"
+    },
+    {
       "id": "transmute",
       "name": "Transmute",
       "version": "2.2.1",
@@ -1171,12 +1177,6 @@
       "name": "Wizarr",
       "version": "2026.12.0",
       "category": "media"
-    },
-    {
-      "id": "yantr-torrent",
-      "name": "Yantr Torrent",
-      "version": "4.1.4",
-      "category": "downloads"
     },
     {
       "id": "yuvomi",
