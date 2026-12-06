@@ -311,6 +311,11 @@ async function openInstances() {
 const portEntries = computed(() => Object.entries(app.value?.ports ?? {}));
 const mountEntries = computed(() => Object.entries(app.value?.mounts ?? {}));
 const envEntries = computed(() => Object.entries(app.value?.env ?? {}));
+const usesStorageRoot = computed(
+  () =>
+    mountEntries.value.some(([, mount]) => (mount.default ?? "").includes("${STORAGE}")) ||
+    envEntries.value.some(([, env]) => !env.secret && String(env.default ?? "").includes("${STORAGE}")),
+);
 const editableEnvEntries = computed(() =>
   envEntries.value
     .filter(([name, spec]) => !spec.secret && name !== "PUID" && name !== "PGID" && name !== "TZ")
@@ -566,8 +571,14 @@ const portProtocol = (protocol: string) => (protocol === "http" ? "tcp" : protoc
               </label>
               <label class="field">
                 <span class="field__label">存储根目录 storageRoot</span>
-                <span class="field__desc">媒体、下载等共享目录的宿主绝对路径；可留空</span>
-                <NInput v-model:value="form.storageRoot" class="mono-input" placeholder="例如 /mnt/media" />
+                <span class="field__desc">
+                  {{
+                    usesStorageRoot
+                      ? "该应用包含共享数据挂载；留空将默认存放在应用数据目录的 storage 子目录下，也可指定独立宿主目录"
+                      : "媒体、下载等共享目录的宿主绝对路径；可留空"
+                  }}
+                </span>
+                <NInput v-model:value="form.storageRoot" class="mono-input" placeholder="留空使用默认目录，或填写如 /mnt/media" />
               </label>
             </div>
             <div class="wizard-note wizard-note--plain">
@@ -673,7 +684,10 @@ const portProtocol = (protocol: string) => (protocol === "http" ? "tcp" : protoc
               <div class="review-item"><span>应用</span><strong>{{ app.name }} v{{ app.version }}</strong></div>
               <div class="review-item"><span>实例名称</span><strong>{{ form.name || app.id }}</strong></div>
               <div class="review-item"><span>数据目录</span><strong>{{ form.dataRoot || "使用默认" }}</strong></div>
-              <div class="review-item"><span>存储目录</span><strong>{{ form.storageRoot || "未指定" }}</strong></div>
+              <div class="review-item">
+                <span>存储目录</span>
+                <strong>{{ form.storageRoot || (usesStorageRoot ? "默认（应用数据目录/storage）" : "未指定") }}</strong>
+              </div>
               <div class="review-item"><span>身份</span><strong>{{ form.puid }}:{{ form.pgid }} · {{ form.tz }}</strong></div>
               <div class="review-item"><span>端口</span><strong>{{ Object.entries(buildPorts()).map(([key, value]) => `${key}:${value.hostPort}`).join(" · ") || "自动" }}</strong></div>
             </div>

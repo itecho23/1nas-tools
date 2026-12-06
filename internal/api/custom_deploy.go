@@ -136,7 +136,13 @@ func (s *Server) handleCustomDeployment(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, CodePathInvalid, "dataRoot 不可用："+err.Error(), map[string]any{"field": "dataRoot", "path": dataRoot})
 		return
 	}
-	if storageRoot != "" {
+	if storageRoot == "" && customSpecNeedsStorageRoot(&spec, req.Mounts) {
+		storageRoot = filepath.Join(hostfs.AppDataPath(dataRoot), "storage")
+		if _, err := fs.EnsureDir(storageRoot, hostfs.SharedDirMode, nil); err != nil {
+			writeError(w, http.StatusBadRequest, CodePathInvalid, "默认存储目录不可用："+err.Error(), map[string]any{"field": "storageRoot", "path": storageRoot})
+			return
+		}
+	} else if storageRoot != "" {
 		info, err := fs.Check(storageRoot)
 		if err != nil || (!info.HostOnly && (!info.Exists || !info.IsDir || !info.Writable)) {
 			writeError(w, http.StatusBadRequest, CodePathInvalid, "storageRoot 不存在、不是目录或不可写："+storageRoot, map[string]any{"field": "storageRoot", "path": storageRoot})
@@ -515,4 +521,28 @@ func (s *Server) handleInstanceUninstall(w http.ResponseWriter, r *http.Request)
 	}
 	s.recordAudit(r.Context(), model.AuditEvent{IP: clientIP(r), Action: "instance.uninstall", Target: id, Result: "accepted"})
 	writeJSON(w, http.StatusAccepted, taskActionResponse{TaskID: task.ID, Status: task.Status})
+}
+
+func customSpecNeedsStorageRoot(spec *catalog.CustomSpec, mountOverrides map[string]string) bool {
+	if spec == nil {
+		return false
+	}
+	if strings.Contains(spec.ComposeText, "${STORAGE}") {
+		return true
+	}
+	for _, mount := range spec.Mounts {
+		raw := strings.TrimSpace(mount.Default)
+		if override := strings.TrimSpace(mountOverrides[mount.Name]); override != "" {
+			raw = override
+		}
+		if strings.Contains(raw, "${STORAGE}") {
+			return true
+		}
+	}
+	for _, env := range spec.Envs {
+		if !env.Secret && strings.Contains(env.Default, "${STORAGE}") {
+			return true
+		}
+	}
+	return false
 }
