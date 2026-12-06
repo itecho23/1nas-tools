@@ -1,8 +1,8 @@
 {
-  "version": "0.1.10",
-  "publishedAt": "2026-12-06T13:20:35Z",
-  "notesUrl": "https://github.com/itecho23/1nas-tools/releases/tag/v0.1.10",
-  "image": "ghcr.io/itecho23/1nas-tools:0.1.10",
+  "version": "0.1.11",
+  "publishedAt": "2026-12-06T13:37:49Z",
+  "notesUrl": "https://github.com/itecho23/1nas-tools/releases/tag/v0.1.11",
+  "image": "ghcr.io/itecho23/1nas-tools:0.1.11",
   "upgradeCommand": "docker compose pull && docker compose up -d",
   "upgradeCommands": {
     "docker": "docker compose pull && docker compose up -d",
@@ -10,21 +10,21 @@
   },
   "assets": {
     "linux_amd64": {
-      "name": "1nas-tools_0.1.10_linux_amd64.tar.gz",
-      "url": "https://github.com/itecho23/1nas-tools/releases/download/v0.1.10/1nas-tools_0.1.10_linux_amd64.tar.gz",
-      "sha256": "18817f484cc60512b0db6ecc9baf80771f4bdec77fd37310b5cb984c26d3adaa",
-      "size": 7945160
+      "name": "1nas-tools_0.1.11_linux_amd64.tar.gz",
+      "url": "https://github.com/itecho23/1nas-tools/releases/download/v0.1.11/1nas-tools_0.1.11_linux_amd64.tar.gz",
+      "sha256": "c367d5f47b36110a168ce0ac08579095e7bce8aa6208144a137cd676012a8400",
+      "size": 7940626
     },
     "linux_arm64": {
-      "name": "1nas-tools_0.1.10_linux_arm64.tar.gz",
-      "url": "https://github.com/itecho23/1nas-tools/releases/download/v0.1.10/1nas-tools_0.1.10_linux_arm64.tar.gz",
-      "sha256": "f0d93181bc0e8d743d6bec06425df5e59b2b164883a49953065d680e9e61876f",
-      "size": 7430199
+      "name": "1nas-tools_0.1.11_linux_arm64.tar.gz",
+      "url": "https://github.com/itecho23/1nas-tools/releases/download/v0.1.11/1nas-tools_0.1.11_linux_arm64.tar.gz",
+      "sha256": "ebc13cc2ddc8410b7a00cadfa6684b0103d05912d2d01b3ad64c4ee808f23816",
+      "size": 7430863
     }
   },
   "checksums": {
-    "url": "https://github.com/itecho23/1nas-tools/releases/download/v0.1.10/SHA256SUMS",
-    "signatureUrl": "https://github.com/itecho23/1nas-tools/releases/download/v0.1.10/SHA256SUMS.sig"
+    "url": "https://github.com/itecho23/1nas-tools/releases/download/v0.1.11/SHA256SUMS",
+    "signatureUrl": "https://github.com/itecho23/1nas-tools/releases/download/v0.1.11/SHA256SUMS.sig"
   },
   "prerelease": false
 }
