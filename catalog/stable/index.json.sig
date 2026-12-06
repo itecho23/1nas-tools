@@ -1,5 +1,5 @@
 {
   "keyId": "1nas-2026",
   "algorithm": "Ed25519",
-  "signature": "H3pEKuVsyppoevhaI0Err+4/e4BG1W0LIvHtLi4JDFD95xCht1B2kLryewmLriWiaLfDpI2LVWX8EHkbBIEMBQ=="
+  "signature": "4ON1yvbvNBgqE/selo3WcoSMWJSBTkwN4ajliAkNLMelHses7I1l4Sv0sFFnKPSLKc6OnlyWhSJZGVDDS0VnBw=="
 }
