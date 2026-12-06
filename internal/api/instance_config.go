@@ -204,6 +204,10 @@ func (s *Server) loadInstanceConfig(ctx context.Context, detail instances.Detail
 		snapshot = s.deriveConfigSnapshot(detail, app, document, service)
 	}
 	snapshot = mergeStoredConfig(snapshot, detail)
+	if storedSecrets, secErr := s.instances.Secrets(ctx, detail.ID); secErr == nil && len(storedSecrets) > 0 {
+		scrubEmbeddedSecrets(snapshot.Env, storedSecrets)
+		scrubEmbeddedSecrets(snapshot.ExtraEnv, storedSecrets)
+	}
 	response := &instanceConfigResponse{
 		InstanceID:   detail.ID,
 		AppID:        detail.AppID,
@@ -406,6 +410,24 @@ func (s *Server) deriveConfigSnapshot(detail instances.Detail, app catalog.App, 
 	}
 	// Stored rows win: they carry the runtime values the container uses.
 	return mergeStoredConfig(snapshot, detail)
+}
+
+// scrubEmbeddedSecrets removes any non-secret environment entry whose value
+// embeds a stored secret plaintext (for example a template-derived composite
+// variable like DUFS_AUTH or DATABASE_URL read from legacy compose.yaml or an
+// older config.json).
+func scrubEmbeddedSecrets(entries map[string]string, secrets map[string]string) {
+	if len(entries) == 0 || len(secrets) == 0 {
+		return
+	}
+	for key, value := range entries {
+		for _, secret := range secrets {
+			if len(secret) >= 8 && strings.Contains(value, secret) {
+				delete(entries, key)
+				break
+			}
+		}
+	}
 }
 
 func stringifyDefault(value any) (string, error) {

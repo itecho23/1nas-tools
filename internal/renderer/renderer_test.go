@@ -379,6 +379,28 @@ func TestRenderMultiServiceBuiltinAndEnvExpansion(t *testing.T) {
 	if !strings.Contains(plan.Compose, "DATABASE_URL=postgres://app:SuperSecretPassword123@db:5432/app") {
 		t.Fatalf("missing composite DATABASE_URL:\n%s", plan.Compose)
 	}
+	// Template-only composite secret variables must stay in compose.yaml and
+	// never leak into plan.Env (which feeds config.json / /config).
+	if _, leaked := plan.Env["DATABASE_URL"]; leaked {
+		t.Fatalf("composite secret variable DATABASE_URL leaked into plan.Env: %+v", plan.Env)
+	}
+
+	// Same guarantee when ExtraEnv is also appended.
+	withExtra := params
+	withExtra.ExtraEnv = map[string]string{"APP_LOG_LEVEL": "debug"}
+	extraPlan, err := Render(app, tmpl, withExtra)
+	if err != nil {
+		t.Fatalf("Render multi-service with ExtraEnv: %v", err)
+	}
+	if _, leaked := extraPlan.Env["DATABASE_URL"]; leaked {
+		t.Fatalf("composite secret variable DATABASE_URL leaked into plan.Env with ExtraEnv: %+v", extraPlan.Env)
+	}
+	if extraPlan.Env["APP_LOG_LEVEL"] != "debug" {
+		t.Fatalf("APP_LOG_LEVEL = %q, want debug", extraPlan.Env["APP_LOG_LEVEL"])
+	}
+	if !strings.Contains(extraPlan.Compose, "DATABASE_URL=postgres://app:SuperSecretPassword123@db:5432/app") {
+		t.Fatalf("missing composite DATABASE_URL after ExtraEnv:\n%s", extraPlan.Compose)
+	}
 
 	// Bad aux container name must still be rejected.
 	badAux := strings.Replace(string(tmpl), "${INSTANCE_NAME}-db", "unrelated-db", 1)
