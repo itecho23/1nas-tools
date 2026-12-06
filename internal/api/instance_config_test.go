@@ -9,7 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/itecho23/1nas-tools/internal/instances"
 	"github.com/itecho23/1nas-tools/internal/model"
+	"github.com/itecho23/1nas-tools/internal/ports"
 )
 
 // deployAndWait deploys with the given body and returns the created instance.
@@ -587,7 +589,8 @@ func TestInstanceConfigDoesNotLeakCompositeSecretEnv(t *testing.T) {
 		t.Fatalf("cfg.Env[TZ] = %q, want UTC", cfg.Env["TZ"])
 	}
 
-	// 3. Updating runtime config must succeed cleanly without colliding on DUFS_AUTH.
+	// 3. Updating runtime config (resetting TZ back to default Asia/Shanghai)
+	// must succeed cleanly without colliding on DUFS_AUTH and actually apply TZ.
 	updRes := env.request(t, http.MethodPut, "/api/v1/instances/"+instance.ID+"/config", map[string]any{
 		"env": map[string]string{"TZ": "Asia/Shanghai"},
 	}, cookie, csrf)
@@ -596,6 +599,16 @@ func TestInstanceConfigDoesNotLeakCompositeSecretEnv(t *testing.T) {
 	}
 	if task := waitTask(t, env, decode[taskActionResponse](t, updRes).TaskID); task.Status != model.TaskStatusSucceeded {
 		t.Fatalf("update config task = %s %s", task.Status, task.ErrorMessage)
+	}
+	updatedCompose, err := os.ReadFile(filepath.Join(instance.ComposeDir, "compose.yaml"))
+	if err != nil {
+		t.Fatalf("read updated compose.yaml: %v", err)
+	}
+	if !strings.Contains(string(updatedCompose), "TZ=Asia/Shanghai") {
+		t.Fatalf("updated compose.yaml did not reset TZ to Asia/Shanghai:\n%s", updatedCompose)
+	}
+	if strings.Contains(string(updatedCompose), "TZ=UTC") {
+		t.Fatalf("updated compose.yaml still contains stale TZ=UTC:\n%s", updatedCompose)
 	}
 
 	// 4. Fallback deriveConfigSnapshot (when config.json is absent) must also scrub composite secrets.
@@ -608,5 +621,35 @@ func TestInstanceConfigDoesNotLeakCompositeSecretEnv(t *testing.T) {
 	}
 	if strings.Contains(string(legacyRes.body), pw) {
 		t.Fatalf("secret plaintext leaked in legacy /config response:\n%s", legacyRes.body)
+	}
+}
+
+func TestFilterOwnBindingsExcludesLiveDockerAndProcListeners(t *testing.T) {
+	detail := instances.Detail{
+		Instance: model.Instance{ID: "inst_dufs", Name: "live-dufs"},
+		Ports: []model.InstancePort{
+			{Name: "web", HostPort: 18901, ContainerPort: 5000, Protocol: "tcp", BindIP: "127.0.0.1"},
+		},
+	}
+	bindings := []ports.Binding{
+		// Self: DB reservation, Docker container, and docker-proxy /proc listener.
+		{Port: 18901, Protocol: ports.ProtocolTCP, IP: "127.0.0.1", Source: "instance", Owner: "inst_dufs"},
+		{Port: 18901, Protocol: ports.ProtocolTCP, IP: "127.0.0.1", Source: "docker", Owner: "live-dufs"},
+		{Port: 18901, Protocol: ports.ProtocolTCP, IP: "127.0.0.1", Source: "proc", Owner: "host-listener"},
+		// Unrelated container sharing name prefix on a different port must stay!
+		{Port: 18902, Protocol: ports.ProtocolTCP, IP: "127.0.0.1", Source: "docker", Owner: "live-dufs-2"},
+		{Port: 18902, Protocol: ports.ProtocolTCP, IP: "127.0.0.1", Source: "proc", Owner: "host-listener"},
+		// Another service like gitea must stay!
+		{Port: 30300, Protocol: ports.ProtocolTCP, IP: "127.0.0.1", Source: "docker", Owner: "gitea"},
+		{Port: 30300, Protocol: ports.ProtocolTCP, IP: "127.0.0.1", Source: "proc", Owner: "host-listener"},
+	}
+	filtered := filterOwnBindings(bindings, detail)
+	if len(filtered) != 4 {
+		t.Fatalf("filtered bindings = %+v, want 4 remaining", filtered)
+	}
+	for _, b := range filtered {
+		if b.Port == 18901 {
+			t.Fatalf("own port 18901 should have been excluded: %+v", b)
+		}
 	}
 }

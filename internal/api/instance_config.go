@@ -664,11 +664,18 @@ func (s *Server) handleInstanceConfigUpdate(w http.ResponseWriter, r *http.Reque
 		writeError(w, status, derr.code, derr.message, derr.details)
 		return
 	}
-	// The task re-plans from this payload, so carry both declared overrides and
-	// user added variables: planInstanceConfig splits them again by app.yaml.
+	// The task re-plans from this payload, so carry every resolved non-secret
+	// declared variable (including variables reset back to their default, which
+	// must override any stale custom value still in config.json) plus user
+	// added variables.
 	taskEnv := map[string]string{}
 	for key, value := range plan.snapshot.ExtraEnv {
 		taskEnv[key] = value
+	}
+	for key, value := range plan.rendered.Env {
+		if spec, declared := plan.app.Env[key]; declared && !spec.Secret {
+			taskEnv[key] = value
+		}
 	}
 	for key, value := range plan.snapshot.Env {
 		taskEnv[key] = value
@@ -824,6 +831,9 @@ func (s *Server) planInstanceConfig(ctx context.Context, detail instances.Detail
 	}
 
 	envOverrides := declaredEnvInputs(app, current, req.Env)
+	if tzVal := strings.TrimSpace(envOverrides["TZ"]); tzVal != "" {
+		target.TZ = tzVal
+	}
 	extraEnv := extraEnvInputs(app, current, req.Env)
 	if badPort := validatePortRanges(portsList); badPort != nil {
 		return nil, &deploymentError{code: ports.CodePortInvalid, message: fmt.Sprintf("端口 %d 不合法（1-65535）", badPort.HostPort), details: map[string]any{"field": "ports", "hostPort": badPort.HostPort, "containerPort": badPort.ContainerPort}}
@@ -850,7 +860,7 @@ func (s *Server) planInstanceConfig(ctx context.Context, detail instances.Detail
 	if err != nil {
 		return nil, &deploymentError{code: CodeHostUnavailable, message: "无法访问宿主文件系统：" + err.Error()}
 	}
-	allocator := s.instanceAllocator(ctx, detail.ID, target.HostIP, capabilities.Platform.ID)
+	allocator := s.instanceAllocator(ctx, detail, target.HostIP, capabilities.Platform.ID)
 	extraRequests := []extraPortRequest{}
 	for _, port := range portsList {
 		if port.Extra {
@@ -1017,12 +1027,13 @@ func declaredPortRequests(app catalog.App, requested []configPort, hostIP string
 }
 
 // instanceAllocator snapshots the host ports while excluding the bindings of
-// the instance being updated, so changing other fields never conflicts with
-// the instance's own ports.
-func (s *Server) instanceAllocator(ctx context.Context, instanceID, hostIP, platformID string) *ports.Allocator {
+// the instance being updated (database reservations, its own running Docker
+// container(s), and the matching host /proc listener sockets held by
+// docker-proxy), so changing other fields never causes its own ports to drift.
+func (s *Server) instanceAllocator(ctx context.Context, detail instances.Detail, hostIP, platformID string) *ports.Allocator {
 	reserved := []ports.Binding{}
 	for _, binding := range s.reservedPortBindings(ctx) {
-		if binding.Owner == instanceID {
+		if binding.Owner == detail.ID {
 			continue
 		}
 		reserved = append(reserved, binding)
@@ -1033,15 +1044,82 @@ func (s *Server) instanceAllocator(ctx context.Context, instanceID, hostIP, plat
 		PlatformID: platformID,
 		Reserved:   reserved,
 	})
-	filtered := snapshot.Bindings[:0]
-	for _, binding := range snapshot.Bindings {
-		if binding.Owner == instanceID {
+	snapshot.Bindings = filterOwnBindings(snapshot.Bindings, detail)
+	return ports.NewAllocator(snapshot, ports.AllocatorOptions{DefaultBindIP: hostIP, AllowAnyBind: true})
+}
+
+func filterOwnBindings(bindings []ports.Binding, detail instances.Detail) []ports.Binding {
+	otherDocker := make([]ports.Binding, 0)
+	for _, binding := range bindings {
+		if binding.Source == "docker" && !isOwnDockerBinding(binding, detail) {
+			otherDocker = append(otherDocker, binding)
+		}
+	}
+	filtered := make([]ports.Binding, 0, len(bindings))
+	for _, binding := range bindings {
+		if binding.Owner == detail.ID {
+			continue
+		}
+		if binding.Source == "docker" && isOwnDockerBinding(binding, detail) {
+			continue
+		}
+		if binding.Source == "proc" && matchesOwnPort(binding, detail.Ports) && !matchesAnyBinding(binding, otherDocker) {
 			continue
 		}
 		filtered = append(filtered, binding)
 	}
-	snapshot.Bindings = filtered
-	return ports.NewAllocator(snapshot, ports.AllocatorOptions{DefaultBindIP: hostIP, AllowAnyBind: true})
+	return filtered
+}
+
+func isOwnDockerBinding(binding ports.Binding, detail instances.Detail) bool {
+	if !matchesOwnPort(binding, detail.Ports) {
+		return false
+	}
+	if detail.Name == "" {
+		return false
+	}
+	return binding.Owner == detail.Name || strings.HasPrefix(binding.Owner, detail.Name+"-")
+}
+
+func matchesOwnPort(binding ports.Binding, own []model.InstancePort) bool {
+	proto := normalizeProtocolName(string(binding.Protocol))
+	for _, port := range own {
+		if port.HostPort != binding.Port || normalizeProtocolName(port.Protocol) != proto {
+			continue
+		}
+		if sameBindScope(binding.IP, port.BindIP) {
+			return true
+		}
+	}
+	return false
+}
+
+func matchesAnyBinding(target ports.Binding, list []ports.Binding) bool {
+	proto := normalizeProtocolName(string(target.Protocol))
+	for _, item := range list {
+		if item.Port == target.Port && normalizeProtocolName(string(item.Protocol)) == proto && sameBindScope(target.IP, item.IP) {
+			return true
+		}
+	}
+	return false
+}
+
+func sameBindScope(a, b string) bool {
+	a = strings.TrimSpace(a)
+	b = strings.TrimSpace(b)
+	if a == "" || b == "" || a == b {
+		return true
+	}
+	ipA, ipB := net.ParseIP(a), net.ParseIP(b)
+	if ipA != nil && ipB != nil {
+		if ipA.Equal(ipB) {
+			return true
+		}
+		if ipA.IsUnspecified() && ipB.IsUnspecified() {
+			return true
+		}
+	}
+	return false
 }
 
 func portDeploymentError(err error) *deploymentError {
