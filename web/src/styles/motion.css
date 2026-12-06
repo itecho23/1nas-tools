@@ -186,6 +186,7 @@
   box-shadow: none;
   backdrop-filter: var(--material-blur);
   -webkit-backdrop-filter: var(--material-blur);
+  animation: enter-drop 320ms var(--ease-apple) backwards;
 }
 
 .topbar-clock {
@@ -521,6 +522,7 @@
     transform: none;
   }
 
+  .casa-topbar,
   .is-entering > *,
   .stagger-in,
   .stagger-fade,

@@ -11,7 +11,7 @@
  *
  * 与亮/暗主题完全兼容：徽章使用主题 token 派生颜色，并带上同心圆角与内描边。
  */
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { catalogIconUrl, instanceIconUrl } from "@/api/client";
 
 const props = withDefaults(
@@ -81,6 +81,8 @@ const sources = computed<string[]>(() => {
 
 const attempt = ref(0);
 const failed = ref(false);
+const loaded = ref(false);
+const imgRef = ref<HTMLImageElement | null>(null);
 
 const resolvedSources = computed(() => {
   const list = [...sources.value];
@@ -99,11 +101,34 @@ watch(
 
 const current = computed(() => resolvedSources.value[Math.min(attempt.value, resolvedSources.value.length - 1)] ?? "");
 
+function syncCachedLoaded() {
+  const el = imgRef.value;
+  if (el && el.complete && el.naturalWidth > 0) {
+    loaded.value = true;
+  }
+}
+
+watch(
+  current,
+  () => {
+    loaded.value = false;
+    void nextTick(syncCachedLoaded);
+  },
+  { immediate: true },
+);
+
+onMounted(syncCachedLoaded);
+
+function handleLoad() {
+  loaded.value = true;
+}
+
 function handleError() {
   if (attempt.value < resolvedSources.value.length - 1) {
     attempt.value += 1;
     return;
   }
+  loaded.value = true;
   failed.value = true;
 }
 
@@ -145,7 +170,9 @@ function openOriginal() {
 <template>
   <img
     v-if="!failed && current"
+    ref="imgRef"
     class="casa-app-icon"
+    :class="{ 'is-loaded': loaded }"
     :src="current"
     :style="boxStyle"
     :alt="alt"
@@ -154,6 +181,7 @@ function openOriginal() {
     draggable="false"
     :tabindex="linkable ? 0 : undefined"
     :role="linkable ? 'button' : undefined"
+    @load="handleLoad"
     @error="handleError"
     @click="openOriginal"
     @keydown.enter="openOriginal"
@@ -179,7 +207,23 @@ function openOriginal() {
   flex: 0 0 auto;
   object-fit: contain;
   filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.22));
-  transition: transform var(--dur-base) var(--ease-apple);
+  opacity: 0;
+  transform: scale(0.94);
+  transition: opacity 220ms var(--ease-out), transform var(--dur-base) var(--ease-apple);
+}
+
+.casa-app-icon.is-loaded,
+.casa-app-icon--badge {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .casa-app-icon {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
 }
 
 .casa-app-icon[role="button"] {

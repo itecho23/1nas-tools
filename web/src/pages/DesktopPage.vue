@@ -141,6 +141,9 @@ const filteredTiles = computed(() => {
   return [...allInstanceTiles.value, ...dockTiles.value].filter((tile) => matchesKeyword(tile, kw));
 });
 const hasVisibleTiles = computed(() => filteredTiles.value.length > 0);
+/** 首次读取实例列表期间展示轻量的毛玻璃图标骨架，避免桌面主区短暂留白。 */
+const isInstancesLoading = computed(() => !keyword.value && hostState.instancesStatus === "idle");
+const skeletonTileCount = computed(() => Math.min(6, Math.max(4, layout.cols)));
 /**
  * 未搜索且网格为空时的提示类型：
  * - install：实例列表已成功读取且确实为空，引导前往 App Store；
@@ -512,8 +515,31 @@ onBeforeUnmount(() => {
           @pointerleave="endDrag"
         >
           <div
+            v-if="isInstancesLoading"
+            class="apps-page apps-page--skeleton"
+            :style="{
+              '--cols': layout.cols,
+              '--rows': layout.rows,
+              '--tile-size': layout.size > 0 ? `${layout.size}px` : undefined,
+              '--tile-row': layout.rowSize > 0 ? `${layout.rowSize}px` : undefined,
+            }"
+            aria-hidden="true"
+          >
+            <div
+              v-for="idx in skeletonTileCount"
+              :key="idx"
+              class="app-tile app-tile--skeleton"
+              :style="{ '--tile-i': idx - 1 }"
+            >
+              <span class="app-tile__icon app-tile__icon--skel" />
+              <span class="app-tile__name-skel" />
+            </div>
+          </div>
+
+          <div
+            v-else
             :key="`apps-${keyword}`"
-            class="apps-track is-entering"
+            class="apps-track"
             :style="{
               '--cols': layout.cols,
               '--rows': layout.rows,
@@ -524,10 +550,11 @@ onBeforeUnmount(() => {
           >
             <div v-for="(group, pageIndex) in pages" :key="pageIndex" class="apps-page" :aria-hidden="pageIndex !== page">
               <button
-                v-for="tile in group"
+                v-for="(tile, tileIndex) in group"
                 :key="tile.key"
                 class="app-tile"
                 :class="`app-tile--${tile.tone}`"
+                :style="{ '--tile-i': Math.min(tileIndex, 12) }"
                 type="button"
                 :title="tileTitle(tile)"
                 :aria-label="tileTitle(tile)"
@@ -590,10 +617,11 @@ onBeforeUnmount(() => {
 
       <nav class="desktop-dock" aria-label="程序坞">
         <button
-          v-for="tile in dockTiles"
+          v-for="(tile, dockIndex) in dockTiles"
           :key="tile.key"
           class="dock-item"
           :class="{ 'is-dimmed': isDockDimmed(tile) }"
+          :style="{ '--dock-i': dockIndex }"
           type="button"
           :aria-label="tile.name"
           @click="openTile(tile)"
