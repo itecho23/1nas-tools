@@ -1,0 +1,66 @@
+id: minio
+name: MinIO
+version: RELEASE.2026-08-04T00-00-00Z
+category: storage
+description: 高性能开源 S3 兼容对象存储服务，内置 Web 管理控制台，支持存储桶管理、权限控制与多客户端备份接入。
+tags: [s3, storage, object-storage, backup]
+source: https://github.com/minio/minio
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 9001
+    prefer: 9001
+    protocol: http
+    bind: lan
+    show: true
+  api:
+    container: 9000
+    prefer: 9000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${STORAGE}/minio"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  MINIO_ROOT_USER:
+    type: string
+    default: minioadmin
+    description: 管理员账号名称（至少 3 位字符）
+  MINIO_ROOT_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 管理员密码（至少 8 位，由面板自动生成，可在实例密钥中查看）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: []
+
+compose: compose.yaml.tmpl

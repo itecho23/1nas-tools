@@ -1,0 +1,57 @@
+id: specter-desktop
+name: Specter Desktop
+version: "2.1.1"
+category: security
+description: 专注硬件钱包与自托管安全的比特币钱包管理面板，支持连接比特币节点、多签金库配置与离线冷签名交易。
+tags: [bitcoin, wallet, multisig, security]
+source: "https://github.com/cryptoadvance/specter-desktop"
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+  - data
+
+ports:
+  web:
+    container: 25441
+    prefer: 25441
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data/.specter
+    type: bind
+    default: "${APPDATA}/specter-desktop"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  SPECTER_DATA_FOLDER:
+    type: string
+    default: /data/.specter
+    description: 容器内钱包配置与节点数据存储路径（通常无需修改）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths:
+  - data
+
+compose: compose.yaml.tmpl

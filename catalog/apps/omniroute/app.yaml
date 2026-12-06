@@ -1,0 +1,73 @@
+id: omniroute
+name: OmniRoute
+version: "3.8.54"
+category: automation
+description: 自托管 AI 模型统一路由网关，通过单一 OpenAI 兼容接口聚合多服务商模型，支持故障切换、Token 压缩与用量控制。
+tags: [ai, llm, gateway, proxy]
+source: "https://github.com/cheaper-inference/OmniRoute"
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 1024
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+  - data
+  - redis
+
+ports:
+  web:
+    container: 20128
+    prefer: 20128
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /app/data
+    type: bind
+    default: "${APPDATA}/omniroute/data"
+    mode: rw
+    required: true
+    create: true
+  redis:
+    target: /data
+    type: bind
+    default: "${APPDATA}/omniroute/redis"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  DATA_DIR:
+    type: string
+    default: /app/data
+    description: 容器内数据存储路径，通常无需修改
+  PORT:
+    type: int
+    default: 20128
+    description: 容器内控制台与 API 监听端口，通常无需修改
+  REDIS_PASSWORD:
+    type: password
+    secret: true
+    generator: hex
+    description: 内置 Redis 密码，由面板自动生成
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+health:
+  type: http
+  port: web
+  path: /healthz
+  timeout: 120s
+
+backup:
+  paths:
+  - data
+
+compose: compose.yaml.tmpl

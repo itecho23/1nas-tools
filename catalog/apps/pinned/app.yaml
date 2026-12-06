@@ -1,0 +1,64 @@
+id: pinned
+name: Pinned
+version: "0.1.12"
+category: productivity
+description: 极简自托管书签管理与家庭服务导航起始页，支持嵌套文件夹归类、快速检索、浏览器导入导出与每日自动备份。
+tags: [bookmarks, dashboard, homelab, startpage]
+source: https://github.com/pinned-cc/pinned
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 64
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 8080
+    prefer: 8080
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/pinned"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  APP_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: Web 登录密码，由面板自动生成（可在实例密钥中查看）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区（用于每日 03:00 自动导出 HTML 备份）
+  BASE_URL:
+    type: string
+    default: ""
+    description: 可选的对外访问地址（如 https://bookmarks.example.com），反向代理部署时建议填写
+  TRUSTED_PROXIES:
+    type: string
+    default: ""
+    description: 可选的受信任反向代理网段（逗号分隔，如 172.16.0.0/12），经反代启用 HTTPS 时填写
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

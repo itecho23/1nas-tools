@@ -1,0 +1,91 @@
+id: anything-llm
+name: AnythingLLM
+version: "1.20.0"
+category: automation
+description: 私有化 AI 对话与知识库工作空间，支持文档 RAG 检索、多工作区隔离与智能体技能，可对接本地或云端大模型。
+tags: [ai, llm, rag, chat]
+source: https://github.com/Mintplex-Labs/anything-llm
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 2048
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [storage, hotdir, outputs]
+
+ports:
+  web:
+    container: 3001
+    prefer: 3001
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  storage:
+    target: /app/server/storage
+    type: bind
+    default: "${APPDATA}/anything-llm/storage"
+    mode: rw
+    required: true
+    create: true
+  hotdir:
+    target: /app/collector/hotdir
+    type: bind
+    default: "${APPDATA}/anything-llm/hotdir"
+    mode: rw
+    required: true
+    create: true
+  outputs:
+    target: /app/collector/outputs
+    type: bind
+    default: "${APPDATA}/anything-llm/outputs"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  SERVER_PORT:
+    type: int
+    default: 3001
+    description: 容器内后端服务监听端口（一般保持默认 3001）
+  STORAGE_DIR:
+    type: string
+    default: /app/server/storage
+    description: 容器内持久化数据存储路径（需与 storage 挂载目录一致）
+  DISABLE_TELEMETRY:
+    type: bool
+    default: true
+    description: 是否关闭匿名使用遥测数据上报
+  JWT_SECRET:
+    type: password
+    secret: true
+    generator: hex
+    description: 登录会话 JWT 签名密钥（由面板自动生成）
+  SIG_KEY:
+    type: password
+    secret: true
+    generator: hex
+    description: 内部敏感数据加密密钥（由面板自动生成）
+  SIG_SALT:
+    type: password
+    secret: true
+    generator: hex
+    description: 内部加密盐值（由面板自动生成）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths: [storage, outputs]
+
+compose: compose.yaml.tmpl

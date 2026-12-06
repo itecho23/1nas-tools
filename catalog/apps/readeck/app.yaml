@@ -1,0 +1,72 @@
+id: readeck
+name: Readeck
+version: "0.23.6"
+category: productivity
+description: 简洁的自托管稍后阅读与书签管理工具，自动提取网页正文，支持高亮批注、标签整理与 RSS 订阅。
+tags: [bookmarks, reading, rss, productivity]
+source: https://codeberg.org/readeck/readeck
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 8000
+    prefer: 8000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /readeck
+    type: bind
+    default: "${APPDATA}/readeck"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  READECK_LOG_LEVEL:
+    type: string
+    default: info
+    description: 日志级别（debug、info、warn、error）
+  READECK_SERVER_HOST:
+    type: string
+    default: "0.0.0.0"
+    description: 容器内服务监听地址（通常保持 0.0.0.0）
+  READECK_SERVER_PORT:
+    type: int
+    default: 8000
+    description: 容器内服务监听端口（通常保持 8000 不变）
+  READECK_LOG_FORMAT:
+    type: string
+    default: text
+    description: 日志输出格式（text 或 json）
+  READECK_SECRET_KEY:
+    type: password
+    secret: true
+    generator: hex
+    description: 应用加密密钥，由面板自动生成（生成后请勿随意更改）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

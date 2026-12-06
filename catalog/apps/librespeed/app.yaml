@@ -1,0 +1,63 @@
+id: librespeed
+name: LibreSpeed
+version: "6.3.1"
+category: network
+description: 开源无追踪的自托管网络测速工具，在浏览器中即可测试局域网或宽带的下载、上传速率、延迟与抖动。
+tags: [speedtest, network, benchmark, tools]
+source: https://github.com/librespeed/speedtest
+license: LGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64, arm]
+min_memory_mb: 128
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 8080
+    prefer: 8080
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /database
+    type: bind
+    default: "${APPDATA}/librespeed"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  MODE:
+    type: string
+    default: standalone
+    description: 运行模式（standalone 独立测速，或 frontend、backend、dual）
+  TITLE:
+    type: string
+    default: LibreSpeed
+    description: 测速页面显示的站点标题
+  TELEMETRY:
+    type: bool
+    default: false
+    description: 是否将历史测速记录保存到本地 SQLite 数据库
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 90s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

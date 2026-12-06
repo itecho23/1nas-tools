@@ -1,0 +1,90 @@
+id: hermitstash
+name: HermitStash
+version: "1.16.2"
+category: security
+description: 采用后量子加密的自托管安全文件分享工具，支持阅后即焚与限时下载链接，接收方无需注册即可取件。
+tags: [files, sharing, encryption, security]
+source: "https://github.com/dotCooCoo/hermitstash"
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+  - data
+  - uploads
+  - custom
+
+ports:
+  web:
+    container: 3000
+    prefer: 3000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /app/data
+    type: bind
+    default: "${APPDATA}/hermitstash/data"
+    mode: rw
+    required: true
+    create: true
+  uploads:
+    target: /app/uploads
+    type: bind
+    default: "${APPDATA}/hermitstash/uploads"
+    mode: rw
+    required: true
+    create: true
+  custom:
+    target: /app/public/img/custom
+    type: bind
+    default: "${APPDATA}/hermitstash/custom"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+    description: 运行进程的用户 UID
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+    description: 运行进程的用户组 GID
+  UMASK:
+    type: string
+    default: "022"
+    description: 新建文件权限掩码（默认 022）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+  NODE_ENV:
+    type: string
+    default: production
+    description: Node.js 运行模式（生产环境保持 production）
+  EMAIL_VERIFICATION:
+    type: bool
+    default: false
+    description: 是否启用邮箱验证（未配置邮件服务时保持关闭）
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths:
+  - data
+  - custom
+
+compose: compose.yaml.tmpl

@@ -1,0 +1,58 @@
+id: zen
+name: Zen
+version: "2.0.0"
+category: productivity
+description: 极简高速的自托管 Markdown 笔记应用，基于本地 SQLite 存储，支持标签整理、专注视图、全文搜索与图片管理。
+tags: [notes, markdown, productivity, knowledge-base]
+source: https://github.com/sheshbabu/zen
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 128
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data, images]
+
+ports:
+  web:
+    container: 8080
+    prefer: 8080
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/zen/data"
+    mode: rw
+    required: true
+    create: true
+  images:
+    target: /images
+    type: bind
+    default: "${APPDATA}/zen/images"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [data, images]
+
+compose: compose.yaml.tmpl

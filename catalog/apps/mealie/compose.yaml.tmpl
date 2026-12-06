@@ -1,0 +1,28 @@
+# Mealie 部署模板（ghcr.io/mealie-recipes/mealie:v3.32.0）。
+# 仅允许 docs/product/v1-solution-design.md §4.1 中的白名单变量：
+# INSTANCE_ID / INSTANCE_NAME / APP_ID / APP_VERSION / APPDATA / DATA_ROOT
+# STORAGE / HOST_UID / HOST_GID / TZ / PORT:<name> / MOUNT:<name> /
+# SECRET:<name> / ENV:<name> / HOST_IP / LAN_IP（渲染时以花括号包裹）。
+services:
+  mealie:
+    image: ghcr.io/mealie-recipes/mealie:v3.32.0
+    container_name: ${INSTANCE_NAME}
+    restart: unless-stopped
+    environment:
+      - ALLOW_SIGNUP=${ENV:ALLOW_SIGNUP}
+      - BASE_URL=${ENV:BASE_URL}
+      - PUID=${HOST_UID}
+      - PGID=${HOST_GID}
+      - TZ=${ENV:TZ}
+    ports:
+      - "${HOST_IP}:${PORT:web}:9000/tcp"
+    volumes:
+      - "${MOUNT:data}:/app/data:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s

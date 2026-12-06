@@ -1,0 +1,64 @@
+id: excalidraw
+name: Excalidraw
+version: "1.0.3"
+category: productivity
+description: 手绘风格的虚拟白板工具，适合绘制架构图、原型线框与头脑风暴，此自托管版本支持多画板与 SQLite 持久化。
+tags: [whiteboard, diagrams, drawing, productivity]
+source: https://github.com/ozencb/excalidraw-persist
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+    - data
+
+ports:
+  web:
+    container: 80
+    prefer: 8084
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /app/data
+    type: bind
+    default: "${APPDATA}/excalidraw"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PORT:
+    type: int
+    default: 4000
+    description: 容器内后端 API 监听端口，一般保持默认即可
+  NODE_ENV:
+    type: string
+    default: production
+  DB_PATH:
+    type: string
+    default: /app/data/database.sqlite
+    description: SQLite 数据库文件路径
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths:
+    - data
+
+compose: compose.yaml.tmpl

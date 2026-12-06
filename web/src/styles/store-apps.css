@@ -282,7 +282,8 @@
 .wizard-alert--danger strong { color: var(--aw-danger-border); }
 
 .wizard-port-list,
-.wizard-mount-list {
+.wizard-mount-list,
+.wizard-env-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -290,7 +291,8 @@
 }
 
 .wizard-port-row,
-.wizard-mount-row {
+.wizard-mount-row,
+.wizard-env-row {
   display: flex;
   align-items: center;
   gap: 14px;
@@ -300,8 +302,14 @@
   padding: 10px 12px;
 }
 
+.wizard-env-row.is-missing {
+  border-color: rgb(var(--red-rgb) / 0.45);
+  background: rgb(var(--red-rgb) / 0.06);
+}
+
 .wizard-port-row > div,
-.wizard-mount-row > div {
+.wizard-mount-row > div,
+.wizard-env-row > div {
   display: flex;
   min-width: 160px;
   flex: 1;
@@ -310,20 +318,38 @@
 }
 
 .wizard-port-row strong,
-.wizard-mount-row strong {
+.wizard-mount-row strong,
+.wizard-env-row strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   color: var(--on-glass);
   font-size: 12px;
   font-weight: 500;
 }
 
+.wizard-required-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: rgb(var(--red-rgb) / 0.16);
+  color: var(--danger-text);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
 .wizard-port-row span,
-.wizard-mount-row span {
+.wizard-mount-row span,
+.wizard-env-row span {
   color: var(--on-glass-3);
   font-size: 10.5px;
 }
 
 .wizard-port-row .n-input,
-.wizard-mount-row .n-input {
+.wizard-mount-row .n-input,
+.wizard-env-row .n-input {
   width: 200px;
   flex: 0 0 auto;
 }

@@ -1,0 +1,81 @@
+id: pigallery2
+name: PiGallery2
+version: "3.8.0"
+category: media
+description: 轻量高速的自托管照片与视频相册，直接按现有目录结构呈现画廊，支持缩略图生成、地图位置、元数据检索与加密分享。
+tags: [photos, gallery, media, videos]
+source: https://github.com/bpatrik/pigallery2
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config, db, cache, photos]
+
+ports:
+  web:
+    container: 80
+    prefer: 8280
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /app/data/config
+    type: bind
+    default: "${APPDATA}/pigallery2/config"
+    mode: rw
+    required: true
+    create: true
+  db:
+    target: /app/data/db
+    type: bind
+    default: "${APPDATA}/pigallery2/db"
+    mode: rw
+    required: true
+    create: true
+  cache:
+    target: /app/data/tmp
+    type: bind
+    default: "${APPDATA}/pigallery2/cache"
+    mode: rw
+    required: true
+    create: true
+  photos:
+    target: /app/data/images
+    type: bind
+    default: "${STORAGE}/photos"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  NODE_ENV:
+    type: string
+    default: production
+    description: 运行环境模式，通常保持 production
+  ADMIN_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 默认管理员（admin）登录密码，由面板自动生成（可在实例密钥中查看）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths: [config, db]
+
+compose: compose.yaml.tmpl

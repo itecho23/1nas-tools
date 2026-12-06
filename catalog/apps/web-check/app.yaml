@@ -1,0 +1,51 @@
+id: web-check
+name: Web-Check
+version: "2.4.7"
+category: network
+description: 一站式网站安全与网络诊断面板，支持检测 SSL 证书、DNS、HTTP 响应头、WHOIS 及技术栈等三十余项指标。
+tags: [network, security, dns, ssl, osint]
+source: https://github.com/Lissy93/web-check
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 3000
+    prefer: 3000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /1nas-data
+    type: bind
+    default: "${APPDATA}/web-check"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: []
+
+compose: compose.yaml.tmpl

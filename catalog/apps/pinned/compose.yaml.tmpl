@@ -1,0 +1,28 @@
+# Pinned 部署模板（ghcr.io/pinned-cc/pinned:0.1.12）。
+# 仅允许 docs/product/v1-solution-design.md §4.1 中的白名单变量：
+# INSTANCE_ID / INSTANCE_NAME / APP_ID / APP_VERSION / APPDATA / DATA_ROOT
+# STORAGE / HOST_UID / HOST_GID / TZ / PORT:<name> / MOUNT:<name> /
+# SECRET:<name> / ENV:<name> / HOST_IP / LAN_IP（渲染时以花括号包裹）。
+services:
+  pinned:
+    image: ghcr.io/pinned-cc/pinned:0.1.12
+    container_name: ${INSTANCE_NAME}
+    restart: unless-stopped
+    user: "${HOST_UID}:${HOST_GID}"
+    environment:
+      - APP_PASSWORD=${SECRET:APP_PASSWORD}
+      - TZ=${ENV:TZ}
+      - BASE_URL=
+      - TRUSTED_PROXIES=
+    ports:
+      - "${HOST_IP}:${PORT:web}:8080/tcp"
+    volumes:
+      - "${MOUNT:data}:/data:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s

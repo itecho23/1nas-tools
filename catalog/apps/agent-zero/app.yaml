@@ -1,0 +1,54 @@
+id: agent-zero
+name: Agent Zero
+version: "2.16"
+category: automation
+description: 自托管自主 AI 智能体框架，内置 Linux 工具执行环境与网页控制台，可接入多种大模型完成自动化任务。
+tags: [ai, agent, llm, automation]
+source: https://github.com/agent0ai/agent-zero
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 2048
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 80
+    prefer: 8085
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /a0/usr
+    type: bind
+    default: "${APPDATA}/agent-zero"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  ALLOWED_ORIGINS:
+    type: string
+    default: "*"
+    description: 允许跨域访问的来源地址（逗号分隔），* 表示允许全部来源
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

@@ -1,0 +1,77 @@
+id: jotty
+name: Jotty
+version: "1.30.0"
+category: productivity
+description: 轻量级自托管笔记与待办清单应用，基于本地 Markdown 文件存储，支持富文本编辑、看板进度、PGP 加密与多用户分享。
+tags: [notes, checklists, markdown, tasks, productivity]
+source: https://github.com/fccview/jotty
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data, config, cache]
+
+ports:
+  web:
+    container: 3000
+    prefer: 3000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /app/data
+    type: bind
+    default: "${APPDATA}/jotty/data"
+    mode: rw
+    required: true
+    create: true
+  config:
+    target: /app/config
+    type: bind
+    default: "${APPDATA}/jotty/config"
+    mode: rw
+    required: true
+    create: true
+  cache:
+    target: /app/.next/cache
+    type: bind
+    default: "${APPDATA}/jotty/cache"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+    description: 容器内运行进程的用户 ID，用于匹配挂载目录权限
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+    description: 容器内运行进程的用户组 ID
+  NODE_ENV:
+    type: string
+    default: production
+    description: Node.js 运行环境模式
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /api/health
+  timeout: 120s
+
+backup:
+  paths: [data, config]
+
+compose: compose.yaml.tmpl

@@ -1,0 +1,50 @@
+id: vert
+name: VERT
+version: 0.0.0-67cc0ecfcc81
+category: tools
+description: 基于 WebAssembly 的本地文件格式转换工具，支持 250 多种图片、音频、文档与视频在浏览器端本地转换，无需上传云端。
+tags: [converter, files, wasm, privacy, tools]
+source: https://vert.sh
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 64
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 80
+    prefer: 8095
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /1nas-data
+    type: bind
+    default: "${APPDATA}/vert"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 60s
+
+backup:
+  paths: []
+
+compose: compose.yaml.tmpl

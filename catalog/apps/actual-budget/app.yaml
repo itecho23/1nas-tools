@@ -1,0 +1,50 @@
+id: actual-budget
+name: Actual Budget
+version: "26.12.0"
+category: home
+description: 本地优先的开源个人与家庭记账工具，采用信封预算法，支持多币种账本、端到端加密与多设备同步。
+tags: [finance, budget, accounting, sync]
+source: https://github.com/actualbudget/actual
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 5006
+    prefer: 5006
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/actual-budget"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

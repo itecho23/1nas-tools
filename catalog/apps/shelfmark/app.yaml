@@ -1,0 +1,73 @@
+id: shelfmark
+name: Shelfmark
+version: "1.8.0"
+category: media
+description: 自托管电子书与有声书搜索下载工具，支持聚合元数据检索与队列管理，可直接导入 Calibre-Web 或 Audiobookshelf 书库。
+tags: [ebooks, audiobooks, downloads, books]
+source: "https://github.com/calibrain/shelfmark"
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+  - config
+  - books
+
+ports:
+  web:
+    container: 8084
+    prefer: 8084
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /config
+    type: bind
+    default: "${APPDATA}/shelfmark"
+    mode: rw
+    required: true
+    create: true
+  books:
+    target: /books
+    type: bind
+    default: "${STORAGE}/books"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+    description: 容器运行用户 UID，用于匹配宿主机书库目录权限
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+    description: 容器运行用户组 GID，用于匹配宿主机书库目录权限
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+  FLASK_PORT:
+    type: int
+    default: 8084
+    description: 容器内 Web 服务监听端口（通常无需修改）
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths:
+  - config
+
+compose: compose.yaml.tmpl

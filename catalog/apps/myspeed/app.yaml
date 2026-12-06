@@ -1,0 +1,51 @@
+id: myspeed
+name: MySpeed
+version: "1.0.9"
+category: monitoring
+description: 自托管宽带测速与趋势分析面板，支持按 Cron 定时自动测速，记录下载、上传与延迟历史并提供告警通知和图表统计。
+tags: [speedtest, network, monitoring, bandwidth]
+source: https://github.com/gnmyt/myspeed
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64, arm]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 5216
+    prefer: 5216
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /myspeed/data
+    type: bind
+    default: "${APPDATA}/myspeed"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

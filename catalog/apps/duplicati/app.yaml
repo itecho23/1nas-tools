@@ -1,0 +1,80 @@
+id: duplicati
+name: Duplicati
+version: "2.4.1"
+category: storage
+description: 开源增量加密备份客户端，支持 AES-256 加密、数据去重与定时策略，可备份至本地、SFTP、WebDAV 及各类云存储。
+tags: [backup, encryption, storage, sync]
+source: https://github.com/duplicati/duplicati
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config, backups, source]
+
+ports:
+  web:
+    container: 8200
+    prefer: 8200
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /config
+    type: bind
+    default: "${APPDATA}/duplicati"
+    mode: rw
+    required: true
+    create: true
+  backups:
+    target: /backups
+    type: bind
+    default: "${STORAGE}/backups/duplicati"
+    mode: rw
+    required: true
+    create: true
+  source:
+    target: /source
+    type: bind
+    default: "${STORAGE}"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+  TZ:
+    type: string
+    default: Asia/Shanghai
+  SETTINGS_ENCRYPTION_KEY:
+    type: password
+    secret: true
+    generator: password
+    description: 配置数据库加密密钥（首次启动必填，已自动生成，请妥善保存用于恢复配置）
+  DUPLICATI__WEBSERVICE_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: Web UI 登录密码（已自动生成，可在实例详情密钥中查看）
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [config]
+
+compose: compose.yaml.tmpl

@@ -1,0 +1,54 @@
+# Nextcloud 部署模板（nextcloud:34.0.6）。
+# 仅允许 docs/product/v1-solution-design.md §4.1 中的白名单变量：
+# INSTANCE_ID / INSTANCE_NAME / APP_ID / APP_VERSION / APPDATA / DATA_ROOT
+# STORAGE / HOST_UID / HOST_GID / TZ / PORT:<name> / MOUNT:<name> /
+# SECRET:<name> / ENV:<name> / HOST_IP / LAN_IP（渲染时以花括号包裹）。
+services:
+  nextcloud:
+    image: nextcloud:34.0.6
+    container_name: ${INSTANCE_NAME}
+    restart: unless-stopped
+    environment:
+      - MYSQL_HOST=${ENV:MYSQL_HOST}
+      - MYSQL_DATABASE=${ENV:MYSQL_DATABASE}
+      - MYSQL_USER=${ENV:MYSQL_USER}
+      - MYSQL_PASSWORD=${SECRET:MYSQL_PASSWORD}
+      - NEXTCLOUD_ADMIN_USER=${ENV:NEXTCLOUD_ADMIN_USER}
+      - NEXTCLOUD_ADMIN_PASSWORD=${SECRET:NEXTCLOUD_ADMIN_PASSWORD}
+      - NEXTCLOUD_TRUSTED_DOMAINS=${ENV:NEXTCLOUD_TRUSTED_DOMAINS}
+      - TZ=${ENV:TZ}
+    ports:
+      - "${HOST_IP}:${PORT:web}:80/tcp"
+    volumes:
+      - "${MOUNT:html}:/var/www/html:rw"
+      - "${MOUNT:data}:/var/www/html/data:rw"
+    depends_on:
+      nextcloud-db:
+        condition: service_started
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+  nextcloud-db:
+    image: mariadb:10.11
+    container_name: ${INSTANCE_NAME}-db
+    restart: unless-stopped
+    environment:
+      - MYSQL_DATABASE=nextcloud
+      - MYSQL_USER=nextcloud
+      - MYSQL_PASSWORD=${SECRET:MYSQL_PASSWORD}
+      - MYSQL_ROOT_PASSWORD=${SECRET:MYSQL_ROOT_PASSWORD}
+    volumes:
+      - "${MOUNT:db}:/var/lib/mysql:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s

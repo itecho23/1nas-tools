@@ -442,6 +442,7 @@ func (s *Server) routes() http.Handler {
 	mux.Handle("GET /api/v1/instances/{id}/icon", s.requireAuth(http.HandlerFunc(s.handleInstanceIcon)))
 	mux.Handle("GET /api/v1/instances/{id}/config", s.requireAuth(http.HandlerFunc(s.handleInstanceConfig)))
 	mux.Handle("PUT /api/v1/instances/{id}/config", s.requireAuth(s.requireCSRF(http.HandlerFunc(s.handleInstanceConfigUpdate))))
+	mux.Handle("POST /api/v1/instances/{id}/secrets/reveal", s.requireAuth(s.requireCSRF(http.HandlerFunc(s.handleInstanceSecretsReveal))))
 	mux.Handle("PATCH /api/v1/instances/{id}/external", s.requireAuth(s.requireCSRF(http.HandlerFunc(s.handleExternalInstancePatch))))
 	mux.Handle("GET /api/v1/settings", s.requireAuth(http.HandlerFunc(s.handleSettingsGet)))
 	mux.Handle("PATCH /api/v1/settings", s.requireAuth(s.requireCSRF(http.HandlerFunc(s.handleSettingsPatch))))

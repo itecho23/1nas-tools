@@ -1,0 +1,87 @@
+id: archivebox
+name: ArchiveBox
+version: "0.0.0-f63170551ec4"
+category: storage
+description: 自托管网页归档与离线备份工具，支持将书签和网页保存为 HTML、PDF、截图与文本快照，防止链接失效。
+tags: [archive, bookmarks, backup, web]
+source: https://github.com/ArchiveBox/ArchiveBox
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 1024
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 5797
+    prefer: 5797
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/archivebox"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+    description: 运行用户 UID，确保归档文件权限与宿主机一致
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+    description: 运行用户组 GID
+  BASE_URL:
+    type: string
+    default: "http://${LAN_IP}:${PORT:web}"
+    description: 对外访问地址，用于生成页面链接与安全校验
+  ALLOWED_HOSTS:
+    type: string
+    default: "*"
+    description: 允许访问的主机名列表（逗号分隔），* 表示允许任意主机
+  ADMIN_USERNAME:
+    type: string
+    default: admin
+    description: 首次启动自动创建的管理员用户名
+  ADMIN_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 首次启动自动创建的管理员密码（可在实例密钥中查看）
+  PUBLIC_INDEX:
+    type: bool
+    default: true
+    description: 是否允许未登录访客浏览归档索引列表
+  PUBLIC_SNAPSHOTS:
+    type: bool
+    default: true
+    description: 是否允许未登录访客查看已归档快照内容
+  PUBLIC_ADD_VIEW:
+    type: bool
+    default: false
+    description: 是否允许未登录访客直接提交新的归档链接
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

@@ -1,0 +1,64 @@
+id: jupyterlab
+name: JupyterLab
+version: 0.0.0-1db47ab37567
+category: tools
+description: 基于浏览器的交互式 JupyterLab 开发环境，支持 Python Notebook、在线终端与代码编辑，适合数据分析与实验。
+tags: [jupyter, python, notebook, development]
+source: https://jupyter.org/
+license: BSD-3-Clause
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [work]
+
+ports:
+  web:
+    container: 8888
+    prefer: 8888
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  work:
+    target: /home/jovyan/work
+    type: bind
+    default: "${APPDATA}/jupyterlab"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  JUPYTER_ENABLE_LAB:
+    type: string
+    default: "yes"
+    description: 启用新版 JupyterLab 工作区界面
+  JUPYTER_TOKEN:
+    type: password
+    secret: true
+    generator: password
+    description: 登录访问令牌，部署后可在实例详情的「密钥」中查看
+  JUPYTER_ALLOW_INSECURE_WRITES:
+    type: bool
+    default: false
+    description: 是否允许向非常规权限目录写入运行时文件
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /api
+  timeout: 120s
+
+backup:
+  paths: [work]
+
+compose: compose.yaml.tmpl

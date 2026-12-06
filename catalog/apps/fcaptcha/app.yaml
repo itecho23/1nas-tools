@@ -1,0 +1,66 @@
+id: fcaptcha
+name: FCaptcha
+version: "1.52.0"
+category: security
+description: 自托管开源人机验证服务，结合工作量证明与行为信号拦截机器人，提供兼容 Turnstile 与 reCAPTCHA 的接口。
+tags: [captcha, security, anti-bot, api]
+source: https://github.com/WebDecoy/FCaptcha
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 128
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+    - data
+
+ports:
+  web:
+    container: 3000
+    prefer: 3000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /1nas-data
+    type: bind
+    default: "${APPDATA}/fcaptcha"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  FCAPTCHA_SECRET:
+    type: password
+    secret: true
+    generator: hex
+    description: 令牌签名密钥，用于签发验证码挑战令牌（自动生成，至少 32 字符）
+  FCAPTCHA_VERIFY_SECRET:
+    type: password
+    secret: true
+    generator: hex
+    description: 服务端校验密钥，供业务后端调用 siteverify 接口验证令牌时使用
+  FCAPTCHA_ALLOWED_HOSTNAMES:
+    type: string
+    default: ""
+    description: 允许加载验证码组件的域名列表（英文逗号分隔）；留空表示不限制
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /health
+  timeout: 60s
+
+backup:
+  paths: []
+
+compose: compose.yaml.tmpl

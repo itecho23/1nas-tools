@@ -1,0 +1,28 @@
+# Grafana 部署模板（grafana/grafana:13.3.2）。
+# 仅允许 docs/product/v1-solution-design.md §4.1 中的白名单变量：
+# INSTANCE_ID / INSTANCE_NAME / APP_ID / APP_VERSION / APPDATA / DATA_ROOT
+# STORAGE / HOST_UID / HOST_GID / TZ / PORT:<name> / MOUNT:<name> /
+# SECRET:<name> / ENV:<name> / HOST_IP / LAN_IP（渲染时以花括号包裹）。
+services:
+  grafana:
+    image: grafana/grafana:13.3.2
+    container_name: ${INSTANCE_NAME}
+    restart: unless-stopped
+    user: "${HOST_UID}:${HOST_GID}"
+    environment:
+      - GF_SECURITY_ADMIN_USER=${ENV:GF_SECURITY_ADMIN_USER}
+      - GF_SECURITY_ADMIN_PASSWORD=${SECRET:GF_SECURITY_ADMIN_PASSWORD}
+      - GF_USERS_ALLOW_SIGN_UP=${ENV:GF_USERS_ALLOW_SIGN_UP}
+      - TZ=${ENV:TZ}
+    ports:
+      - "${HOST_IP}:${PORT:web}:3000/tcp"
+    volumes:
+      - "${MOUNT:data}:/var/lib/grafana:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s

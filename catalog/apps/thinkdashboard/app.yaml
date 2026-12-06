@@ -1,0 +1,50 @@
+id: thinkdashboard
+name: ThinkDashboard
+version: "0.7.6"
+category: productivity
+description: 基于 Go 的极简自托管书签导航页，支持键盘快捷键直达、分类搜索、多页面管理与自定义深浅配色主题。
+tags: [dashboard, bookmarks, startpage, productivity]
+source: https://github.com/MatiasDesuu/ThinkDashboard
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 128
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 8080
+    prefer: 8080
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /app/data
+    type: bind
+    default: "${APPDATA}/thinkdashboard"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 60s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

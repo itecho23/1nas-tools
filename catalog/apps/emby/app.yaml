@@ -1,0 +1,63 @@
+id: emby
+name: Emby
+version: "4.10.3"
+category: media
+description: 全功能家庭媒体中心，自动刮削电影、剧集、音乐与相册元数据，支持多端串流播放、直播电视与视频转码。
+tags: [media, streaming, movies, tv]
+source: https://emby.media/
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 1024
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config, media]
+
+ports:
+  web:
+    container: 8096
+    prefer: 8096
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /config
+    type: bind
+    default: "${APPDATA}/emby"
+    mode: rw
+    required: true
+    create: true
+  media:
+    target: /media
+    type: bind
+    default: "${STORAGE}/media"
+    mode: rw
+    required: true
+    create: true
+    hardlink_group: media
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [config]
+
+compose: compose.yaml.tmpl

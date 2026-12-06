@@ -1,0 +1,86 @@
+id: zoraxy
+name: Zoraxy
+version: "3.3.5"
+category: network
+description: Go 编写的可视化 HTTP/HTTPS 反向代理管理器，支持自动签发续期 SSL 证书、流量路由、TCP/UDP 转发与访问控制。
+tags: [proxy, reverse-proxy, ssl, network]
+source: https://github.com/tobychui/zoraxy
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config, plugin]
+
+ports:
+  web:
+    container: 8000
+    prefer: 8000
+    protocol: http
+    bind: lan
+    show: true
+  http:
+    container: 80
+    prefer: 8080
+    protocol: http
+    bind: lan
+    show: false
+  https:
+    container: 443
+    prefer: 8443
+    protocol: https
+    bind: lan
+    show: false
+
+mounts:
+  config:
+    target: /opt/zoraxy/config
+    type: bind
+    default: "${APPDATA}/zoraxy/config"
+    mode: rw
+    required: true
+    create: true
+  plugin:
+    target: /opt/zoraxy/plugin
+    type: bind
+    default: "${APPDATA}/zoraxy/plugin"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  FASTGEOIP:
+    type: bool
+    default: false
+    description: 启用高速内存 GeoIP 查询（需额外约 1GB 内存，低配设备建议关闭）
+  ZEROTIER:
+    type: bool
+    default: false
+    description: 启用内置 ZeroTier 客户端（需额外宿主机网络权限，默认关闭）
+  DOCKER:
+    type: bool
+    default: false
+    description: 启用 Docker 容器自动发现（需挂载 Docker socket，默认关闭以保障安全）
+  NOAUTH:
+    type: bool
+    default: false
+    description: 禁用管理界面身份验证（切勿在公网或不可信网络环境中开启）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [config, plugin]
+
+compose: compose.yaml.tmpl

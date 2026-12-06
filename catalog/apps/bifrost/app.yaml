@@ -1,0 +1,50 @@
+id: bifrost
+name: Bifrost
+version: "2.8.0"
+category: automation
+description: 高性能自托管 AI 模型网关，提供统一 OpenAI 兼容接口与网页控制台，支持多服务商路由、负载均衡、故障转移与缓存。
+tags: [ai, llm, gateway, proxy]
+source: https://github.com/maximhq/bifrost
+license: Apache-2.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 8080
+    prefer: 8080
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /app/data
+    type: bind
+    default: "${APPDATA}/bifrost"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

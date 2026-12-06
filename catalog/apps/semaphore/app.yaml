@@ -1,0 +1,91 @@
+id: semaphore
+name: Semaphore UI
+version: "2.20.24"
+category: automation
+description: 开源基础设施自动化 Web 平台，支持管理并调度 Ansible、Terraform 与 OpenTofu 任务，提供加密凭证库与实时执行日志。
+tags: [ansible, terraform, automation, devops]
+source: "https://github.com/semaphoreui/semaphore"
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+  - config
+  - db
+  - repos
+
+ports:
+  web:
+    container: 3000
+    prefer: 3000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /etc/semaphore
+    type: bind
+    default: "${APPDATA}/semaphore/config"
+    mode: rw
+    required: true
+    create: true
+  db:
+    target: /var/lib/semaphore
+    type: bind
+    default: "${APPDATA}/semaphore/db"
+    mode: rw
+    required: true
+    create: true
+  repos:
+    target: /tmp/semaphore
+    type: bind
+    default: "${APPDATA}/semaphore/repos"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  SEMAPHORE_DB_DIALECT:
+    type: string
+    default: sqlite
+    description: 数据库类型，默认使用内置 sqlite，无需额外部署数据库
+  SEMAPHORE_ADMIN:
+    type: string
+    default: admin
+    description: 初始管理员用户名（仅首次初始化时生效）
+  SEMAPHORE_ADMIN_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 初始管理员密码，由面板自动生成，可在实例密钥中查看
+  SEMAPHORE_ADMIN_NAME:
+    type: string
+    default: Admin
+    description: 初始管理员显示名称
+  SEMAPHORE_ADMIN_EMAIL:
+    type: string
+    default: admin@localhost
+    description: 初始管理员邮箱
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths:
+  - config
+  - db
+
+compose: compose.yaml.tmpl

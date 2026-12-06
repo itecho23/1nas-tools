@@ -1,0 +1,62 @@
+id: trilium-notes
+name: Trilium Notes
+version: "0.108.0"
+category: productivity
+description: 面向个人知识库的树形层次笔记应用（TriliumNext），支持富文本、代码笔记、白板画布、笔记克隆与全文检索。
+tags: [notes, knowledge-base, wiki, productivity]
+source: https://github.com/TriliumNext/Trilium
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64, arm]
+min_memory_mb: 512
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 8080
+    prefer: 8080
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /home/node/trilium-data
+    type: bind
+    default: "${APPDATA}/trilium-notes"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TRILIUM_DATA_DIR:
+    type: string
+    default: /home/node/trilium-data
+    description: 容器内笔记数据目录路径（保持默认即可）
+  USER_UID:
+    type: int
+    default: "${HOST_UID}"
+    description: 运行进程的用户 UID，用于匹配宿主机目录权限
+  USER_GID:
+    type: int
+    default: "${HOST_GID}"
+    description: 运行进程的用户组 GID，用于匹配宿主机目录权限
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /api/health-check
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

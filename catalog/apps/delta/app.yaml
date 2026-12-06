@@ -1,0 +1,62 @@
+id: delta
+name: Delta
+version: "1.6.0"
+category: home
+description: 自托管个人财务看板，通过 Plaid 同步银行与投资账户，追踪支出、预算与净资产，并提供 MCP 接口供 AI 代理访问。
+tags: [finance, budget, plaid, mcp]
+source: https://github.com/zeapsu/Delta
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 3000
+    prefer: 3000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/delta"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  DELTA_URL:
+    type: string
+    default: "http://${LAN_IP}:${PORT:web}"
+    description: 对外访问地址，用于生成 MCP 客户端配置与外部访问链接
+  DELTA_ALLOWED_NETWORKS:
+    type: string
+    default: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10"
+    description: 允许访问 API 与 MCP 的 CIDR 网段列表（逗号分隔，默认允许局域网、Docker 与 Tailscale 内网）
+  DELTA_UPDATE_CHECK:
+    type: string
+    default: "off"
+    description: 是否启用应用内上游更新检查（on 或 off，建议保持关闭）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

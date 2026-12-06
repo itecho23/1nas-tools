@@ -1,0 +1,106 @@
+id: fireshare
+name: Fireshare
+version: "1.9.0-lite"
+category: media
+description: 自托管视频与图片分享平台，支持自动扫描媒体库、生成缩略图并通过专属短链分享游戏剪辑与视频。
+tags: [media, video, sharing, clips]
+source: https://github.com/ShaneIsrael/fireshare
+license: GPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+    - db
+    - processed
+    - videos
+    - images
+
+ports:
+  web:
+    container: 80
+    prefer: 8085
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  db:
+    target: /data
+    type: bind
+    default: "${APPDATA}/fireshare/db"
+    mode: rw
+    required: true
+    create: true
+  processed:
+    target: /processed
+    type: bind
+    default: "${APPDATA}/fireshare/processed"
+    mode: rw
+    required: true
+    create: true
+  videos:
+    target: /videos
+    type: bind
+    default: "${STORAGE}/videos"
+    mode: rw
+    required: true
+    create: true
+  images:
+    target: /images
+    type: bind
+    default: "${STORAGE}/images"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+    description: 运行进程的用户 UID
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+    description: 运行进程的用户组 GID
+  ADMIN_USERNAME:
+    type: string
+    default: admin
+    description: 管理员登录用户名
+  ADMIN_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 管理员登录密码（自动生成，可在实例密钥中查看）
+  DOMAIN:
+    type: string
+    default: ""
+    description: 对外访问域名（如 videos.example.com），用于分享链接预览图与通知，可留空
+  ENABLE_TRANSCODING:
+    type: bool
+    default: false
+    description: 是否开启低码率视频转码（Lite 镜像仅使用 CPU 转码，较占算力）
+  MINUTES_BETWEEN_VIDEO_SCANS:
+    type: int
+    default: 5
+    description: 自动扫描视频库的间隔分钟数，设为 0 则仅手动扫描
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths:
+    - db
+
+compose: compose.yaml.tmpl

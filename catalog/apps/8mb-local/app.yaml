@@ -1,0 +1,69 @@
+id: 8mb-local
+name: 8mb.local
+version: "142"
+category: media
+description: 自托管本地视频压缩工具，基于 FFmpeg 提供简洁网页界面，可将大视频批量压缩至指定体积，无需上传云端。
+tags: [media, video, ffmpeg, converter]
+source: https://github.com/JMS1717/8mb.local
+license: CC-BY-NC-4.0
+icon: icon.svg
+arch: [amd64]
+min_memory_mb: 1024
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [uploads, outputs]
+
+ports:
+  web:
+    container: 8001
+    prefer: 8001
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  uploads:
+    target: /app/uploads
+    type: bind
+    default: "${APPDATA}/8mb-local/uploads"
+    mode: rw
+    required: true
+    create: true
+  outputs:
+    target: /app/outputs
+    type: bind
+    default: "${APPDATA}/8mb-local/outputs"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  AUTH_ENABLED:
+    type: bool
+    default: false
+    description: 是否启用网页登录认证（启用后需额外配置 AUTH_USER 与 AUTH_PASS）
+  FILE_RETENTION_HOURS:
+    type: int
+    default: 12
+    description: 上传原片与压缩成品的保留时长（小时），到期自动清理
+  WORKER_CONCURRENCY:
+    type: int
+    default: 4
+    description: 同时执行视频压缩任务的并发工作线程数
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: []
+
+compose: compose.yaml.tmpl

@@ -1,0 +1,88 @@
+id: openchamber
+name: OpenChamber
+version: "2.9.0"
+category: automation
+description: 基于浏览器的 AI 智能体编程工作区，支持运行编程 Agent、审查代码差异、内置终端与开发服务器实时预览。
+tags: [ai, coding, agent, terminal]
+source: https://github.com/openchamber/openchamber
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 2048
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config, data, ssh, workspaces]
+
+ports:
+  web:
+    container: 3000
+    prefer: 3000
+    protocol: http
+    bind: lan
+    show: true
+  dev1:
+    container: 3001
+    prefer: 3001
+    protocol: http
+    bind: lan
+    show: false
+  dev2:
+    container: 3002
+    prefer: 3002
+    protocol: http
+    bind: lan
+    show: false
+
+mounts:
+  config:
+    target: /home/openchamber/.config
+    type: bind
+    default: "${APPDATA}/openchamber/config"
+    mode: rw
+    required: true
+    create: true
+  data:
+    target: /home/openchamber/.local
+    type: bind
+    default: "${APPDATA}/openchamber/data"
+    mode: rw
+    required: true
+    create: true
+  ssh:
+    target: /home/openchamber/.ssh
+    type: bind
+    default: "${APPDATA}/openchamber/ssh"
+    mode: rw
+    required: true
+    create: true
+  workspaces:
+    target: /home/openchamber/workspaces
+    type: bind
+    default: "${APPDATA}/openchamber/workspaces"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  OPENCHAMBER_UI_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: Web 界面登录密码，由面板自动生成（部署后可在「实例详情 → 密钥」查看）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths: [config, data, ssh, workspaces]
+
+compose: compose.yaml.tmpl

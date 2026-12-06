@@ -1,0 +1,55 @@
+id: node-red
+name: Node-RED
+version: "5.0.10"
+category: automation
+description: 基于浏览器的可视化低代码流程编排工具，通过拖拽节点串联物联网设备、MQTT、HTTP API 与各类自动化任务。
+tags: [automation, low-code, iot, workflow, mqtt]
+source: https://github.com/node-red/node-red
+license: Apache-2.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 1880
+    prefer: 1880
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/node-red"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+  NODE_RED_ENABLE_PROJECTS:
+    type: bool
+    default: false
+    description: 是否启用 Projects 项目与 Git 版本管理功能
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

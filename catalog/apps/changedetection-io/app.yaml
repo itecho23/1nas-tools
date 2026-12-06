@@ -1,0 +1,54 @@
+id: changedetection-io
+name: changedetection.io
+version: "0.71.1"
+category: monitoring
+description: 自托管网页变更监控与通知工具，支持 CSS/XPath 精准区域监测与价格追踪，可通过邮件、Webhook 或多平台推送告警。
+tags: [monitoring, automation, alerts, webpage]
+source: https://github.com/dgtlmoon/changedetection.io
+license: Apache-2.0
+icon: icon.svg
+arch: [amd64, arm64, arm]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 5000
+    prefer: 5000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /datastore
+    type: bind
+    default: "${APPDATA}/changedetection-io"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  BASE_URL:
+    type: string
+    default: "http://${LAN_IP}:${PORT:web}"
+    description: 通知消息中使用的面板外部访问地址
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

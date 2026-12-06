@@ -1,0 +1,54 @@
+id: budibase
+name: Budibase
+version: "4.3.0"
+category: automation
+description: 开源低代码内部应用开发平台，可连接多种数据库与 API 快速搭建管理后台、数据看板及自动化工作流。
+tags: [low-code, automation, dashboard, workflow]
+source: https://github.com/Budibase/budibase
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 2048
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 80
+    prefer: 10000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/budibase"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  JWT_SECRET:
+    type: password
+    secret: true
+    generator: hex
+    description: JWT 签名密钥（由面板自动生成）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

@@ -1,0 +1,55 @@
+id: mariadb
+name: MariaDB
+version: "13.1.2"
+category: storage
+description: 高性能开源关系型数据库，高度兼容 MySQL 协议与工具生态，适合作为 WordPress、Nextcloud 等自托管应用的后端存储。
+tags: [database, sql, mysql, mariadb]
+source: https://github.com/MariaDB/server
+license: GPL-2.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  database:
+    container: 3306
+    prefer: 3306
+    protocol: tcp
+    bind: lan
+    show: false
+
+mounts:
+  data:
+    target: /var/lib/mysql
+    type: bind
+    default: "${APPDATA}/mariadb"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  MYSQL_ROOT_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 数据库 root 管理员密码，部署后可在实例详情的「密钥」中查看
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 数据库容器时区
+
+risks: []
+
+health:
+  type: tcp
+  port: database
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

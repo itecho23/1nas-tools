@@ -1,0 +1,88 @@
+id: yuvomi
+name: Yuvomi
+version: "2.98.0"
+category: home
+description: 自托管一体化家庭生活规划面板，集成任务看板、家庭日历、食谱与购物清单、预算分账、健康追踪等二十项模块。
+tags: [family, calendar, budget, planner, household]
+source: https://github.com/ulsklyc/yuvomi
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data, backups]
+
+ports:
+  web:
+    container: 3000
+    prefer: 3000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/yuvomi/data"
+    mode: rw
+    required: true
+    create: true
+  backups:
+    target: /backups
+    type: bind
+    default: "${APPDATA}/yuvomi/backups"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  NODE_ENV:
+    type: string
+    default: production
+    description: Node.js 运行环境模式
+  PORT:
+    type: int
+    default: 3000
+    description: 容器内服务监听端口
+  DB_PATH:
+    type: string
+    default: /data/yuvomi.db
+    description: SQLite 数据库文件路径
+  BACKUP_DIR:
+    type: string
+    default: /backups
+    description: 应用内置计划备份存储目录
+  SESSION_SECRET:
+    type: password
+    secret: true
+    generator: hex
+    description: 会话签名密钥（自动生成，修改后会注销所有已登录会话）
+  DB_ENCRYPTION_KEY:
+    type: password
+    secret: true
+    generator: hex
+    description: 数据库 AES-256 静态加密密钥（自动生成，请妥善备份且切勿随意更改）
+  SESSION_SECURE:
+    type: bool
+    default: false
+    description: 启用 HTTPS 安全 Cookie（仅在经 HTTPS 反向代理访问时设为 true，局域网直连请保持 false）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区（影响日历、提醒及定时备份计划）
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /health
+  timeout: 120s
+
+backup:
+  paths: [data, backups]
+
+compose: compose.yaml.tmpl

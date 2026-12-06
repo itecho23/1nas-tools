@@ -724,6 +724,7 @@ export interface CustomDeploymentRequest {
   allowAnyBind?: boolean;
   ports?: Record<string, DeploymentPortOverride>;
   mounts?: Record<string, string>;
+  env?: Record<string, string>;
 }
 
 // ---------- Deployment & tasks ----------
@@ -745,6 +746,7 @@ export interface DeploymentRequest {
   allowAnyBind?: boolean;
   ports?: Record<string, DeploymentPortOverride>;
   mounts?: Record<string, string>;
+  env?: Record<string, string>;
 }
 
 export interface DeploymentResponse {
@@ -946,6 +948,20 @@ export function updateInstanceConfig(
     csrfToken: options.csrfToken,
     headers,
   });
+}
+
+/** POST /api/v1/instances/{id}/secrets/reveal：显式解密查看已自动生成并加密保存的实例密钥。 */
+export function revealInstanceSecrets(
+  id: string,
+  options: { csrfToken: string },
+): Promise<{ instanceId: string; secrets: Record<string, string> }> {
+  return apiRequest<{ instanceId: string; secrets: Record<string, string> }>(
+    `/instances/${encodeURIComponent(id)}/secrets/reveal`,
+    {
+      method: "POST",
+      csrfToken: options.csrfToken,
+    },
+  );
 }
 
 /** GET /api/v1/instances/{id}/logs：容器日志（docker compose logs --timestamps）。 */

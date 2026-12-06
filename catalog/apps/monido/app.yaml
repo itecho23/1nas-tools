@@ -1,0 +1,55 @@
+id: monido
+name: Monido
+version: "1.15.0"
+category: home
+description: 隐私优先的自托管个人与家庭财务管理工具，手动记录净资产、现金流与储蓄目标，分析财务健康度并支持可选 AI 顾问。
+tags: [finance, budget, net-worth, home]
+source: https://github.com/stanislav-petryashov/monido
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 128
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 8080
+    prefer: 8080
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/monido"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  APP_URL:
+    type: string
+    default: "http://${LAN_IP}:${PORT:web}"
+    description: 对外访问地址，用于 Telegram 提醒链接；通过反向代理启用 HTTPS 时请改为 https 域名
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /api/health
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

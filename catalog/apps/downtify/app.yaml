@@ -1,0 +1,57 @@
+id: downtify
+name: Downtify
+version: "3.15.0"
+category: downloads
+description: 自托管音乐与歌单下载工具，支持拉取 Spotify 曲目并自动补全封面与元数据，提供队列与历史管理面板。
+tags: [music, spotify, downloads, playlist]
+source: https://github.com/henriquesebastiao/downtify
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data, downloads]
+
+ports:
+  web:
+    container: 8000
+    prefer: 8000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/downtify"
+    mode: rw
+    required: true
+    create: true
+  downloads:
+    target: /downloads
+    type: bind
+    default: "${STORAGE}/downloads"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /api/health
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

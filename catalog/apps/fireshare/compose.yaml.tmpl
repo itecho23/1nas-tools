@@ -1,0 +1,34 @@
+# Fireshare 部署模板（shaneisrael/fireshare:1.9.0-lite）。
+# 仅允许 docs/product/v1-solution-design.md §4.1 中的白名单变量：
+# INSTANCE_ID / INSTANCE_NAME / APP_ID / APP_VERSION / APPDATA / DATA_ROOT
+# STORAGE / HOST_UID / HOST_GID / TZ / PORT:<name> / MOUNT:<name> /
+# SECRET:<name> / ENV:<name> / HOST_IP / LAN_IP（渲染时以花括号包裹）。
+services:
+  fireshare:
+    image: shaneisrael/fireshare:1.9.0-lite
+    container_name: ${INSTANCE_NAME}
+    restart: unless-stopped
+    environment:
+      - PUID=${ENV:PUID}
+      - PGID=${ENV:PGID}
+      - ADMIN_USERNAME=${ENV:ADMIN_USERNAME}
+      - ADMIN_PASSWORD=${SECRET:ADMIN_PASSWORD}
+      - DOMAIN=
+      - ENABLE_TRANSCODING=${ENV:ENABLE_TRANSCODING}
+      - MINUTES_BETWEEN_VIDEO_SCANS=${ENV:MINUTES_BETWEEN_VIDEO_SCANS}
+      - TZ=${ENV:TZ}
+    ports:
+      - "${HOST_IP}:${PORT:web}:80/tcp"
+    volumes:
+      - "${MOUNT:db}:/data:rw"
+      - "${MOUNT:processed}:/processed:rw"
+      - "${MOUNT:videos}:/videos:rw"
+      - "${MOUNT:images}:/images:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s

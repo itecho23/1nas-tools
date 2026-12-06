@@ -1,0 +1,51 @@
+id: searxng
+name: SearXNG
+version: "2026.12.4-e734a72f5"
+category: tools
+description: 注重隐私的自托管元搜索引擎，聚合 80 余个搜索引擎结果且不记录查询历史，支持主题定制与引擎筛选。
+tags: [search, metasearch, privacy, tools]
+source: https://github.com/searxng/searxng
+license: AGPL-3.0-or-later
+icon: icon.svg
+arch: [amd64, arm64, arm]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config]
+
+ports:
+  web:
+    container: 8080
+    prefer: 8080
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /etc/searxng
+    type: bind
+    default: "${APPDATA}/searxng"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /healthz
+  timeout: 120s
+
+backup:
+  paths: [config]
+
+compose: compose.yaml.tmpl

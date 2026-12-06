@@ -1,0 +1,97 @@
+id: standby
+name: Standby
+version: "0.8.29"
+category: security
+description: 自托管比特币预签名交易托管工具，不保存私钥，支持按失联签到、币价、区块高度或日期自动广播交易。
+tags: [bitcoin, security, automation, finance]
+source: "https://github.com/thefuckisalommy/Standby"
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+    - data
+    - checkin
+
+ports:
+  web:
+    container: 3100
+    prefer: 3100
+    protocol: http
+    bind: lan
+    show: true
+  checkin:
+    container: 3101
+    prefer: 3101
+    protocol: http
+    bind: lan
+    show: false
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/standby/data"
+    mode: rw
+    required: true
+    create: true
+  checkin:
+    target: /checkin
+    type: bind
+    default: "${APPDATA}/standby/checkin"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PORT:
+    type: int
+    default: 3100
+    description: 容器内 Web 服务监听端口
+  STANDBY_BIND:
+    type: string
+    default: "0.0.0.0"
+    description: 容器内监听地址
+  STANDBY_DEPLOYMENT:
+    type: string
+    default: docker
+    description: 部署环境标识（Docker 部署保持 docker）
+  STANDBY_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: Web 界面登录密码（自动生成，部署后可在实例详情的密钥页查看）
+  STANDBY_ALLOWED_HOSTS:
+    type: string
+    default: ""
+    description: 额外允许访问的域名（逗号分隔，留空时默认已允许 IP、localhost 与 *.local）
+  DATA_DIR:
+    type: string
+    default: /data
+    description: 预签名交易与配置存储目录
+  CHECKIN_DIR:
+    type: string
+    default: /checkin
+    description: 与签到接收器共享的目录
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /api/health
+  timeout: 120s
+
+backup:
+  paths:
+    - data
+    - checkin
+
+compose: compose.yaml.tmpl

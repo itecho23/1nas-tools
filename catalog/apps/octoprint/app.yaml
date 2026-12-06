@@ -1,0 +1,50 @@
+id: octoprint
+name: OctoPrint
+version: "2.0.2"
+category: tools
+description: 开源 3D 打印机网页控制与监控中心，支持实时温度曲线、打印进度查看、任务暂停取消、插件扩展与打印历史管理。
+tags: [3d-printing, iot, printer, tools]
+source: https://github.com/OctoPrint/OctoPrint
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64, arm]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 80
+    prefer: 5000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /octoprint
+    type: bind
+    default: "${APPDATA}/octoprint"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

@@ -1,0 +1,55 @@
+id: databag
+name: Databag
+version: "0.1.18"
+category: network
+description: 轻量自托管的联邦式即时通讯服务，支持端到端加密、话题群聊与音视频通话，无需外部数据库。
+tags: [chat, messaging, federated, e2ee]
+source: https://github.com/balzack/databag
+license: Apache-2.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 7000
+    prefer: 7000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /var/lib/databag
+    type: bind
+    default: "${APPDATA}/databag"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  ADMIN_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 管理员密码（在页面右上角齿轮图标处登录管理后台，可在实例详情密钥中查看）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

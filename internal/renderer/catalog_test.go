@@ -57,9 +57,12 @@ func TestEveryBuiltinAppRenders(t *testing.T) {
 			}
 
 			secrets := map[string]string{}
+			requiredEnv := map[string]string{}
 			for name, spec := range app.Env {
 				if spec.Secret {
 					secrets[name] = "TestSecret0123456789"
+				} else if spec.Required && (spec.Default == nil || spec.Default == "") {
+					requiredEnv[name] = "sample-value"
 				}
 			}
 			params := Params{
@@ -72,6 +75,7 @@ func TestEveryBuiltinAppRenders(t *testing.T) {
 				TZ:           "Asia/Shanghai",
 				HostIP:       "192.168.1.20",
 				Secrets:      secrets,
+				Env:          requiredEnv,
 			}
 			plan, err := RenderDir(&app, appDir, params)
 			if err != nil {
@@ -88,12 +92,24 @@ func TestEveryBuiltinAppRenders(t *testing.T) {
 				t.Fatalf("rendered YAML invalid: %v", err)
 			}
 			services := document["services"].(map[string]any)
-			if len(services) != 1 {
-				t.Fatalf("services = %d, want exactly 1", len(services))
-			}
 			var service map[string]any
+			mainServices := 0
 			for _, value := range services {
-				service = value.(map[string]any)
+				candidate := value.(map[string]any)
+				name, _ := candidate["container_name"].(string)
+				switch {
+				case name == app.ID:
+					service = candidate
+					mainServices++
+				case !IsAuxContainerName(name, app.ID):
+					t.Fatalf("辅助 service 的 container_name %q 必须是 %s-<后缀>", name, app.ID)
+				}
+				if candidate["restart"] == nil {
+					t.Fatalf("service %v 缺少 restart 策略", name)
+				}
+			}
+			if mainServices != 1 {
+				t.Fatalf("主 service 数量 = %d，必须恰好 1 个 container_name 为 %s", mainServices, app.ID)
 			}
 			if service["container_name"] != app.ID {
 				t.Fatalf("container_name = %v", service["container_name"])

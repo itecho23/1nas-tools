@@ -1,0 +1,71 @@
+id: valeria-one
+name: Valeria One
+version: "0.67.7"
+category: automation
+description: 自托管中小企业后台系统，集成建站、预约、CRM、开票、消息收件箱与可选 AI 助手，数据完全自主掌控。
+tags: [crm, business, invoicing, automation, ai]
+source: "https://github.com/valeriaone/valeria-one"
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 1024
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+    - db
+
+ports:
+  web:
+    container: 8000
+    prefer: 8000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  db:
+    target: /var/lib/postgresql/data
+    type: bind
+    default: "${APPDATA}/valeria-one/db"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  POSTGRES_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: PostgreSQL 数据库密码（自动生成）
+  SECRET_KEY:
+    type: password
+    secret: true
+    generator: hex
+    description: 应用加密与会话主密钥（自动生成，启动时自动派生为 Fernet 密钥）
+  VO_PUBLIC_URL:
+    type: string
+    default: "http://${LAN_IP}:${PORT:web}"
+    description: 对外访问地址（用于生成链接与登录 Cookie 策略；通过反向代理启用 HTTPS 时请改为 https://域名）
+  VO_SIGNUP:
+    type: string
+    default: closed
+    description: 是否开放自助注册（closed 仅允许初始化与邀请；open 允许任何人注册）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /health
+  timeout: 120s
+
+backup:
+  paths:
+    - db
+
+compose: compose.yaml.tmpl

@@ -1,0 +1,66 @@
+id: open-webui
+name: Open WebUI
+version: "0.6.18"
+category: automation
+description: 自托管 AI 大模型对话界面，支持对接 Ollama 与 OpenAI 兼容接口，内置文档 RAG 检索、联网搜索与多用户权限管理。
+tags: [ai, llm, chat, rag]
+source: https://github.com/open-webui/open-webui
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 2048
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 8080
+    prefer: 8080
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /app/backend/data
+    type: bind
+    default: "${APPDATA}/open-webui"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  OLLAMA_BASE_URL:
+    type: string
+    default: ""
+    description: 可选，Ollama 服务地址（例如 http://宿主机IP:11434），也可部署后在网页后台配置
+  OPENAI_API_BASE_URL:
+    type: string
+    default: ""
+    description: 可选，OpenAI 兼容接口地址（例如 https://api.openai.com/v1），也可在后台设置
+  OPENAI_API_KEY:
+    type: password
+    default: ""
+    description: 可选，OpenAI 兼容接口 API Key，也可部署后在网页后台设置
+  WEBUI_SECRET_KEY:
+    type: password
+    secret: true
+    generator: hex
+    description: 会话与令牌签名密钥，由面板自动生成
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

@@ -1,0 +1,77 @@
+id: foldergram
+name: Foldergram
+version: "1.4.2"
+category: media
+description: 类 Instagram 风格的自托管照片与视频相册，直接扫描本地文件夹生成信息流与短视频视图，并可选只读接入 Immich。
+tags: [gallery, photos, media, video]
+source: https://github.com/foldergram/foldergram
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+    - data
+    - photos
+
+ports:
+  web:
+    container: 4141
+    prefer: 4141
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /app/data
+    type: bind
+    default: "${APPDATA}/foldergram"
+    mode: rw
+    required: true
+    create: true
+  photos:
+    target: /gallery
+    type: bind
+    default: "${STORAGE}/photos"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  GALLERY_ROOT:
+    type: string
+    default: /gallery
+    description: 容器内扫描照片和视频的相册根目录，一般保持默认即可
+  IMAGE_DETAIL_SOURCE:
+    type: string
+    default: preview
+    description: 详情页图片加载方式：preview（生成预览图）或 original（直出原图）
+  DERIVATIVE_MODE:
+    type: string
+    default: eager
+    description: 缩略图与预览生成时机：eager（扫描时预先生成）或 lazy（首次访问时生成）
+  VIDEO_DELIVERY_MODE:
+    type: string
+    default: streaming
+    description: 本地视频播放方式：streaming（按需流式转码）或 previews（生成 MP4 预览）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths:
+    - data
+
+compose: compose.yaml.tmpl

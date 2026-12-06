@@ -1,0 +1,100 @@
+id: deepseek-harness
+name: DeepSeek Harness
+version: 0.0.0-50bc18a7356f
+category: automation
+description: 开源插件化 AI 智能体工作台，可在浏览器中对话、调用工具、管理工作区文件与运行终端，支持接入多模型 API。
+tags: [ai, agent, development, terminal]
+source: https://github.com/deepseek-ai/deepseek-harness
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 2048
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data, workspace, home]
+
+ports:
+  web:
+    container: 3080
+    prefer: 3080
+    protocol: http
+    bind: lan
+    show: true
+  dev1:
+    container: 3082
+    prefer: 3082
+    protocol: http
+    bind: lan
+    show: false
+  dev2:
+    container: 3083
+    prefer: 3083
+    protocol: http
+    bind: lan
+    show: false
+
+mounts:
+  data:
+    target: /data/dsh-home
+    type: bind
+    default: "${APPDATA}/deepseek-harness/dsh-home"
+    mode: rw
+    required: true
+    create: true
+  workspace:
+    target: /data/workspace
+    type: bind
+    default: "${APPDATA}/deepseek-harness/workspace"
+    mode: rw
+    required: true
+    create: true
+  home:
+    target: /data/home
+    type: bind
+    default: "${APPDATA}/deepseek-harness/home"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  DSH_HOME:
+    type: string
+    default: /data/dsh-home
+    description: DeepSeek Harness 数据、会话与插件存储目录（容器内路径）
+  DSH_WORKSPACE:
+    type: string
+    default: /data/workspace
+    description: 默认代码与文件工作区目录（容器内路径）
+  HOME:
+    type: string
+    default: /data/home
+    description: 容器内用户主目录路径
+  XDG_CONFIG_HOME:
+    type: string
+    default: /data/home/.config
+    description: XDG 配置目录（容器内路径）
+  XDG_CACHE_HOME:
+    type: string
+    default: /data/home/.cache
+    description: XDG 缓存目录（容器内路径）
+  DSH_UMBREL_APP_PROXY_AUTH:
+    type: int
+    default: 1
+    description: 设为 1 时局域网免令牌直接进入 Web UI；设为 0 时需使用容器日志中的启动令牌登录
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [data, workspace, home]
+
+compose: compose.yaml.tmpl

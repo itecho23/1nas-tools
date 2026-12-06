@@ -1,0 +1,68 @@
+id: nuvirahub
+name: NuviraHub
+version: "0.99.1"
+category: network
+description: 自托管 NuviraHub 远程桌面信令与中继服务器，支持跨平台客户端优先直连并在受限网络下自动中继。
+tags: [remote-desktop, relay, network, p2p]
+source: https://github.com/nuvira-hub/nuvira
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 128
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 21216
+    prefer: 21216
+    protocol: http
+    bind: lan
+    show: true
+  relay-udp:
+    container: 21216
+    prefer: 21216
+    protocol: udp
+    bind: lan
+    show: false
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/nuvirahub"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  NUVIRA_LISTEN:
+    type: string
+    default: ":21216"
+    description: QUIC 信令与中继监听地址（UDP，需与容器内端口保持一致）
+  NUVIRA_WS_LISTEN:
+    type: string
+    default: ":21216"
+    description: 状态页与 WebSocket 回退监听地址（TCP，填 off 可关闭）
+  NUVIRA_LOG:
+    type: string
+    default: info
+    description: 日志输出级别（可选 debug、info、warn）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

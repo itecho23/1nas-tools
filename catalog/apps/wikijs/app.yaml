@@ -1,0 +1,73 @@
+id: wikijs
+name: Wiki.js
+version: "2.5.317"
+category: productivity
+description: 现代开源 Wiki 知识库系统，支持 Markdown 编辑、图表绘制、全文检索、权限管理与 Git 同步备份。
+tags: [wiki, docs, knowledge-base, markdown]
+source: https://github.com/Requarks/wiki
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config, data, repo]
+
+ports:
+  web:
+    container: 3000
+    prefer: 3000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /config
+    type: bind
+    default: "${APPDATA}/wikijs/config"
+    mode: rw
+    required: true
+    create: true
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/wikijs/data"
+    mode: rw
+    required: true
+    create: true
+  repo:
+    target: /app/wiki/data/repo
+    type: bind
+    default: "${APPDATA}/wikijs/repo"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+    description: 运行进程的用户 UID
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+    description: 运行进程的用户 GID
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths: [config, data, repo]
+
+compose: compose.yaml.tmpl

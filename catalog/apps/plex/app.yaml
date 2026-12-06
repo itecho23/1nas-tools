@@ -1,0 +1,80 @@
+id: plex
+name: Plex
+version: "1.43.6"
+category: media
+description: 功能完善的个人媒体服务器，自动刮削影视海报、简介与字幕，支持将电影、剧集和音乐串流至电视、手机与网页客户端。
+tags: [media, streaming, movies, tv, transcoding]
+source: https://www.plex.tv/
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 1024
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config, tv, movies]
+
+ports:
+  web:
+    container: 32400
+    prefer: 32400
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /config
+    type: bind
+    default: "${APPDATA}/plex"
+    mode: rw
+    required: true
+    create: true
+  tv:
+    target: /tv
+    type: bind
+    default: "${STORAGE}/tv"
+    mode: rw
+    required: true
+    create: true
+  movies:
+    target: /movies
+    type: bind
+    default: "${STORAGE}/movies"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+    description: 容器运行用户 UID，默认跟随宿主机用户
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+    description: 容器运行用户组 GID，默认跟随宿主机用户组
+  VERSION:
+    type: string
+    default: docker
+    description: Plex 版本更新策略，保持 docker 由容器镜像控制版本
+  PLEX_CLAIM:
+    type: string
+    default: ""
+    description: 可选的服务器认领令牌（从 https://www.plex.tv/claim 获取，4 分钟内有效），用于远程初始化认领
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /web
+  timeout: 180s
+
+backup:
+  paths: [config]
+
+compose: compose.yaml.tmpl

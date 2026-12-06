@@ -1,0 +1,53 @@
+id: enclosed
+name: Enclosed
+version: "1.16.1"
+category: security
+description: 端到端加密的临时笔记与文件分享工具，支持密码保护、有效期与阅后即焚，内容仅在浏览器端加解密。
+tags: [notes, encryption, sharing, privacy]
+source: https://github.com/CorentinTh/enclosed
+license: Apache-2.0
+icon: icon.svg
+arch: [amd64, arm64, arm]
+min_memory_mb: 256
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+    - data
+
+ports:
+  web:
+    container: 8787
+    prefer: 8787
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /app/.data
+    type: bind
+    default: "${APPDATA}/enclosed"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths:
+    - data
+
+compose: compose.yaml.tmpl

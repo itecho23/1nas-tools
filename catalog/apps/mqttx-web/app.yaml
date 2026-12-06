@@ -1,0 +1,51 @@
+id: mqttx-web
+name: MQTTX Web
+version: "1.13.3"
+category: tools
+description: 基于浏览器的 MQTT 5.0 调试客户端，通过 WebSocket 连接各类 MQTT Broker，支持主题订阅、消息发布与物联网协议测试。
+tags: [mqtt, iot, websocket, devtools]
+source: https://github.com/emqx/MQTTX
+license: Apache-2.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 64
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 80
+    prefer: 8183
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /1nas-data
+    type: bind
+    default: "${APPDATA}/mqttx-web"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 60s
+
+backup:
+  paths: []
+
+compose: compose.yaml.tmpl

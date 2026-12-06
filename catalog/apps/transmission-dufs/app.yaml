@@ -1,0 +1,98 @@
+id: transmission-dufs
+name: Transmission + Dufs
+version: "4.1.4"
+category: downloads
+description: 集成 Transmission 与 Dufs 的 BT 下载套件，支持网页管理种子并通过同一账号在线浏览或下载文件。
+tags: [downloads, torrent, p2p, files]
+source: "https://github.com/transmission/transmission"
+license: Apache-2.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+    - config
+    - downloads
+
+ports:
+  web:
+    container: 9091
+    prefer: 9091
+    protocol: http
+    bind: lan
+    show: true
+  downloads:
+    container: 5000
+    prefer: 5000
+    protocol: http
+    bind: lan
+    show: true
+  peer:
+    container: 51413
+    prefer: 51413
+    protocol: tcp
+    bind: lan
+    show: false
+  peer-udp:
+    container: 51413
+    prefer: 51413
+    protocol: udp
+    bind: lan
+    show: false
+
+mounts:
+  config:
+    target: /config
+    type: bind
+    default: "${APPDATA}/transmission-dufs"
+    mode: rw
+    required: true
+    create: true
+  downloads:
+    target: /downloads
+    type: bind
+    default: "${STORAGE}/downloads"
+    mode: rw
+    required: true
+    create: true
+    hardlink_group: media
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+    description: 运行 Transmission 的宿主机用户 UID
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+    description: 运行 Transmission 的宿主机用户组 GID
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+  USER:
+    type: string
+    secret: true
+    generator: username
+    description: Transmission 与 Dufs 共用的登录用户名（自动生成，可在实例详情的密钥页查看）
+  PASS:
+    type: password
+    secret: true
+    generator: password
+    description: Transmission 与 Dufs 共用的登录密码（自动生成，可在实例详情的密钥页查看）
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /transmission/web/
+  timeout: 120s
+
+backup:
+  paths:
+    - config
+
+compose: compose.yaml.tmpl

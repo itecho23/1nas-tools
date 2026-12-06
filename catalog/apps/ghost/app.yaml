@@ -1,0 +1,82 @@
+id: ghost
+name: Ghost
+version: "6.81.2"
+category: productivity
+description: 面向创作者的开源博客与内容发布平台，内置主题、会员订阅与邮件通讯功能，支持自托管独立站点。
+tags: [blog, cms, publishing, newsletter]
+source: https://github.com/TryGhost/Ghost
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 1024
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [content, db]
+
+ports:
+  web:
+    container: 2368
+    prefer: 2368
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  content:
+    target: /var/lib/ghost/content
+    type: bind
+    default: "${APPDATA}/ghost/content"
+    mode: rw
+    required: true
+    create: true
+  db:
+    target: /var/lib/mysql
+    type: bind
+    default: "${APPDATA}/ghost/db"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  url:
+    type: string
+    default: "http://${LAN_IP}:${PORT:web}"
+    description: 站点对外访问地址，用于生成文章链接、静态资源路径与后台地址（绑定域名后请修改）
+  database__client:
+    type: string
+    default: mysql
+    description: 数据库类型（内置 MySQL，保持默认即可）
+  database__connection__host:
+    type: string
+    default: ghost-db
+    description: 内置 MySQL 服务主机名（保持默认即可）
+  database__connection__user:
+    type: string
+    default: root
+    description: 内置 MySQL 数据库用户名（保持默认即可）
+  MYSQL_ROOT_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 内置 MySQL root 密码（自动生成）
+  database__connection__database:
+    type: string
+    default: ghost
+    description: Ghost 数据库名称（保持默认即可）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [content, db]
+
+compose: compose.yaml.tmpl

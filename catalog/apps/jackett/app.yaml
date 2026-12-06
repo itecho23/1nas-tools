@@ -1,0 +1,70 @@
+id: jackett
+name: Jackett
+version: "0.25.97"
+category: downloads
+description: 开源 BT 种子索引代理服务，聚合数百个公开与私有站点并提供标准 Torznab 接口，可与 Sonarr、Radarr 等联动自动化下载。
+tags: [torrent, indexer, downloads, arr]
+source: https://github.com/Jackett/Jackett
+license: GPL-2.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config, downloads]
+
+ports:
+  web:
+    container: 9117
+    prefer: 9117
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /config
+    type: bind
+    default: "${APPDATA}/jackett"
+    mode: rw
+    required: true
+    create: true
+  downloads:
+    target: /downloads
+    type: bind
+    default: "${STORAGE}/downloads"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+    description: 容器内运行进程的用户 ID
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+    description: 容器内运行进程的用户组 ID
+  AUTO_UPDATE:
+    type: bool
+    default: true
+    description: 启动时自动更新站点索引器定义
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [config]
+
+compose: compose.yaml.tmpl

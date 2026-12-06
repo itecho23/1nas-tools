@@ -1,0 +1,52 @@
+id: gupt
+name: GUPT
+version: "2026.11.30"
+category: network
+description: 基于 Nostr 协议的无服务器端到端加密聊天客户端，支持私聊、群组、笔记分享与浏览器 WebRTC 音视频通话。
+tags: [chat, nostr, encryption, webrtc]
+source: "https://github.com/besoeasy/gupt"
+license: Apache-2.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 128
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+  - data
+
+ports:
+  web:
+    container: 8000
+    prefer: 8000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /1nas-data
+    type: bind
+    default: "${APPDATA}/gupt"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 60s
+
+backup:
+  paths: []
+
+compose: compose.yaml.tmpl

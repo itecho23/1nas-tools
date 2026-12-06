@@ -1,0 +1,73 @@
+id: opengist
+name: Opengist
+version: "1.16.0"
+category: productivity
+description: 基于 Git 的自托管代码片段管理平台，类似私有版 GitHub Gist，支持语法高亮、版本历史、分叉与 HTTP/SSH 推拉。
+tags: [gist, pastebin, git, snippets]
+source: https://github.com/thomiceli/opengist
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 6157
+    prefer: 6157
+    protocol: http
+    bind: lan
+    show: true
+  ssh:
+    container: 2222
+    prefer: 2222
+    protocol: tcp
+    bind: lan
+    show: false
+
+mounts:
+  data:
+    target: /opengist
+    type: bind
+    default: "${APPDATA}/opengist"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  UID:
+    type: int
+    default: "${HOST_UID}"
+    description: 容器内运行用户 UID，用于匹配数据目录文件权限
+  GID:
+    type: int
+    default: "${HOST_GID}"
+    description: 容器内运行用户组 GID，用于匹配数据目录文件权限
+  OG_EXTERNAL_URL:
+    type: string
+    default: "http://${LAN_IP}:${PORT:web}"
+    description: 对外访问根地址，用于生成 Git HTTP 克隆链接与分享地址
+  OG_SECRET_KEY:
+    type: password
+    secret: true
+    generator: hex
+    description: 会话与 MFA 数据加密密钥，由面板自动生成
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

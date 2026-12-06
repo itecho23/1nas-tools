@@ -1,0 +1,66 @@
+id: pyload-ng
+name: pyLoad
+version: "0.5.0"
+category: downloads
+description: 轻量级网络文件与网盘下载管理器，支持多站点插件、队列调度、自动重试与 Web 后台管理。
+tags: [downloads, pyload, automation, hoster]
+source: https://github.com/pyload/pyload
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config, downloads]
+
+ports:
+  web:
+    container: 8000
+    prefer: 8000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /config
+    type: bind
+    default: "${APPDATA}/pyload-ng"
+    mode: rw
+    required: true
+    create: true
+  downloads:
+    target: /downloads
+    type: bind
+    default: "${STORAGE}/downloads"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+    description: 容器进程运行用户 UID
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+    description: 容器进程运行用户组 GID
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [config]
+
+compose: compose.yaml.tmpl

@@ -1,0 +1,58 @@
+id: prometheus
+name: Prometheus
+version: "3.16.0"
+category: monitoring
+description: 开源时序监控与告警系统，通过拉取方式采集服务器与容器指标，支持 PromQL 查询并常与 Grafana 搭配。
+tags: [monitoring, metrics, tsdb, alerting]
+source: https://github.com/prometheus/prometheus
+license: Apache-2.0
+icon: icon.svg
+arch: [amd64, arm64, arm]
+min_memory_mb: 512
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data, config]
+
+ports:
+  web:
+    container: 9090
+    prefer: 9090
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /prometheus
+    type: bind
+    default: "${APPDATA}/prometheus/data"
+    mode: rw
+    required: true
+    create: true
+  config:
+    target: /etc/prometheus
+    type: bind
+    default: "${APPDATA}/prometheus/config"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /-/healthy
+  timeout: 120s
+
+backup:
+  paths: [data, config]
+
+compose: compose.yaml.tmpl

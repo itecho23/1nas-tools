@@ -1,0 +1,50 @@
+id: autobrr
+name: autobrr
+version: "1.92.0"
+category: downloads
+description: 轻量级种子自动化抓取工具，实时监听站点 IRC 公告与 RSS，按规则过滤并推送至 qBittorrent、Sonarr 等客户端。
+tags: [torrent, downloads, automation, irc]
+source: https://github.com/autobrr/autobrr
+license: GPL-2.0
+icon: icon.svg
+arch: [amd64, arm64, arm]
+min_memory_mb: 128
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config]
+
+ports:
+  web:
+    container: 7474
+    prefer: 7474
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /config
+    type: bind
+    default: "${APPDATA}/autobrr"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [config]
+
+compose: compose.yaml.tmpl

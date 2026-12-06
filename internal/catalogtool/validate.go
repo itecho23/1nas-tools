@@ -88,12 +88,19 @@ func validateApp(app catalog.App, appDir string) []string {
 		add("渲染结果不是合法 YAML：%v", err)
 		return problems
 	}
-	if len(document.Services) != 1 {
-		add("模板必须恰好包含 1 个 service，实际 %d 个", len(document.Services))
+	mainServices := 0
+	for _, service := range document.Services {
+		if service["container_name"] == params.InstanceName {
+			mainServices++
+		}
+	}
+	if mainServices != 1 {
+		add("模板必须恰好有 1 个主 service（container_name 为 ${INSTANCE_NAME}），实际 %d 个", mainServices)
 	}
 	for name, service := range document.Services {
-		if service["container_name"] != params.InstanceName {
-			add("service %s 的 container_name 必须是 ${INSTANCE_NAME}", name)
+		containerName, _ := service["container_name"].(string)
+		if containerName != params.InstanceName && !renderer.IsAuxContainerName(containerName, params.InstanceName) {
+			add("service %s 的 container_name 必须是 ${INSTANCE_NAME} 或 ${INSTANCE_NAME}-<后缀>", name)
 		}
 		if service["restart"] == nil {
 			add("service %s 缺少 restart 策略", name)
@@ -127,12 +134,17 @@ func validateApp(app catalog.App, appDir string) []string {
 	return problems
 }
 
-// SampleParams returns representative deployment parameters for app.
+// SampleParams returns representative deployment parameters for app. Required
+// variables without a default (for example an external service token the
+// user types in the deploy wizard) get a sample value.
 func SampleParams(app catalog.App) renderer.Params {
 	secrets := map[string]string{}
+	env := map[string]string{}
 	for name, spec := range app.Env {
 		if spec.Secret {
 			secrets[name] = "SampleSecret0123456789"
+		} else if spec.Required && (spec.Default == nil || spec.Default == "") {
+			env[name] = "sample-value"
 		}
 	}
 	return renderer.Params{
@@ -145,6 +157,7 @@ func SampleParams(app catalog.App) renderer.Params {
 		TZ:           "Asia/Shanghai",
 		HostIP:       "192.168.1.20",
 		Secrets:      secrets,
+		Env:          env,
 	}
 }
 

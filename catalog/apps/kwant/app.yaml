@@ -1,0 +1,64 @@
+id: kwant
+name: kwant
+version: "0.9.58"
+category: automation
+description: 自托管多 AI 机器人协作工作区，支持群聊分工、定时任务与结果校验，可将自有 AI 账号与文件数据保留在本地。
+tags: [ai, bots, agents, automation]
+source: https://github.com/alexsergivan/kwant
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 8799
+    prefer: 8799
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/kwant"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  KWNT_API_TOKEN:
+    type: password
+    secret: true
+    generator: password
+    description: 登录工作区的访问令牌，部署后可在实例详情的「密钥」中查看
+  KWNT_SIGNIN_HINT:
+    type: string
+    default: 请在实例详情的「密钥」中查看自动生成的 KWNT_API_TOKEN 并粘贴登录。
+    description: 登录界面显示的令牌获取提示说明
+  HOME:
+    type: string
+    default: /data/home
+    description: 容器内用户主目录路径，用于持久化配置与登录状态
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

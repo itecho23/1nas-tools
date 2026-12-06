@@ -1,0 +1,112 @@
+id: photoprism
+name: PhotoPrism
+version: "261029"
+category: media
+description: AI 驱动的自托管照片库，支持人脸识别、场景自动分类、地图检索、RAW 预览与家庭相册分享。
+tags: [photos, gallery, ai, media]
+source: https://github.com/photoprism/photoprism
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 2048
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [originals, storage, db]
+
+ports:
+  web:
+    container: 2342
+    prefer: 2342
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  originals:
+    target: /photoprism/originals
+    type: bind
+    default: "${STORAGE}/photos"
+    mode: rw
+    required: true
+    create: true
+  storage:
+    target: /photoprism/storage
+    type: bind
+    default: "${APPDATA}/photoprism/storage"
+    mode: rw
+    required: true
+    create: true
+  db:
+    target: /var/lib/mysql
+    type: bind
+    default: "${APPDATA}/photoprism/db"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PHOTOPRISM_ADMIN_USER:
+    type: string
+    default: admin
+    description: 初始管理员用户名
+  PHOTOPRISM_ADMIN_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 初始管理员密码，部署后可在实例详情的「密钥」中查看
+  PHOTOPRISM_SITE_URL:
+    type: string
+    default: "http://${LAN_IP}:${PORT:web}/"
+    description: 对外访问地址，用于生成分享链接与反代回调
+  PHOTOPRISM_AUTH_MODE:
+    type: string
+    default: password
+    description: 认证模式（password 需账号登录，public 为公开只读）
+  PHOTOPRISM_DEFAULT_LOCALE:
+    type: string
+    default: zh
+    description: 默认界面语言（如 zh、zh-Hans、zh-Hant、en）
+  PHOTOPRISM_DATABASE_DRIVER:
+    type: string
+    default: mysql
+    description: 数据库驱动（内置 MariaDB 请保持 mysql）
+  PHOTOPRISM_DATABASE_SERVER:
+    type: string
+    default: "mariadb:3306"
+    description: 数据库地址（内置服务请保持 mariadb:3306）
+  PHOTOPRISM_DATABASE_NAME:
+    type: string
+    default: photoprism
+    description: 数据库名称（与内置 MariaDB 一致，一般无需修改）
+  PHOTOPRISM_DATABASE_USER:
+    type: string
+    default: photoprism
+    description: 数据库用户名（与内置 MariaDB 一致，一般无需修改）
+  PHOTOPRISM_DATABASE_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: MariaDB 应用数据库密码，部署时自动生成
+  MARIADB_ROOT_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: MariaDB 管理员密码，部署时自动生成
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 300s
+
+backup:
+  paths: [storage, db]
+
+compose: compose.yaml.tmpl

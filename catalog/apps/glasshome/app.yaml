@@ -1,0 +1,52 @@
+id: glasshome
+name: GlassHome
+version: "1.5.1"
+category: home
+description: 专为 Home Assistant 打造的本地优先智能家居面板，支持按房间分组展示灯光、传感器并拖拽编排卡片。
+tags: [home-assistant, dashboard, smart-home, home]
+source: "https://glasshome.app"
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+  - data
+
+ports:
+  web:
+    container: 3123
+    prefer: 3123
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/glasshome"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths:
+  - data
+
+compose: compose.yaml.tmpl

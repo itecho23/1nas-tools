@@ -1,0 +1,58 @@
+id: lunalytics
+name: Lunalytics
+version: "0.10.24"
+category: monitoring
+description: 轻量级服务可用性与状态监控面板，支持 HTTP、TCP、Ping 与推送式检测，提供故障告警、多用户权限与公开状态页。
+tags: [monitoring, uptime, status, alerts]
+source: https://github.com/KSJaay/Lunalytics
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data, logs]
+
+ports:
+  web:
+    container: 2308
+    prefer: 2308
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /app/data
+    type: bind
+    default: "${APPDATA}/lunalytics/data"
+    mode: rw
+    required: true
+    create: true
+  logs:
+    target: /app/logs
+    type: bind
+    default: "${APPDATA}/lunalytics/logs"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

@@ -1,0 +1,93 @@
+id: slink
+name: Slink
+version: "1.14.6"
+category: media
+description: 注重隐私的自托管图床与图片分享平台，支持相册整理、短链接、密码保护、定时过期，以及上传自动压缩和清除 EXIF 信息。
+tags: [images, photos, sharing, gallery]
+source: "https://github.com/andrii-kryvoviaz/slink"
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+  - data
+  - images
+
+ports:
+  web:
+    container: 3000
+    prefer: 3000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /app/var/data
+    type: bind
+    default: "${APPDATA}/slink/data"
+    mode: rw
+    required: true
+    create: true
+  images:
+    target: /app/slink/images
+    type: bind
+    default: "${STORAGE}/slink"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+  ORIGIN:
+    type: string
+    default: "http://${LAN_IP}:${PORT:web}"
+    description: 对外访问地址（用于来源校验与分享链接）；如经反向代理加 HTTPS 访问请改为外部完整地址
+  REQUIRE_SSL:
+    type: bool
+    default: false
+    description: 是否强制使用 HTTPS（局域网 HTTP 访问保持 false，反向代理启用 HTTPS 后可设为 true）
+  USER_APPROVAL_REQUIRED:
+    type: bool
+    default: false
+    description: 新注册用户是否需要管理员审核通过后才能上传图片
+  USER_PASSWORD_MIN_LENGTH:
+    type: int
+    default: 8
+    description: 用户账号密码最小长度
+  IMAGE_MAX_SIZE:
+    type: string
+    default: 15M
+    description: 单张图片最大上传大小（如 15M、50M）
+  IMAGE_STRIP_EXIF_METADATA:
+    type: bool
+    default: true
+    description: 上传时是否自动清除图片 EXIF 隐私元数据（如拍摄位置）
+  IMAGE_COMPRESSION_QUALITY:
+    type: int
+    default: 80
+    description: 图片压缩质量（1–100，数值越高画质越好、体积越大）
+  STORAGE_PROVIDER:
+    type: string
+    default: local
+    description: 图片存储后端，默认 local 保存在本地挂载目录
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 180s
+
+backup:
+  paths:
+  - data
+
+compose: compose.yaml.tmpl

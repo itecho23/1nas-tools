@@ -1,0 +1,74 @@
+id: libretranslate
+name: LibreTranslate
+version: "1.10.0"
+category: tools
+description: 开源离线机器翻译服务，提供 Web 界面与标准 REST API，支持多语种本地化推理，无需依赖云端翻译接口。
+tags: [translation, api, offline, tools]
+source: https://github.com/LibreTranslate/LibreTranslate
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 2048
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [keys, models]
+
+ports:
+  web:
+    container: 5000
+    prefer: 5000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  keys:
+    target: /app/db
+    type: bind
+    default: "${APPDATA}/libretranslate/keys"
+    mode: rw
+    required: true
+    create: true
+  models:
+    target: /home/libretranslate/.local
+    type: bind
+    default: "${APPDATA}/libretranslate/models"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  LT_LOAD_ONLY:
+    type: string
+    default: "en,zh"
+    description: 仅下载并加载指定语言代码（逗号分隔，如 en,zh,ja），默认中英互译以缩短首次启动耗时
+  LT_API_KEYS:
+    type: bool
+    default: true
+    description: 是否启用 API Key 管理数据库支持
+  LT_API_KEYS_DB_PATH:
+    type: string
+    default: /app/db/api_keys.db
+    description: API Key SQLite 数据库在容器内的保存路径
+  LT_UPDATE_MODELS:
+    type: bool
+    default: true
+    description: 启动时自动检查并下载或更新语言翻译模型
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /health
+  timeout: 180s
+
+backup:
+  paths: [keys]
+
+compose: compose.yaml.tmpl

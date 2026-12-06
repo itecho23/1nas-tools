@@ -1,0 +1,70 @@
+id: ntfy
+name: ntfy
+version: "2.38.3"
+category: network
+description: 轻量自托管 HTTP 推送通知服务，通过简单 PUT/POST 请求即可向手机、桌面与网页实时发送脚本、监控和自动化告警。
+tags: [notifications, alerts, push, pubsub]
+source: https://github.com/binwiederhier/ntfy
+license: Apache-2.0
+icon: icon.svg
+arch: [amd64, arm64, arm]
+min_memory_mb: 128
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config, cache]
+
+ports:
+  web:
+    container: 80
+    prefer: 8095
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /etc/ntfy
+    type: bind
+    default: "${APPDATA}/ntfy/config"
+    mode: rw
+    required: true
+    create: true
+  cache:
+    target: /var/cache/ntfy
+    type: bind
+    default: "${APPDATA}/ntfy/cache"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  NTFY_BASE_URL:
+    type: string
+    default: "http://${LAN_IP}:${PORT:web}"
+    description: 对外访问地址，用于附件下载与推送链接（若配置反向代理或移动端推送请改为实际域名）
+  NTFY_CACHE_FILE:
+    type: string
+    default: /var/cache/ntfy/cache.db
+    description: 消息缓存 SQLite 数据库路径，用于持久化历史推送消息
+  NTFY_ATTACHMENT_CACHE_DIR:
+    type: string
+    default: /var/cache/ntfy/attachments
+    description: 推送附件缓存目录路径
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /v1/health
+  timeout: 60s
+
+backup:
+  paths: [config]
+
+compose: compose.yaml.tmpl

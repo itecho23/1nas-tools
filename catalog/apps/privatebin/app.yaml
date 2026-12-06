@@ -1,0 +1,58 @@
+id: privatebin
+name: PrivateBin
+version: "2.1.1"
+category: security
+description: 极简开源零知识加密剪贴板，内容在浏览器端通过 AES 加密后再上传，服务器无法解密，支持阅后即焚、密码保护与定时过期。
+tags: [pastebin, encryption, privacy, security]
+source: https://github.com/PrivateBin/PrivateBin
+license: Zlib
+icon: icon.svg
+arch: [amd64, arm64, arm]
+min_memory_mb: 128
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data, config]
+
+ports:
+  web:
+    container: 8080
+    prefer: 8080
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /srv/data
+    type: bind
+    default: "${APPDATA}/privatebin/data"
+    mode: rw
+    required: true
+    create: true
+  config:
+    target: /srv/cfg
+    type: bind
+    default: "${APPDATA}/privatebin/config"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [data, config]
+
+compose: compose.yaml.tmpl

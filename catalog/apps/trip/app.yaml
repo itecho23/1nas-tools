@@ -1,0 +1,50 @@
+id: trip
+name: TRIP
+version: "1.50.1"
+category: home
+description: 极简自托管旅行规划与地点标记工具，支持在交互式地图上收藏兴趣点、编排多日行程并与同行伙伴协作分享。
+tags: [travel, maps, planner, itinerary]
+source: https://github.com/itskovacs/trip
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 8000
+    prefer: 8000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /app/storage
+    type: bind
+    default: "${APPDATA}/trip"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

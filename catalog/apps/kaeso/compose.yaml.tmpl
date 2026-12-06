@@ -1,0 +1,170 @@
+# Kaeso 部署模板（ghcr.io/logicplanes/kaeso-gateway:0.7.7）。
+# 仅允许 docs/product/v1-solution-design.md §4.1 中的白名单变量：
+# INSTANCE_ID / INSTANCE_NAME / APP_ID / APP_VERSION / APPDATA / DATA_ROOT
+# STORAGE / HOST_UID / HOST_GID / TZ / PORT:<name> / MOUNT:<name> /
+# SECRET:<name> / ENV:<name> / HOST_IP / LAN_IP（渲染时以花括号包裹）。
+services:
+  gateway:
+    image: ghcr.io/logicplanes/kaeso-gateway:0.7.7
+    container_name: ${INSTANCE_NAME}
+    restart: unless-stopped
+    read_only: true
+    environment:
+      - KAESO_PUBLIC_URL=${ENV:KAESO_PUBLIC_URL}
+      - MASTER_KEY_1=${SECRET:MASTER_KEY_1}
+      - MASTER_KEY_2=${SECRET:MASTER_KEY_2}
+      - "KAESO_MASTER_KEYS=k1:${SECRET:MASTER_KEY_1}${SECRET:MASTER_KEY_2}AAA="
+      - "KAESO_POSTGRES_URL=postgres://kaeso:${SECRET:POSTGRES_PASSWORD}@postgres:5432/kaeso"
+      - "KAESO_CLICKHOUSE_URL=http://kaeso:${SECRET:CLICKHOUSE_PASSWORD}@clickhouse:8123"
+      - "KAESO_VALKEY_URL=redis://:${SECRET:VALKEY_PASSWORD}@valkey:6379"
+      - KAESO_MAIL_TRANSPORT=${ENV:KAESO_MAIL_TRANSPORT}
+      - KAESO_TRUSTED_PROXIES=${ENV:KAESO_TRUSTED_PROXIES}
+      - KAESO_LOG_FORMAT=${ENV:KAESO_LOG_FORMAT}
+      - TZ=${ENV:TZ}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 75s
+    healthcheck:
+      test: ["CMD", "kaeso", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      start_period: 30s
+      retries: 10
+  edge:
+    image: ghcr.io/logicplanes/kaeso-console:0.7.7
+    container_name: ${INSTANCE_NAME}-edge
+    restart: unless-stopped
+    read_only: true
+    command: ["kaeso-edge"]
+    environment:
+      - KAESO_GATEWAY_UPSTREAM=gateway:8080
+      - KAESO_CONSOLE_UPSTREAM=console:3000
+      - TZ=${TZ}
+    ports:
+      - "${HOST_IP}:${PORT:web}:8080/tcp"
+    tmpfs:
+      - "/tmp:mode=1777"
+      - "/var/lib/console/data:mode=1777"
+      - "/var/lib/console/config:mode=1777"
+    depends_on:
+      gateway:
+        condition: service_healthy
+      console:
+        condition: service_healthy
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/kaeso-edge/healthz"]
+      interval: 5s
+      timeout: 3s
+      start_period: 10s
+      retries: 6
+  console:
+    image: ghcr.io/logicplanes/kaeso-console:0.7.7
+    container_name: ${INSTANCE_NAME}-console
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - "/tmp:mode=1777"
+      - "/var/lib/console/data:mode=1777"
+      - "/var/lib/console/config:mode=1777"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+  postgres:
+    image: postgres:18-alpine
+    container_name: ${INSTANCE_NAME}-db
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=kaeso
+      - POSTGRES_PASSWORD=${SECRET:POSTGRES_PASSWORD}
+      - POSTGRES_DB=kaeso
+    volumes:
+      - "${MOUNT:postgres}:/var/lib/postgresql:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "kaeso", "-d", "kaeso"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.3-alpine
+    container_name: ${INSTANCE_NAME}-clickhouse
+    restart: unless-stopped
+    environment:
+      - CLICKHOUSE_USER=kaeso
+      - CLICKHOUSE_PASSWORD=${SECRET:CLICKHOUSE_PASSWORD}
+      - CLICKHOUSE_DB=kaeso
+    volumes:
+      - "${MOUNT:clickhouse}:/var/lib/clickhouse:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8123/ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  valkey:
+    image: valkey/valkey:9-alpine
+    container_name: ${INSTANCE_NAME}-valkey
+    restart: unless-stopped
+    command: ["valkey-server", "--appendonly", "yes", "--requirepass", "${SECRET:VALKEY_PASSWORD}", "--maxmemory", "512mb", "--maxmemory-policy", "noeviction"]
+    environment:
+      - VALKEY_PASSWORD=${SECRET:VALKEY_PASSWORD}
+      - VALKEYCLI_AUTH=${SECRET:VALKEY_PASSWORD}
+    volumes:
+      - "${MOUNT:valkey}:/data:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 15

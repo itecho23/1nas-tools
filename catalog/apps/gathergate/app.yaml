@@ -1,0 +1,77 @@
+id: gathergate
+name: GatherGate
+version: "1.1.1"
+category: productivity
+description: 自托管客户文档收集门户，通过免密魔法链接清单接收上传文件，内置税号银行号校验与 AES-256-GCM 静态加密存储。
+tags: [documents, intake, encryption, productivity]
+source: https://github.com/FAAS19/gathergate
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+    - data
+
+ports:
+  web:
+    container: 3080
+    prefer: 3080
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/gathergate"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  NODE_ENV:
+    type: string
+    default: production
+  HOST:
+    type: string
+    default: "0.0.0.0"
+  PORT:
+    type: int
+    default: 3080
+  DATA_DIR:
+    type: string
+    default: /data
+  BASE_URL:
+    type: string
+    default: "http://${LAN_IP}:${PORT:web}"
+    description: 对外访问地址，用于生成客户魔法链接；面向外部客户建议改为反向代理后的 HTTPS 域名
+  TRUST_PROXY:
+    type: bool
+    default: false
+    description: 是否信任反向代理转发的客户端 IP；仅在部署于受信任反代后时设为 true
+  MASTER_KEY:
+    type: string
+    default: ""
+    description: AES-256-GCM 加密主密钥（须为 64 位十六进制字符）；留空时首次启动自动生成并持久化至 /data/.master.key
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /healthz
+  timeout: 120s
+
+backup:
+  paths:
+    - data
+
+compose: compose.yaml.tmpl

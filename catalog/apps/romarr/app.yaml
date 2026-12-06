@@ -1,0 +1,90 @@
+id: romarr
+name: ROMarr
+version: "1.21.6"
+category: media
+description: 类 *arr 风格的游戏 ROM 自动化管理工具，联动索引器与下载客户端搜寻、评分并按平台归档游戏库。
+tags: [roms, games, arr, automation]
+source: https://github.com/BlizzHacker/romarr
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64, arm]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config, roms, downloads]
+
+ports:
+  web:
+    container: 6868
+    prefer: 6868
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /config
+    type: bind
+    default: "${APPDATA}/romarr"
+    mode: rw
+    required: true
+    create: true
+  roms:
+    target: /roms
+    type: bind
+    default: "${STORAGE}/roms"
+    mode: rw
+    required: true
+    create: true
+  downloads:
+    target: /downloads
+    type: bind
+    default: "${STORAGE}/downloads"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+    description: 容器进程运行用户 UID
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+    description: 容器进程运行用户组 GID
+  UMASK:
+    type: string
+    default: "002"
+    description: 新建文件权限掩码（八进制）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+  ROMARR_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: Web 界面登录密码，由面板自动生成，可在实例密钥中查看
+  LIBRARY_KIND:
+    type: string
+    default: folder
+    description: 游戏库类型（folder 为本地按平台目录，也支持 romm、gaseous、retrom）
+  LIBRARY_PATH:
+    type: string
+    default: /roms
+    description: 容器内 ROM 游戏库路径
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /api/health
+  timeout: 120s
+
+backup:
+  paths: [config]
+
+compose: compose.yaml.tmpl

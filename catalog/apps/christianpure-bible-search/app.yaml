@@ -1,0 +1,54 @@
+id: christianpure-bible-search
+name: Christian Pure Bible Search
+version: "0.1.0"
+category: tools
+description: 支持离线运行的本地圣经经文与祷告检索工具，可按主题、问题或章节快速查询经文及上下文阅读。
+tags: [bible, search, offline, study]
+source: https://github.com/christianpure/bible-search
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 128
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 8417
+    prefer: 8417
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/christianpure-bible-search"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  STUDY_SOURCE:
+    type: string
+    default: docker
+    description: 相关阅读外链的来源标识，一般保持默认即可
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

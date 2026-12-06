@@ -125,6 +125,42 @@ func (s *Server) handleInstanceConfig(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, response)
 }
 
+// handleInstanceSecretsReveal decrypts and returns the stored generated secrets
+// of a managed instance when the logged-in administrator explicitly requests to
+// view them (CSRF-protected, uncached, audited).
+func (s *Server) handleInstanceSecretsReveal(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.PathValue("id"))
+	if discovery.IsExternalID(id) {
+		writeError(w, http.StatusNotFound, CodeInstanceNotFound, "外部容器未托管应用密钥", map[string]any{"instanceId": id})
+		return
+	}
+	detail, err := s.instances.Get(r.Context(), id)
+	if err != nil {
+		writeInstanceLookupError(w, id, err)
+		return
+	}
+	secrets, err := s.instances.Secrets(r.Context(), detail.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, CodeInternal, "读取实例密钥失败", map[string]any{"instanceId": id})
+		return
+	}
+	if secrets == nil {
+		secrets = map[string]string{}
+	}
+	s.recordAudit(r.Context(), model.AuditEvent{
+		IP:     clientIP(r),
+		Action: "instance.secrets.reveal",
+		Target: detail.ID,
+		Result: "success",
+		Detail: detail.AppID,
+	})
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]any{
+		"instanceId": detail.ID,
+		"secrets":    secrets,
+	})
+}
+
 var errInstanceUnsupported = errors.New("实例缺少可编辑的 compose 配置")
 
 func writeInstanceLookupError(w http.ResponseWriter, id string, err error) {

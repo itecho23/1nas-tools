@@ -1,0 +1,78 @@
+id: questarr
+name: Questarr
+version: "1.6.0"
+category: media
+description: 类 *arr 风格的自托管游戏库管理工具，支持游戏发现、元数据追踪、索引器搜索并与下载客户端联动。
+tags: [games, arr, media, downloads]
+source: https://github.com/Doezer/Questarr
+license: GPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data, downloads]
+
+ports:
+  web:
+    container: 5000
+    prefer: 5000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /app/data
+    type: bind
+    default: "${APPDATA}/questarr"
+    mode: rw
+    required: true
+    create: true
+  downloads:
+    target: /data
+    type: bind
+    default: "${STORAGE}/downloads"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  PORT:
+    type: int
+    default: 5000
+    description: 容器内 Web 服务监听端口（通常保持 5000 不变）
+  SQLITE_DB_PATH:
+    type: string
+    default: /app/data/sqlite.db
+    description: SQLite 数据库文件在容器内的路径
+  PUID:
+    type: int
+    default: "${HOST_UID}"
+    description: 容器进程运行用户 UID
+  PGID:
+    type: int
+    default: "${HOST_GID}"
+    description: 容器进程运行用户组 GID
+  UMASK:
+    type: string
+    default: "022"
+    description: 新建文件权限掩码（八进制）
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /api/health
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl

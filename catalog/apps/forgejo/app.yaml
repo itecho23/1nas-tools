@@ -1,0 +1,79 @@
+id: forgejo
+name: Forgejo
+version: "16-rootless"
+category: productivity
+description: 轻量级自托管 Git 代码托管平台，支持仓库管理、议题、合并请求、软件包仓库及兼容 GitHub 语法的 Actions 流水线。
+tags: [git, development, collaboration, ci]
+source: https://codeberg.org/forgejo/forgejo
+license: GPL-3.0-or-later
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 512
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+    - data
+
+ports:
+  web:
+    container: 3000
+    prefer: 3000
+    protocol: http
+    bind: lan
+    show: true
+  ssh:
+    container: 2222
+    prefer: 2222
+    protocol: tcp
+    bind: lan
+    show: false
+
+mounts:
+  data:
+    target: /var/lib/gitea
+    type: bind
+    default: "${APPDATA}/forgejo"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  FORGEJO__security__INSTALL_LOCK:
+    type: bool
+    default: false
+    description: 是否跳过首次安装向导；保持 false 可在首次访问网页时完成初始化配置
+  FORGEJO__server__ROOT_URL:
+    type: string
+    default: "http://${LAN_IP}:${PORT:web}/"
+    description: 对外访问根地址，用于生成仓库 HTTP 克隆链接与页面跳转
+  FORGEJO__server__SSH_DOMAIN:
+    type: string
+    default: "${LAN_IP}"
+    description: Git SSH 克隆地址所使用的域名或 IP
+  FORGEJO__server__SSH_PORT:
+    type: int
+    default: "${PORT:ssh}"
+    description: 对外暴露的 SSH 克隆端口（需与宿主映射端口一致）
+  FORGEJO__server__SSH_LISTEN_PORT:
+    type: int
+    default: 2222
+    description: 容器内内置 SSH 服务监听端口，rootless 镜像保持 2222
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths:
+    - data
+
+compose: compose.yaml.tmpl

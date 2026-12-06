@@ -1,0 +1,33 @@
+# WireGuard 部署模板（ghcr.io/wg-easy/wg-easy:15）。
+# 仅允许 docs/product/v1-solution-design.md §4.1 中的白名单变量：
+# INSTANCE_ID / INSTANCE_NAME / APP_ID / APP_VERSION / APPDATA / DATA_ROOT
+# STORAGE / HOST_UID / HOST_GID / TZ / PORT:<name> / MOUNT:<name> /
+# SECRET:<name> / ENV:<name> / HOST_IP / LAN_IP（渲染时以花括号包裹）。
+services:
+  wireguard:
+    image: ghcr.io/wg-easy/wg-easy:15
+    container_name: ${INSTANCE_NAME}
+    restart: unless-stopped
+    hostname: "wireguard"
+    environment:
+      - INSECURE=${ENV:INSECURE}
+      - TZ=${ENV:TZ}
+    ports:
+      - "${HOST_IP}:${PORT:vpn}:51820/udp"
+      - "${HOST_IP}:${PORT:web}:51821/tcp"
+    volumes:
+      - "${MOUNT:data}:/etc/wireguard:rw"
+    cap_add:
+      - NET_ADMIN
+      - SYS_MODULE
+    sysctls:
+      - net.ipv4.ip_forward=1
+      - net.ipv4.conf.all.src_valid_mark=1
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s

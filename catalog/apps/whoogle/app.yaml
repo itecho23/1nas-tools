@@ -1,0 +1,51 @@
+id: whoogle
+name: Whoogle
+version: "1.2.4"
+category: tools
+description: 自托管无广告 Google 搜索代理，过滤追踪脚本与 Cookie，支持暗色主题、结果筛选与隐私浏览。
+tags: [search, privacy, google, proxy]
+source: https://github.com/benbusby/whoogle-search
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [config]
+
+ports:
+  web:
+    container: 5000
+    prefer: 5000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  config:
+    target: /config
+    type: bind
+    default: "${APPDATA}/whoogle"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [config]
+
+compose: compose.yaml.tmpl

@@ -1,0 +1,72 @@
+id: fedimintcard-till
+name: Fedimint Card 4.0 Till
+version: "0.1.0"
+category: home
+description: 自托管的 Fedimint Card 4.0 商户收银台，支持配对 POS 手机收款、查看销售记录及提现 eCash 至闪电网络。
+tags: [bitcoin, fedimint, finance, pos]
+source: https://github.com/fedimintcard/fedimintcard
+license: MIT
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: '>=1.41'
+  mounts:
+    - data
+
+ports:
+  web:
+    container: 9878
+    prefer: 9878
+    protocol: http
+    bind: lan
+    show: true
+  pos:
+    container: 9877
+    prefer: 9877
+    protocol: http
+    bind: lan
+    show: false
+
+mounts:
+  data:
+    target: /data
+    type: bind
+    default: "${APPDATA}/fedimintcard-till"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TILL_POS_PUBLIC_URL:
+    type: string
+    default: "http://${LAN_IP}:${PORT:pos}"
+    description: POS 手机配对时使用的对外访问地址；远程或公网配对建议改为反向代理后的 HTTPS 地址
+  TILL_ADMIN_PASSWORD:
+    type: password
+    secret: true
+    generator: password
+    description: 管理后台登录密码（自动生成，至少 16 位，可在实例密钥中查看）
+  OPS_URL:
+    type: string
+    default: "https://registry.fedimintcard.org"
+    description: Card 4.0 注册表服务地址，默认连接官方公共注册表
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /healthz
+  timeout: 120s
+
+backup:
+  paths:
+    - data
+
+compose: compose.yaml.tmpl

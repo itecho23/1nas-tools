@@ -1,0 +1,30 @@
+# PiGallery2 部署模板（bpatrik/pigallery2:3.8.0）。
+# 仅允许 docs/product/v1-solution-design.md §4.1 中的白名单变量：
+# INSTANCE_ID / INSTANCE_NAME / APP_ID / APP_VERSION / APPDATA / DATA_ROOT
+# STORAGE / HOST_UID / HOST_GID / TZ / PORT:<name> / MOUNT:<name> /
+# SECRET:<name> / ENV:<name> / HOST_IP / LAN_IP（渲染时以花括号包裹）。
+services:
+  pigallery2:
+    image: bpatrik/pigallery2:3.8.0
+    container_name: ${INSTANCE_NAME}
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=${ENV:NODE_ENV}
+      - "Users-enforcedUsers=[{\"name\":\"admin\",\"role\":\"Admin\",\"password\":\"${SECRET:ADMIN_PASSWORD}\"}]"
+      - ADMIN_PASSWORD=${SECRET:ADMIN_PASSWORD}
+      - TZ=${ENV:TZ}
+    ports:
+      - "${HOST_IP}:${PORT:web}:80/tcp"
+    volumes:
+      - "${MOUNT:config}:/app/data/config:rw"
+      - "${MOUNT:db}:/app/data/db:rw"
+      - "${MOUNT:cache}:/app/data/tmp:rw"
+      - "${MOUNT:photos}:/app/data/images:rw"
+    labels:
+      io.app-panel.managed: "true"
+      io.app-panel.instance: "${INSTANCE_ID}"
+      io.app-panel.app: "${APP_ID}"
+      io.app-panel.template-version: "${APP_VERSION}"
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s

@@ -1,0 +1,50 @@
+id: element
+name: Element
+version: "1.12.36"
+category: network
+description: 开源 Matrix 网页聊天客户端，支持端到端加密聊天室、社区空间与音视频通话，可连接公有或自建 Synapse 服务器。
+tags: [matrix, chat, messaging, e2ee]
+source: https://github.com/element-hq/element-web
+license: AGPL-3.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 128
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 80
+    prefer: 8087
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /1nas-data
+    type: bind
+    default: "${APPDATA}/element"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 60s
+
+backup:
+  paths: []
+
+compose: compose.yaml.tmpl

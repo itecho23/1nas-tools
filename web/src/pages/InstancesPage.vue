@@ -57,6 +57,7 @@ import {
   getInstance,
   browseHostDir,
   getInstanceConfig,
+  revealInstanceSecrets,
   updateInstanceConfig,
   type InstanceConfig,
   type InstanceConfigMount,
@@ -450,12 +451,40 @@ async function load() {
   }
 }
 
+const revealedSecrets = ref<Record<string, string> | null>(null);
+const revealingSecrets = ref(false);
+
+async function toggleRevealSecrets() {
+  const target = selected.value;
+  if (!target) return;
+  if (revealedSecrets.value) {
+    revealedSecrets.value = null;
+    return;
+  }
+  if (!authState.csrfToken) {
+    message.warning("会话缺少 CSRF token，请重新登录");
+    return;
+  }
+  revealingSecrets.value = true;
+  try {
+    const res = await revealInstanceSecrets(target.id, { csrfToken: authState.csrfToken });
+    if (selected.value?.id === target.id) {
+      revealedSecrets.value = res.secrets ?? {};
+    }
+  } catch (error) {
+    message.error(apiErrorMessage(error));
+  } finally {
+    revealingSecrets.value = false;
+  }
+}
+
 async function openDetail(instance: InstanceDetail, tab: "info" | "logs" = "info") {
   const switched = selected.value?.id !== instance.id || !detailOpen.value;
   selected.value = instance;
   detailTab.value = instance.status === "uninstalled" ? "info" : tab;
   if (switched) {
     configCache.value = null;
+    revealedSecrets.value = null;
     resetEdit();
     syncExternalPrefDraft(instance);
     void loadConfig(instance.id);
@@ -1816,11 +1845,38 @@ onBeforeUnmount(() => {
           </div>
 
           <template v-if="selected.secretKeys?.length">
-            <h3 class="mi-title">密钥</h3>
+            <h3 class="mi-title">
+              密钥
+              <button
+                class="mi-icon-btn"
+                type="button"
+                :aria-label="revealedSecrets ? '隐藏密钥' : '查看密钥明文'"
+                :title="revealedSecrets ? '隐藏密钥' : '查看密钥明文'"
+                :disabled="revealingSecrets"
+                @click="toggleRevealSecrets"
+              >
+                <EyeOff v-if="revealedSecrets" :size="12" /><Eye v-else :size="12" />
+              </button>
+            </h3>
             <div class="mi-group">
               <div v-for="key in selected.secretKeys" :key="key" class="mi-row">
                 <span class="mi-row__label"><Lock :size="12" class="mi-row__ico" />{{ key }}</span>
-                <span class="mi-row__value">已加密保存</span>
+                <span
+                  class="mi-row__value"
+                  :class="{ 'is-mono': !!revealedSecrets }"
+                  :title="revealedSecrets ? (revealedSecrets[key] ?? '—') : '已加密保存'"
+                >
+                  {{ revealedSecrets ? (revealedSecrets[key] || "—") : "已加密保存" }}
+                </span>
+                <button
+                  v-if="revealedSecrets && revealedSecrets[key]"
+                  class="mi-icon-btn"
+                  type="button"
+                  :aria-label="`复制 ${key}`"
+                  @click="copyValue(revealedSecrets[key], `secret-${key}`)"
+                >
+                  <Check v-if="copiedKey === `secret-${key}`" :size="12" /><Copy v-else :size="12" />
+                </button>
               </div>
             </div>
           </template>

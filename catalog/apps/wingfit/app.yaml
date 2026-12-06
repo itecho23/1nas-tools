@@ -1,0 +1,51 @@
+id: wingfit
+name: WingFit
+version: "5.3.1"
+category: home
+description: 自托管健身训练记录与计划管理工具，支持编排训练课程、追踪个人最佳成绩与导入运动手表数据。
+tags: [fitness, workout, health, tracker]
+source: https://github.com/itskovacs/wingfit
+license: CC-BY-NC-SA-4.0
+icon: icon.svg
+arch: [amd64, arm64]
+min_memory_mb: 256
+
+requires:
+  docker_api: ">=1.41"
+  mounts: [data]
+
+ports:
+  web:
+    container: 8000
+    prefer: 8000
+    protocol: http
+    bind: lan
+    show: true
+
+mounts:
+  data:
+    target: /app/storage
+    type: bind
+    default: "${APPDATA}/wingfit"
+    mode: rw
+    required: true
+    create: true
+
+env:
+  TZ:
+    type: string
+    default: Asia/Shanghai
+    description: 容器时区
+
+risks: []
+
+health:
+  type: http
+  port: web
+  path: /
+  timeout: 120s
+
+backup:
+  paths: [data]
+
+compose: compose.yaml.tmpl
