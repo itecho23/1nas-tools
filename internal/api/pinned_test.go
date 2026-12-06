@@ -36,7 +36,9 @@ func upgradedCatalog(t *testing.T, version, image string) *catalog.Catalog {
 	if err != nil {
 		t.Fatal(err)
 	}
-	replaceIn(t, filepath.Join(dst, "index.yaml"), `"2026.12.0"`, `"2026.12.5"`)
+	if err := os.WriteFile(filepath.Join(dst, "index.yaml"), []byte("version: \"2026.12.5\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	replaceIn(t, filepath.Join(dst, "apps", "qbittorrent", "app.yaml"), `version: "4.6.7"`, `version: "`+version+`"`)
 	replaceIn(t, filepath.Join(dst, "apps", "qbittorrent", "compose.yaml.tmpl"), "linuxserver/qbittorrent:4.6.7", image)
 	loaded, err := catalog.LoadDir(dst)

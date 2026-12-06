@@ -90,7 +90,7 @@ func TestCatalogRefreshAndPanelUpdateEndpoints(t *testing.T) {
 	cookie, csrf := env.login(t)
 
 	before := decode[updates.CatalogStatus](t, env.request(t, http.MethodGet, "/api/v1/catalog/source", nil, cookie, ""))
-	if before.Source != "builtin" || before.Version != "2026.12.0" || len(before.Sources) != 0 {
+	if before.Source != "builtin" || before.Version != "2026.12.2" || len(before.Sources) != 0 {
 		t.Fatalf("initial status = %+v", before)
 	}
 	// Without any source the refresh fails with an actionable message.
