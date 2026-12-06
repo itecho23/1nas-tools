@@ -174,7 +174,6 @@ func applyExtras(rendered []byte, document composeDocument, app *catalog.App, pa
 			entries[key] = value
 		}
 		applyEnvironment(main, entries, declaredEnvOrder(app, nil))
-		env = entries
 	}
 
 	// Extra environment variables: converted to the keyed sequence form the
@@ -198,13 +197,15 @@ func applyExtras(rendered []byte, document composeDocument, app *catalog.App, pa
 		if _, ok := env[key]; ok {
 			return nil, nil, nil, nil, nil, fmt.Errorf("renderer: 环境变量 %s 重复定义", key)
 		}
+		if _, ok := extraEntries[key]; ok {
+			return nil, nil, nil, nil, nil, fmt.Errorf("renderer: 环境变量 %s 重复定义", key)
+		}
 		extraEntries[key] = value
 		extraKeys = append(extraKeys, key)
 		env[key] = value
 	}
 	if len(extraKeys) > 0 {
 		applyEnvironment(main, extraEntries, extraEnvOrder(app, params.ExtraEnv))
-		env = extraEntries
 	}
 
 	var out bytes.Buffer

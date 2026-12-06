@@ -533,3 +533,80 @@ func TestInstanceUninstallKeepsInstanceWhenDownFails(t *testing.T) {
 		t.Fatalf("uninstall via actions = %d", bad.status)
 	}
 }
+
+func TestInstanceConfigDoesNotLeakCompositeSecretEnv(t *testing.T) {
+	env := newDeployEnv(t, &fakeExecutor{})
+	cookie, csrf := env.login(t)
+	instance := deployAndWait(t, env, cookie, csrf, map[string]any{
+		"appId":       "dufs",
+		"name":        "dufs-secret-check",
+		"dataRoot":    "/appdata",
+		"storageRoot": "/media",
+		"hostIp":      "127.0.0.1",
+		"ports":       map[string]any{"web": map[string]any{"hostPort": 18921}},
+		"env":         map[string]string{"TZ": "UTC"},
+	})
+
+	revealRes := env.request(t, http.MethodPost, "/api/v1/instances/"+instance.ID+"/secrets/reveal", nil, cookie, csrf)
+	if revealRes.status != http.StatusOK {
+		t.Fatalf("reveal status = %d, body = %s", revealRes.status, revealRes.body)
+	}
+	var revealed struct {
+		Secrets map[string]string `json:"secrets"`
+	}
+	revealed = decode[struct {
+		Secrets map[string]string `json:"secrets"`
+	}](t, revealRes)
+	pw := revealed.Secrets["DUFS_PASSWORD"]
+	if len(pw) < 12 {
+		t.Fatalf("expected generated DUFS_PASSWORD, got %q", pw)
+	}
+
+	// 1. Persisted config.json must not contain the secret plaintext.
+	rawSnapshot, err := os.ReadFile(filepath.Join(instance.ComposeDir, configFile))
+	if err != nil {
+		t.Fatalf("read config.json: %v", err)
+	}
+	if strings.Contains(string(rawSnapshot), pw) {
+		t.Fatalf("secret plaintext leaked in config.json:\n%s", rawSnapshot)
+	}
+
+	// 2. GET /config must not leak the secret plaintext or expose DUFS_AUTH as ExtraEnv.
+	cfgRes := env.request(t, http.MethodGet, "/api/v1/instances/"+instance.ID+"/config", nil, cookie, "")
+	if cfgRes.status != http.StatusOK {
+		t.Fatalf("config status = %d, body = %s", cfgRes.status, cfgRes.body)
+	}
+	if strings.Contains(string(cfgRes.body), pw) {
+		t.Fatalf("secret plaintext leaked in /config response:\n%s", cfgRes.body)
+	}
+	cfg := decode[instanceConfigResponse](t, cfgRes)
+	if _, leaked := cfg.ExtraEnv["DUFS_AUTH"]; leaked {
+		t.Fatalf("template-only composite env DUFS_AUTH should not be in extraEnv: %+v", cfg.ExtraEnv)
+	}
+	if cfg.Env["TZ"] != "UTC" {
+		t.Fatalf("cfg.Env[TZ] = %q, want UTC", cfg.Env["TZ"])
+	}
+
+	// 3. Updating runtime config must succeed cleanly without colliding on DUFS_AUTH.
+	updRes := env.request(t, http.MethodPut, "/api/v1/instances/"+instance.ID+"/config", map[string]any{
+		"env": map[string]string{"TZ": "Asia/Shanghai"},
+	}, cookie, csrf)
+	if updRes.status != http.StatusAccepted {
+		t.Fatalf("update config status = %d, body = %s", updRes.status, updRes.body)
+	}
+	if task := waitTask(t, env, decode[taskActionResponse](t, updRes).TaskID); task.Status != model.TaskStatusSucceeded {
+		t.Fatalf("update config task = %s %s", task.Status, task.ErrorMessage)
+	}
+
+	// 4. Fallback deriveConfigSnapshot (when config.json is absent) must also scrub composite secrets.
+	if err := os.Remove(filepath.Join(instance.ComposeDir, configFile)); err != nil {
+		t.Fatal(err)
+	}
+	legacyRes := env.request(t, http.MethodGet, "/api/v1/instances/"+instance.ID+"/config", nil, cookie, "")
+	if legacyRes.status != http.StatusOK {
+		t.Fatalf("legacy config status = %d, body = %s", legacyRes.status, legacyRes.body)
+	}
+	if strings.Contains(string(legacyRes.body), pw) {
+		t.Fatalf("secret plaintext leaked in legacy /config response:\n%s", legacyRes.body)
+	}
+}
