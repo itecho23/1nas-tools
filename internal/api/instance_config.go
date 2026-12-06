@@ -1072,6 +1072,9 @@ func filterOwnBindings(bindings []ports.Binding, detail instances.Detail) []port
 }
 
 func isOwnDockerBinding(binding ports.Binding, detail instances.Detail) bool {
+	if binding.Owner == detail.ID {
+		return true
+	}
 	if !matchesOwnPort(binding, detail.Ports) {
 		return false
 	}

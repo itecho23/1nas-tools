@@ -632,8 +632,9 @@ func TestFilterOwnBindingsExcludesLiveDockerAndProcListeners(t *testing.T) {
 		},
 	}
 	bindings := []ports.Binding{
-		// Self: DB reservation, Docker container, and docker-proxy /proc listener.
-		{Port: 18901, Protocol: ports.ProtocolTCP, IP: "127.0.0.1", Source: "instance", Owner: "inst_dufs"},
+		// Self: DB reservation, Docker container (labelled with instance ID or named), and docker-proxy /proc listener.
+		{Port: 18901, Protocol: ports.ProtocolTCP, IP: "127.0.0.1", Source: "reserved", Owner: "inst_dufs"},
+		{Port: 18901, Protocol: ports.ProtocolTCP, IP: "127.0.0.1", Source: "docker", Owner: "inst_dufs"},
 		{Port: 18901, Protocol: ports.ProtocolTCP, IP: "127.0.0.1", Source: "docker", Owner: "live-dufs"},
 		{Port: 18901, Protocol: ports.ProtocolTCP, IP: "127.0.0.1", Source: "proc", Owner: "host-listener"},
 		// Unrelated container sharing name prefix on a different port must stay!
