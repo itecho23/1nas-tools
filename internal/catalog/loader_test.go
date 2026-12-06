@@ -85,7 +85,7 @@ func TestLoadBuiltinCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadDir: %v", err)
 	}
-	if catalog.Version != "2026.12.0" {
+	if catalog.Version != "2026.12.2" {
 		t.Fatalf("catalog version = %q", catalog.Version)
 	}
 	if catalog.Signature.Verified || catalog.Signature.Status != "builtin" {
