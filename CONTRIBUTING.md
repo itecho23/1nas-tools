@@ -15,12 +15,19 @@
 - Node.js 22 + pnpm（版本见 `web/package.json` 的 `packageManager`）
 
 ```bash
-go test ./... -count=1
+# 后端检查与测试
+gofmt -l ./cmd ./internal
 go vet ./...
-cd web && pnpm install && pnpm build
+go test -race ./... -count=1
+
+# 内置应用目录校验（改动 catalog/ 时必跑）
+go run ./cmd/catalogctl validate
+
+# 前端类型检查、单测与生产构建
+cd web && pnpm install --frozen-lockfile && pnpm test && pnpm build
 ```
 
-提交前请确保 `gofmt -l ./cmd ./internal` 没有输出，以上命令全部通过。CI 会执行同样的检查。
+提交前请确保 `gofmt -l ./cmd ./internal` 无输出且以上命令全部通过，GitHub Actions CI 会执行相同检查。
 
 ## 应用商城投稿
 

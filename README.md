@@ -5,124 +5,304 @@
   </picture>
 </p>
 
-<p align="center">家庭 NAS、小主机与软路由上的 Docker 应用桌面。<br>源码公开，非商业许可。</p>
+<p align="center">
+  <strong>家庭 NAS、迷你主机与软路由上的 macOS 风格 Docker 应用桌面</strong><br>
+  <sub>单二进制自托管 · 内置 198 款签名校验应用 · 本地优先 · 非商业源码公开</sub>
+</p>
+
+<p align="center">
+  <a href="https://github.com/itecho23/1nas-tools/releases"><img src="https://img.shields.io/github/v/release/itecho23/1nas-tools?style=flat-square&label=Release&color=0a84ff" alt="Latest Release"></a>
+  <a href="https://github.com/itecho23/1nas-tools/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/itecho23/1nas-tools/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status"></a>
+  <a href="catalog/README.md"><img src="https://img.shields.io/badge/%E5%86%85%E7%BD%AE%E5%BA%94%E7%94%A8-198%20%E6%AC%BE-30d158?style=flat-square" alt="198 Built-in Apps"></a>
+  <img src="https://img.shields.io/badge/Linux-amd64%20%7C%20arm64-636366?style=flat-square&logo=linux&logoColor=white" alt="Linux amd64 | arm64">
+  <a href="#%E6%96%B9%E5%BC%8F%E4%BA%8Cdocker-compose-%E9%83%A8%E7%BD%B2%E8%B7%A8%E7%B3%BB%E7%BB%9F%E9%80%9A%E7%94%A8"><img src="https://img.shields.io/badge/Docker-Hub%20%7C%20GHCR-2496ed?style=flat-square&logo=docker&logoColor=white" alt="Docker Hub | GHCR"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-ff9f0a?style=flat-square" alt="License"></a>
+</p>
+
+<p align="center">
+  <a href="#%E7%95%8C%E9%9D%A2%E9%A2%84%E8%A7%88">界面预览</a> ·
+  <a href="#%E6%A0%B8%E5%BF%83%E7%89%B9%E6%80%A7">核心特性</a> ·
+  <a href="#%E5%BA%94%E7%94%A8%E7%94%9F%E6%80%81%E5%B1%95%E7%A4%BA">应用生态展示</a> ·
+  <a href="#%E5%BF%AB%E9%80%9F%E5%AE%89%E8%A3%85">快速安装</a> ·
+  <a href="#%E6%97%A0%E9%9D%A2%E6%9D%BF%E5%8D%95%E5%BA%94%E7%94%A8-cli">无面板单应用 CLI</a> ·
+  <a href="#%E8%BF%90%E7%BB%B4%E4%B8%8E%E9%85%8D%E7%BD%AE">运维与配置</a> ·
+  <a href="#%E6%96%87%E6%A1%A3%E4%B8%8E%E8%B4%A1%E7%8C%AE">文档与贡献</a>
+</p>
 
 ---
 
-1NAS-TOOLS 是一个运行在你自己机器上的管理面板：在 macOS 风格的桌面里浏览应用商城、一键部署 Docker Compose 应用、
-管理容器、浏览文件和配置备份策略。所有数据保存在本机，不依赖任何云服务。
+**1NAS-TOOLS** 是一个运行在你自己设备上的轻量级 Docker 应用管理桌面。单个静态编译二进制即可提供 macOS 风格的 Web 桌面、内置 **198 款**精选 Docker Compose 应用商城、容器生命周期管理、访达式文件管理与时间机器式应用备份。所有配置、密钥与备份完全保存在本机，不依赖任何云账号或外部服务。
 
-## 功能
+## 界面预览
 
-- **应用商城**：内置 198 个精选应用（Jellyfin、qBittorrent、Home Assistant、Vaultwarden、Immich、Nextcloud 等），部署前检查主机兼容性、端口冲突和权限风险。
-  商城目录独立于面板发布，经 Ed25519 签名后由面板自动拉取更新；也支持**不部署面板直接运行单个 Docker 应用**。
-- **自定义应用**：用表单或 Compose 描述自己的容器，走与内置应用相同的校验和部署流程。
-- **我的应用**：启动、停止、重启、卸载，修改端口、挂载目录和环境变量。
-- **文件**：浏览挂载目录，上传、下载、重命名、移动和废纸篓。
-- **系统**：主机状态、诊断、设置与版本检测。
+<p align="center">
+  <img src="docs/screenshots/desktop.webp" alt="1NAS-TOOLS macOS 风格桌面总览" width="100%">
+  <br>
+  <sub><b>macOS 风格桌面总览</b> — 顶部毛玻璃状态栏、左侧实时系统 / 多盘存储 / 网络速率小组件、全局搜索（⌘K）、已安装应用网格与 Dock 栏</sub>
+</p>
 
-## 安装
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/store.webp" alt="App Store 应用商城" width="100%"><br>
+      <sub><b>App Store 应用商城</b> — 198 款内置应用、10 大分类、兼容性与风险预检</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/launchpad.webp" alt="启动台（我的应用）" width="100%"><br>
+      <sub><b>启动台（我的应用）</b> — 状态与端口速览、一键打开、日志与端口/挂载热更新</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/backups.webp" alt="时间机器（应用备份）" width="100%"><br>
+      <sub><b>时间机器（应用备份）</b> — 定时与更新前自动备份、多版本回滚与归档导出</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/files.webp" alt="访达（文件管理）" width="100%"><br>
+      <sub><b>访达（文件管理）</b> — 多挂载目录浏览、拖拽上传、在线文本编辑与废纸篓</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/settings.webp" alt="系统设置" width="100%"><br>
+      <sub><b>系统设置</b> — 防抖自动保存、在线验签自更新、共享目录与备份策略</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/setup.webp" alt="首次部署设置助理" width="100%"><br>
+      <sub><b>设置助理</b> — 首次启动自动检测环境、存储卷空间推荐与管理员初始化</sub>
+    </td>
+  </tr>
+</table>
 
-三种方式任选其一。每种方式末尾的首次访问步骤相同。
+---
 
-### 下载 Release 直接运行
+## 核心特性
 
-1. 在 [Releases](https://github.com/itecho23/1nas-tools/releases) 下载对应架构的压缩包：`1nas-tools_<版本>_linux_amd64.tar.gz`（x86_64）或 `1nas-tools_<版本>_linux_arm64.tar.gz`（ARM64）。
-2. 解压并运行（需要能访问 `/var/run/docker.sock` 的用户，通常是 root 或 docker 组）：
+- **macOS 桌面与移动端自适应**：遵循 Apple HIG 视觉与交互规范，桌面端提供毛玻璃菜单栏、可编辑实时监控小组件、Dock 与窗口分栏；手机端（≤899px）自动切换为 iOS 导航栏、触控防误触底栏与大热区控件。
+- **198 款 Ed25519 签名应用商城**：应用目录独立于面板发布，合并更新后自动签名推送、面板后台验签热更新；部署前自动检测 CPU 架构、可用内存、端口占用（支持冲突自动顺延）、自动生成高强度随机密钥，并显式披露特权容器、`host` 网络、硬件直通与 `docker.sock` 等权限风险。
+- **标准 Compose 驱动，零平台锁定**：无论是商城应用还是通过表单 / YAML 部署的自定义应用，底层均渲染为干净标准的 `compose.yaml`；同时支持**无感发现并纳管宿主机已有外部 Docker 容器**，停用面板也不影响任何业务容器运行。
+- **时间机器式应用备份与恢复**：支持每日 / 每周定时备份、应用升级前自动备份、恢复前安全快照与保留份数自动轮转；备份期间可选短暂暂停容器确保数据库磁盘一致性，支持下载标准 `.tar.gz` 备份包跨机恢复。
+- **访达式文件管理器**：按授权根目录安全浏览宿主机文件，内置路径越界与符号链接逃逸防护，支持图标 / 列表视图切换、上传下载、配置文件在线编辑、重命名、移动与回收站恢复。
+- **无守护进程单应用 CLI**：不想安装或常驻运行 Web 面板时，可通过 `1nas-tools app` 或一键脚本 `deploy/app.sh` 直接搜索应用、导出 `compose.yaml` 或一键拉起单个容器（含国内镜像源自动探测加速）。
+- **单二进制部署与安全自更新**：纯 Go 编译（无 CGO），内嵌前端静态资源、SQLite（WAL）与离线应用目录；采用 Argon2id 密码哈希、HttpOnly 会话 + CSRF 保护与 AES-256-GCM 密钥加密；支持在线一键升级，60 秒内 `/healthz` 未就绪自动回滚旧版本。
 
-   ```bash
-   tar -xzf 1nas-tools_<版本>_linux_amd64.tar.gz
-   cd 1nas-tools_<版本>_linux_amd64
-   ./1nas-tools
-   ```
+---
 
-   前端和应用目录已内嵌在二进制中，无需额外的 `web/dist` 或应用目录文件。默认数据目录为当前目录下的 `./data`。
-3. 可选：交给 systemd 托管。压缩包内的 `1nas-tools.service` 已填入默认路径 `/opt/1nas-tools` 与 `/var/lib/1nas-tools`：
+## 应用生态展示
 
-   ```bash
-   sudo install -d -m 0755 /opt/1nas-tools/bin
-   sudo install -m 0755 1nas-tools /opt/1nas-tools/bin/1nas-tools
-   sudo install -d -m 0750 /var/lib/1nas-tools
-   sudo install -m 0644 1nas-tools.service /etc/systemd/system/1nas-tools.service
-   sudo systemctl daemon-reload
-   sudo systemctl enable --now 1nas-tools
-   journalctl -u 1nas-tools -f
-   ```
-4. 可选快捷方式：安装脚本自动完成下载、`SHA256SUMS` 与 `SHA256SUMS.sig` 校验、安装到默认目录并配置 systemd：
+内置应用目录（当前版本 `2026.12.2`）收录 **10 大分类、共 198 款**开箱即用的自托管 Docker 应用，覆盖影音媒体库、PT/BT 下载、智能家居、私有网盘、AI 工作流、代码托管、密码管理与监控运维等常见家庭服务器场景。
 
-   ```bash
-   curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/install.sh | sudo sh -s -- install
-   ```
-5. 首次访问：浏览器打开 `http://<主机IP>:9080/`，按设置助理创建管理员账户。面板没有默认用户名和密码。
-6. 更新与卸载：
+### 精选热门应用
 
-   ```bash
-   # 设置 › 软件更新 › 检查更新；满足条件时可直接「立即更新」
-   curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/install.sh | sudo sh -s -- update
-   curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/install.sh | sudo sh -s -- uninstall
-   ```
+<table>
+  <tr>
+    <td align="center" width="16.6%">
+      <img src="catalog/apps/jellyfin/icon.svg" width="36" height="36" alt="Jellyfin"><br>
+      <b>Jellyfin</b><br><sub>开源影音媒体库</sub>
+    </td>
+    <td align="center" width="16.6%">
+      <img src="catalog/apps/immich/icon.svg" width="36" height="36" alt="Immich"><br>
+      <b>Immich</b><br><sub>AI 自托管相册</sub>
+    </td>
+    <td align="center" width="16.6%">
+      <img src="catalog/apps/moviepilot/icon.svg" width="36" height="36" alt="MoviePilot"><br>
+      <b>MoviePilot</b><br><sub>影视自动化订阅刮削</sub>
+    </td>
+    <td align="center" width="16.6%">
+      <img src="catalog/apps/emby/icon.svg" width="36" height="36" alt="Emby"><br>
+      <b>Emby</b><br><sub>家庭多媒体服务器</sub>
+    </td>
+    <td align="center" width="16.6%">
+      <img src="catalog/apps/plex/icon.svg" width="36" height="36" alt="Plex"><br>
+      <b>Plex</b><br><sub>跨平台流媒体中心</sub>
+    </td>
+    <td align="center" width="16.6%">
+      <img src="catalog/apps/navidrome/icon.svg" width="36" height="36" alt="Navidrome"><br>
+      <b>Navidrome</b><br><sub>轻量无损音乐服务</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="catalog/apps/audiobookshelf/icon.svg" width="36" height="36" alt="Audiobookshelf"><br>
+      <b>Audiobookshelf</b><br><sub>有声书与播客库</sub>
+    </td>
+    <td align="center">
+      <img src="catalog/apps/qbittorrent/icon.svg" width="36" height="36" alt="qBittorrent"><br>
+      <b>qBittorrent</b><br><sub>BT / PT 下载主力</sub>
+    </td>
+    <td align="center">
+      <img src="catalog/apps/transmission/icon.svg" width="36" height="36" alt="Transmission"><br>
+      <b>Transmission</b><br><sub>低占用挂机下载</sub>
+    </td>
+    <td align="center">
+      <img src="catalog/apps/metube/icon.svg" width="36" height="36" alt="MeTube"><br>
+      <b>MeTube</b><br><sub>在线视频离线下载</sub>
+    </td>
+    <td align="center">
+      <img src="catalog/apps/openlist/icon.svg" width="36" height="36" alt="OpenList"><br>
+      <b>OpenList</b><br><sub>多网盘聚合挂载</sub>
+    </td>
+    <td align="center">
+      <img src="catalog/apps/nextcloud/icon.svg" width="36" height="36" alt="Nextcloud"><br>
+      <b>Nextcloud</b><br><sub>私有云盘与协作套件</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="catalog/apps/syncthing/icon.svg" width="36" height="36" alt="Syncthing"><br>
+      <b>Syncthing</b><br><sub>端到端多设备同步</sub>
+    </td>
+    <td align="center">
+      <img src="catalog/apps/filebrowser/icon.svg" width="36" height="36" alt="FileBrowser"><br>
+      <b>FileBrowser</b><br><sub>轻量网页文件管理器</sub>
+    </td>
+    <td align="center">
+      <img src="catalog/apps/adguard-home/icon.svg" width="36" height="36" alt="AdGuard Home"><br>
+      <b>AdGuard Home</b><br><sub>全屋 DNS 去广告</sub>
+    </td>
+    <td align="center">
+      <img src="catalog/apps/nginx-proxy-manager/icon.svg" width="36" height="36" alt="Nginx Proxy Manager"><br>
+      <b>Nginx Proxy</b><br><sub>可视化反向代理与证书</sub>
+    </td>
+    <td align="center">
+      <img src="catalog/apps/wireguard/icon.svg" width="36" height="36" alt="WireGuard"><br>
+      <b>WireGuard</b><br><sub>异地组网安全隧道</sub>
+    </td>
+    <td align="center">
+      <img src="catalog/apps/ddns-go/icon.svg" width="36" height="36" alt="DDNS-Go"><br>
+      <b>DDNS-Go</b><br><sub>公网动态域名解析</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="catalog/apps/home-assistant/icon.svg" width="36" height="36" alt="Home Assistant"><br>
+      <b>Home Assistant</b><br><sub>本地智能家居中枢</sub>
+    </td>
+    <td align="center">
+      <img src="catalog/apps/actual-budget/icon.svg" width="36" height="36" alt="Actual Budget"><br>
+      <b>Actual Budget</b><br><sub>本地优先家庭记账</sub>
+    </td>
+    <td align="center">
+      <img src="catalog/apps/mealie/icon.svg" width="36" height="36" alt="Mealie"><br>
+      <b>Mealie</b><br><sub>家庭食谱与膳食计划</sub>
+    </td>
+    <td align="center">
+      <img src="catalog/apps/gitea/icon.svg" width="36" height="36" alt="Gitea"><br>
+      <b>Gitea</b><br><sub>轻量私有 Git 托管</sub>
+    </td>
+    <td align="center">
+      <img src="catalog/apps/memos/icon.svg" width="36" height="36" alt="Memos"><br>
+      <b>Memos</b><br><sub>隐私优先碎片笔记</sub>
+    </td>
+    <td align="center">
+      <img src="catalog/apps/paperless-ngx/icon.svg" width="36" height="36" alt="Paperless-ngx"><br>
+      <b>Paperless-ngx</b><br><sub>OCR 电子文档归档</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="catalog/apps/stirling-pdf/icon.svg" width="36" height="36" alt="Stirling PDF"><br>
+      <b>Stirling PDF</b><br><sub>全功能本地 PDF 工具箱</sub>
+    </td>
+    <td align="center">
+      <img src="catalog/apps/n8n/icon.svg" width="36" height="36" alt="n8n"><br>
+      <b>n8n</b><br><sub>可视化自动化工作流</sub>
+    </td>
+    <td align="center">
+      <img src="catalog/apps/uptime-kuma/icon.svg" width="36" height="36" alt="Uptime Kuma"><br>
+      <b>Uptime Kuma</b><br><sub>服务可用性拨测告警</sub>
+    </td>
+    <td align="center">
+      <img src="catalog/apps/grafana/icon.svg" width="36" height="36" alt="Grafana"><br>
+      <b>Grafana</b><br><sub>指标可视化监控看板</sub>
+    </td>
+    <td align="center">
+      <img src="catalog/apps/it-tools/icon.svg" width="36" height="36" alt="IT Tools"><br>
+      <b>IT Tools</b><br><sub>开发者在线工具集</sub>
+    </td>
+    <td align="center">
+      <img src="catalog/apps/vscode/icon.svg" width="36" height="36" alt="code-server"><br>
+      <b>code-server</b><br><sub>浏览器端 VS Code</sub>
+    </td>
+  </tr>
+</table>
 
-   `uninstall` 保留配置目录与数据目录，加 `--purge` 才会删除（需输入 `yes` 确认），`--purge --yes` 跳过确认。
+### 十大应用分类总览
 
-### 源码编译
+| 分类 | 标识 | 数量 | 代表应用 |
+| --- | --- | ---: | --- |
+| **效率办公** | `productivity` | 30 | Gitea、Forgejo、Memos、Paperless-ngx、ONLYOFFICE、Stirling PDF、Trilium Notes、Excalidraw、Wiki.js、FreshRSS、Ghost 等 |
+| **影音娱乐** | `media` | 25 | Jellyfin、Emby、Plex、Immich、PhotoPrism、MoviePilot、Navidrome、Audiobookshelf、Komga、Jellyseerr、Calibre-Web 等 |
+| **实用工具** | `tools` | 24 | IT Tools、Homepage、Homarr、Portainer、code-server、JupyterLab、Remmina、ConvertX、BentoPDF 等 |
+| **存储网盘** | `storage` | 23 | OpenList、Nextcloud、ownCloud、Seafile、Syncthing、FileBrowser、MinIO、Duplicati、Dufs、Samba、MariaDB 等 |
+| **智能家居与生活** | `home` | 22 | Home Assistant、Actual Budget、Wallos、Mealie、Grocy、Homebox、LubeLogger、OctoPrint、Donetick、Baïkal 等 |
+| **网络与代理** | `network` | 20 | AdGuard Home、Nginx Proxy Manager、DDNS-Go、WireGuard、Cloudflared、Zoraxy、SearXNG、LibreSpeed、Element、ntfy 等 |
+| **AI 与自动化** | `automation` | 19 | 青龙面板、n8n、Ollama、Open WebUI、AnythingLLM、Agent Zero、Node-RED、changedetection.io、Appsmith、Budibase 等 |
+| **下载工具** | `downloads` | 14 | qBittorrent、Transmission、Deluge、SABnzbd、MeTube、Autobrr、Bazarr、Jackett、Pinchflat、pyLoad-ng 等 |
+| **监控运维** | `monitoring` | 14 | Uptime Kuma、Grafana、Prometheus、Dozzle、Beszel、Glances、Pi.Alert、Lunalytics、SiteWatcher 等 |
+| **安全与密钥** | `security` | 7 | Vaultwarden、PrivateBin、Enclosed、fCaptcha 等 |
 
-1. 克隆仓库：
+> 完整应用目录、模板规范与图标版权来源见 [**catalog/README.md**](catalog/README.md)。欢迎通过 Pull Request 提交新应用或更新版本，详见 [**应用商城投稿指南**](docs/dev/catalog-contributing.md)。
 
-   ```bash
-   git clone https://github.com/itecho23/1nas-tools.git
-   cd 1nas-tools
-   ```
+---
 
-2. 准备工具链：Go 版本与 `go.mod` 一致（当前 `go 1.26.5`），Node.js 22，pnpm 版本与 `web/package.json` 的 `packageManager` 一致（当前 `pnpm@10.33.0`）。
-3. 构建前端与二进制：
+## 快速安装
 
-   ```bash
-   cd web && pnpm install && pnpm build && cd ..
-   ./build.sh            # 或 make release
-   ```
+### 环境要求
 
-   `./build.sh` 默认同时编译 `linux/amd64` 与 `linux/arm64`，产物写入 `release/`：`1nas-tools_linux_amd64`、`1nas-tools_linux_arm64` 与覆盖全部产物的 `SHA256SUMS`。加 `--archive` 另生成 Release 压缩包（需要 GNU tar，macOS 上为 `gtar`）；`--arch` 可重复指定架构，`--skip-web` 复用已有 `web/dist`，`--out` 改变输出目录。
-4. 在目标 Linux 主机上运行对应架构的二进制（构建产物为 `GOOS=linux`）：
+| 项目 | 要求说明 |
+| --- | --- |
+| **操作系统** | Linux（Debian / Ubuntu / CentOS / Rocky / Arch / 群晖 DSM / 飞牛 fnOS / iStoreOS / OpenWrt 等） |
+| **CPU 架构** | `x86_64`（`amd64`）或 `ARM64`（`aarch64`） |
+| **容器引擎** | Docker Engine `20.10+` 与 Docker Compose `v2` |
+| **部署模式建议** | 具备 `systemd` 的常规 Linux 发行版推荐**方式一（一键脚本）**；iStoreOS、OpenWrt、NAS 系统或容器化环境推荐**方式二（Docker Compose）** |
 
-   ```bash
-   ./release/1nas-tools_linux_amd64
-   ```
-5. 首次访问：浏览器打开 `http://<主机IP>:9080/`，按设置助理创建管理员账户。面板没有默认用户名和密码。
-6. 更新与卸载：`git pull` 后重复上面的构建步骤；卸载时停止进程并删除程序文件即可（数据目录 `./data` 按需保留）。
+> **首次访问说明**：以下任一方式启动后，在浏览器打开 `http://<主机IP>:9080/`，跟随**设置助理**完成管理员账户与存储位置初始化。面板**没有默认用户名或密码**。
 
-可用环境变量覆盖默认值：
+### 方式一：一键脚本安装（推荐 · systemd Linux）
 
-| 变量 | 含义 | 默认值 |
-| --- | --- | --- |
-| `PANEL_DATA_DIR` | 数据目录（数据库、应用配置、备份） | 直接运行为 `./data`，Docker 为 `/data`；Docker 下必须是绝对路径 |
-| `PANEL_PORT` | 监听端口 | `9080` |
-| `PANEL_BIND_ADDR` | 监听地址 | `0.0.0.0` |
-| `PANEL_CONFIG` | YAML 配置文件路径 | 未设置时尝试 `./config.yaml` 与 `/data/config.yaml` |
+自动完成对应架构包下载、`SHA256SUMS` 摘要与 `SHA256SUMS.sig` Ed25519 签名校验、目录初始化及 `systemd` 服务托管：
 
-### Docker
+```bash
+curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/install.sh | sudo sh -s -- install
+```
 
-1. 下载部署文件并配置数据目录：
+日常更新与卸载（也可直接在面板「设置 › 软件更新」中一键在线升级）：
+
+```bash
+# 升级到最新正式版
+curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/install.sh | sudo sh -s -- update
+
+# 卸载程序与服务（默认保留配置与数据目录；加 --purge 才会彻底清理数据）
+curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/install.sh | sudo sh -s -- uninstall
+```
+
+### 方式二：Docker Compose 部署（跨系统通用）
+
+镜像同时发布在 Docker Hub（`echo2341/1nas-tools`）与 GitHub Container Registry（`ghcr.io/itecho23/1nas-tools`）。
+
+1. 下载官方编排文件并指定数据目录（`DATA_DIR` **必须为宿主机绝对路径**，并以相同路径挂载进容器）：
 
    ```bash
    mkdir -p 1nas-tools && cd 1nas-tools
    curl -fsSLO https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/docker-compose.yml
    curl -fsSLO https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/.env.example
    cp .env.example .env
-   # 编辑 .env，把 DATA_DIR 设为绝对路径，例如 /srv/1nas-tools
+   # 编辑 .env，将 DATA_DIR 改为宿主机绝对路径（例如 /srv/1nas-tools）
    docker compose up -d
    ```
 
-   `deploy/docker-compose.yml` 与 `deploy/.env.example` 就是下面片段的可下载形式。需要 Docker Engine 20.10+ 与 Docker Compose v2。
-2. 或把下面片段保存为 `docker-compose.yml`，与 `.env` 一起使用（`DATA_DIR` 必须是绝对路径，会以相同路径挂载进容器）：
+2. 或直接使用以下 `docker-compose.yml`：
 
    ```yaml
    services:
      panel:
        image: echo2341/1nas-tools:latest
+       # 也可使用 ghcr.io/itecho23/1nas-tools:latest
        container_name: 1nas-tools
        restart: unless-stopped
        ports:
-         - "9080:9080"
+         - "${PANEL_BIND_IP:-0.0.0.0}:${PANEL_PORT:-9080}:9080"
        volumes:
          - /var/run/docker.sock:/var/run/docker.sock
          - /:/host:ro
@@ -134,122 +314,187 @@
          - no-new-privileges:true
    ```
 
-   官方 `docker-compose.yml` 的端口行是 `${PANEL_BIND_IP:-0.0.0.0}:${PANEL_PORT:-9080}:9080`，可用 `.env` 中的 `PANEL_BIND_IP`、`PANEL_PORT` 控制监听地址与宿主机端口。
-3. 启动：`docker compose up -d`。镜像发布在 Docker Hub：`echo2341/1nas-tools`，同时同步到 `ghcr.io/itecho23/1nas-tools`。
-4. 首次访问：浏览器打开 `http://<主机IP>:9080/`，按设置助理创建管理员账户。面板没有默认用户名和密码。
-5. 更新与卸载：
+3. 更新与卸载：
 
    ```bash
-   docker compose pull && docker compose up -d   # 或在「设置 › 软件更新」中更新
-   docker compose down                            # 卸载；数据目录 DATA_DIR 需手动删除
+   docker compose pull && docker compose up -d   # 更新镜像（或在面板「设置 › 软件更新」操作）
+   docker compose down                            # 停止并移除面板容器（DATA_DIR 数据保留）
    ```
 
-### 不部署面板，直接安装单个 Docker 应用
+<details>
+<summary><b>方式三：手动下载 Release 压缩包运行 / 手动配置 systemd</b></summary>
 
-如果你只想快速安装目录里的某一个 Docker 应用、**不想安装或常驻运行 1NAS-TOOLS 面板**，可以直接使用内置的无守护 CLI 模式或一键脚本：
+1. 前往 [Releases](https://github.com/itecho23/1nas-tools/releases) 下载对应架构压缩包：`1nas-tools_<版本>_linux_amd64.tar.gz` 或 `1nas-tools_<版本>_linux_arm64.tar.gz`。
+2. 解压并直接运行（需具备 `/var/run/docker.sock` 访问权限，如 `root` 或 `docker` 组成员）：
 
-- **一键脚本（自动校验 Ed25519 签名与摘要，不建数据库、不装 systemd、运行完自动清理）**：
+   ```bash
+   tar -xzf 1nas-tools_<版本>_linux_amd64.tar.gz
+   cd 1nas-tools_<版本>_linux_amd64
+   ./1nas-tools
+   ```
 
-  ```bash
-  # 搜索应用目录
-  curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- list --search jellyfin
+   前端静态资源与内置应用目录均已内嵌至单二进制中，默认数据目录为 `./data`。
+3. 如需手动注册 `systemd` 服务（压缩包内附带的 `1nas-tools.service` 默认指向 `/opt/1nas-tools` 与 `/var/lib/1nas-tools`）：
 
-  # 查看应用端口、挂载与环境变量说明
-  curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- info jellyfin
+   ```bash
+   sudo install -d -m 0755 /opt/1nas-tools/bin
+   sudo install -m 0755 1nas-tools /opt/1nas-tools/bin/1nas-tools
+   sudo install -d -m 0750 /var/lib/1nas-tools
+   sudo install -m 0644 1nas-tools.service /etc/systemd/system/1nas-tools.service
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now 1nas-tools
+   journalctl -u 1nas-tools -f
+   ```
 
-  # 仅导出标准 compose.yaml 与 .env（不启动容器）
-  curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- render jellyfin --dir ./jellyfin
+</details>
 
-  # 直接独立安装并启动单个应用（支持端口自动顺延、强密钥自动生成与国内镜像加速）
-  curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- up jellyfin --dir /srv/jellyfin --port web=8096
-  ```
+<details>
+<summary><b>方式四：从源码编译构建</b></summary>
 
-  加上 `--cache` 可将校验通过的组件缓存到 `~/.cache/1nas-tools/bin` 方便下次秒启；后续直接用原生 `docker compose -f <目录>/compose.yaml ps / logs / down` 即可日常管理，完全不依赖 1NAS-TOOLS。
+1. 环境要求：Go 版本与 [`go.mod`](go.mod) 一致（`go 1.26.5`）、Node.js `22+`、`pnpm` 版本与 [`web/package.json`](web/package.json) 一致（`pnpm@10.33.0`）。
+2. 克隆仓库并执行统一构建入口 `./build.sh`：
 
-- **直接使用已有二进制**：
+   ```bash
+   git clone https://github.com/itecho23/1nas-tools.git
+   cd 1nas-tools
+   ./build.sh            # 等同于 make release，自动安装构建前端并交叉编译 linux/amd64 与 linux/arm64
+   ```
 
-  ```bash
-  1nas-tools app list [--category media] [--search jellyfin]
-  1nas-tools app info <应用ID>
-  1nas-tools app render <应用ID> [--dir ./app] [--port web=8096] [--mount media=/mnt/media] [--env TZ=Asia/Shanghai]
-  1nas-tools app up <应用ID> [--dir ./app] [-y]
-  1nas-tools app down ./app [--remove-files]
-  ```
+   产物输出至 `release/`（`1nas-tools_linux_amd64`、`1nas-tools_linux_arm64` 及 `SHA256SUMS`）。常用构建参数：
+   - `--arch <amd64|arm64>`：仅构建指定架构
+   - `--skip-web`：复用已有 `web/dist` 跳过前端编译
+   - `--archive`：额外打包 Release `.tar.gz`（macOS 需 `brew install gnu-tar`）
+   - `--out <目录>`：指定产物输出目录
 
-### 检查更新与自动更新
+</details>
 
-- **检查更新**：默认开启，启动约 2 分钟后首次检查，之后每 6 小时检查一次；也可在「设置 › 软件更新」手动触发。面板只使用通过 Ed25519 签名校验的发布信息，镜像地址或镜像站无法替换内容。
-- **立即更新**：在「设置 › 软件更新」中下载、校验签名与摘要、替换并重启面板，60 秒内 `healthz` 未通过时自动回滚。面板重启约 1 分钟，已部署的应用容器不会停止。直接安装需要由 systemd 托管；Docker 安装需要面板能识别自身容器。
-- **自动更新**：默认关闭，默认维护时段为 `03:00`–`05:00`。只在维护时段内触发，每个维护时段最多一次；只安装正式版，不会更新到预发布版；主版本变化（主版本为 0 时指次版本变化）需要手动点击「立即更新」确认；某次自动更新失败后，同一目标版本会暂停，直到手动尝试一次。自动更新与「立即更新」的环境条件相同。
+---
 
-### 监听地址
+## 无面板单应用 CLI
 
-默认监听 `0.0.0.0`，即所有网卡，同一局域网内的其他设备可以访问 `http://<主机IP>:9080/`。只允许本机访问时：
+如果你只想快速部署商城中的某一款 Docker 应用、**不想安装或常驻运行 1NAS-TOOLS 面板**，可以直接使用内置的无守护 CLI 模式：
 
-- 直接安装 / 源码编译：设置 `PANEL_BIND_ADDR=127.0.0.1`（`panel.env` 或环境变量），或安装时执行 `install --bind 127.0.0.1`。
-- Docker：在 `.env` 中设置 `PANEL_BIND_IP=127.0.0.1`。
-
-### 目录与数据
-
-安装脚本默认使用以下路径，可用 `--prefix`、`--data-dir` 修改；Docker 安装通过 `.env` 的 `DATA_DIR` 指定数据目录。实际路径可在「设置 › 关于本机」查看。
-
-| 目录 | 默认路径 |
-| --- | --- |
-| Install_Dir（程序） | `/opt/1nas-tools` |
-| Config_Dir（配置） | `/etc/1nas-tools`（`panel.env`、`install.conf`） |
-| Data_Dir（数据） | `/var/lib/1nas-tools`（Docker 由 `.env` 的 `DATA_DIR` 决定） |
-
-Data_Dir 内的固定布局：
-
-| 路径 | 内容 |
-| --- | --- |
-| `panel.db` | SQLite 数据库 |
-| `secret.key` | 实例密钥 |
-| `catalog/remote`、`catalog/builtin` | 远程与内置应用目录 |
-| `compose/<实例ID>/` | 每个应用实例的 Compose 项目 |
-| `tasks/` | 任务日志 |
-| `backups/` | 备份 |
-| `appdata/` | 应用数据目录 |
-| `updates/` | 更新状态与历史 |
-
-### 迁移部署方式
-
-安装脚本可在 Docker 安装与直接安装之间迁移，迁移期间应用容器保持运行：
+### 零安装一键脚本（自动验签、无数据库、即用即走）
 
 ```bash
-# Docker → 直接安装
+# 1. 搜索内置应用目录
+curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- list --search jellyfin
+
+# 2. 查看应用的端口、挂载目录、环境变量与权限说明
+curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- info jellyfin
+
+# 3. 仅渲染并导出标准 compose.yaml 与 .env（不启动容器）
+curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- render jellyfin --dir ./jellyfin
+
+# 4. 直接独立部署并启动应用（支持端口冲突顺延、随机强密钥生成与国内镜像源探测加速）
+curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- up jellyfin --dir /srv/jellyfin --port web=8096
+```
+
+> 追加 `--cache` 可将校验通过的二进制缓存到 `~/.cache/1nas-tools/bin` 以便下次秒启；部署完成后生成的目录即标准 Docker Compose 项目，后续直接用原生 `docker compose -f /srv/jellyfin/compose.yaml ps / logs / down` 管理即可。
+
+### 使用本地二进制子命令
+
+```bash
+1nas-tools app list [--category media] [--search jellyfin]
+1nas-tools app info <应用ID>
+1nas-tools app render <应用ID> [--dir ./app] [--port web=8096] [--mount media=/mnt/media] [--env TZ=Asia/Shanghai]
+1nas-tools app up <应用ID> [--dir ./app] [-y]
+1nas-tools app down ./app [--remove-files]
+```
+
+---
+
+## 运维与配置
+
+### 环境变量与监听范围
+
+| 环境变量 | 说明 | 默认值 |
+| --- | --- | --- |
+| `PANEL_DATA_DIR` | 数据根目录（数据库、应用配置、备份等） | 直接运行为 `./data`，Docker 为 `/data`（Docker 下须为绝对路径） |
+| `PANEL_PORT` | HTTP 监听端口 | `9080` |
+| `PANEL_BIND_ADDR` | HTTP 监听网卡地址 | `0.0.0.0`（局域网可访问） |
+| `PANEL_CONFIG` | YAML 配置文件路径 | 未指定时依次尝试 `./config.yaml` 与 `/data/config.yaml` |
+
+若通过反向代理暴露服务、希望面板**仅限本机访问**：
+- **一键脚本 / 二进制**：设置 `PANEL_BIND_ADDR=127.0.0.1`（写入 `/etc/1nas-tools/panel.env` 或环境变量），或安装时传入 `install --bind 127.0.0.1`。
+- **Docker Compose**：在 `.env` 中设置 `PANEL_BIND_IP=127.0.0.1`。
+
+### 目录布局说明
+
+`install.sh` 默认目录如下（可通过 `--prefix`、`--data-dir` 自定义；实际生效路径可在面板「设置 › 关于本机」随时查看与复制）：
+
+| 目录角色 | 默认路径 | 说明 |
+| --- | --- | --- |
+| **程序目录** | `/opt/1nas-tools` | 存放面板可执行文件 `bin/1nas-tools` |
+| **配置目录** | `/etc/1nas-tools` | 存放环境配置 `panel.env` 与安装记录 `install.conf` |
+| **数据目录** | `/var/lib/1nas-tools` | Docker 部署时由 `.env` 中的 `DATA_DIR` 决定 |
+
+数据目录内部结构：
+
+| 子路径 | 用途说明 |
+| --- | --- |
+| `panel.db` | SQLite 主数据库（用户、会话、设置、实例与审计记录） |
+| `secret.key` | 实例主密钥（用于加密应用的敏感环境变量） |
+| `catalog/builtin/`、`catalog/remote/` | 内嵌离线应用目录与远程签名热更新目录 |
+| `compose/<实例ID>/` | 各已部署应用的 `compose.yaml` 与环境配置 |
+| `appdata/` | 默认应用持久化数据目录（可在设置助理或应用部署时指向大盘） |
+| `backups/` | 时间机器应用备份归档与元数据 |
+| `tasks/`、`updates/` | 异步任务执行日志、面板自更新状态与回滚历史 |
+
+### 软件更新与自动回滚
+
+- **签名检查更新**：默认开启（启动 2 分钟后首次检查，此后每 6 小时检查一次），也可在「设置 › 软件更新」手动检查。仅接受通过内置公钥 Ed25519 验签的发布清单，第三方镜像站无法篡改升级包。
+- **在线一键更新**：支持由 `systemd` 托管的直接安装与可自识别容器的 Docker 安装。升级后 60 秒内若 `/healthz` 未通过，自动回滚至升级前版本；面板重启期间已部署的业务容器保持运行不中断。
+- **维护时段自动更新**：默认关闭（默认窗口 `03:00–05:00`），开启后仅在维护时段升级正式版；遇到跨主版本变更（`0.x` 阶段为跨次版本）或同版本曾升级失败时会自动暂停并等待人工确认。
+
+### 原生安装与 Docker 部署互迁
+
+`install.sh` 支持在原生 `systemd` 与 Docker Compose 两种部署形态之间无损迁移数据与实例，迁移期间已运行的业务容器不中断：
+
+```bash
+# Docker 部署 → 原生 systemd 部署
 curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/install.sh | sudo sh -s -- migrate --to native
-# 直接安装 → Docker（--compose-dir 必填，绝对路径）
+
+# 原生 systemd 部署 → Docker 部署（--compose-dir 必填，绝对路径）
 curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/install.sh | sudo sh -s -- migrate --to docker --compose-dir /srv/1nas-tools
-# 迁移成功后如需回退或删除源部署
+
+# 迁移后如需一键回退或清理旧部署残留
 curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/install.sh | sudo sh -s -- migrate --rollback
 curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/install.sh | sudo sh -s -- migrate --cleanup
 ```
 
-`migrate` 还支持 `--data-dir`（目标数据目录）、`--image`（迁移到 Docker 时使用的镜像）、`--version` 与 `--mirror`。
+---
 
-### 支持的宿主机
+## 文档与贡献
 
-Supported_Host 需同时满足：Linux 内核；架构为 `amd64` 或 `arm64`；Init_System 为 systemd；已安装 Docker Engine 20.10 及以上与 Docker Compose v2。
-
-iStoreOS、OpenWrt 等非 systemd 系统暂不支持 `install.sh` 直接安装与 systemd 托管，可以使用上面的 Docker 方式。
-
-## 开发
+### 本地开发常用命令
 
 ```bash
-make test          # Go 单元测试
-make build         # 构建 bin/1nas-tools
-make web-build     # 构建前端 web/dist
+make test                            # 运行全部 Go 单元测试
+make web-build                       # 安装前端依赖并执行 TypeScript 类型检查 + Vite 生产构建
+make build                           # 编译当前宿主架构二进制到 bin/1nas-tools
+go run ./cmd/catalogctl validate     # 校验全部 198 款内置应用元数据、Compose 渲染与 SVG 图标规范
 ```
 
-- 架构与接口：[docs/dev/architecture.md](docs/dev/architecture.md)、[docs/dev/api.md](docs/dev/api.md)
-- 发版流程：[docs/dev/release.md](docs/dev/release.md)
-- 给应用商城投稿：[docs/dev/catalog-contributing.md](docs/dev/catalog-contributing.md)
-- 参与贡献：[CONTRIBUTING.md](CONTRIBUTING.md)；安全问题：[SECURITY.md](SECURITY.md)
+### 仓库文档导航
 
-## 许可
+| 文档 | 内容说明 |
+| --- | --- |
+| [catalog/README.md](catalog/README.md) | 198 款内置应用分类清单、`app.yaml` 字段约束与第三方图标许可明细 |
+| [docs/dev/catalog-contributing.md](docs/dev/catalog-contributing.md) | 应用商城投稿指南：新增/更新应用包规范、本地 `catalogctl` 校验与自动发布流程 |
+| [docs/dev/architecture.md](docs/dev/architecture.md) | 系统架构说明：Go 包分层职责、启动链路、任务引擎与安全边界 |
+| [docs/dev/api.md](docs/dev/api.md) | HTTP REST API 与 SSE 实时事件流接口契约 |
+| [docs/dev/release.md](docs/dev/release.md) | 版本发布、Ed25519 签名与多架构镜像构建流程 |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | 代码与文档贡献须知、开发环境与 PR 规范 |
+| [SECURITY.md](SECURITY.md) | 安全漏洞私密报告渠道、支持版本策略与重点关注范围 |
 
-1NAS-TOOLS 以 [PolyForm Noncommercial License 1.0.0](LICENSE) 授权：允许个人和非商业组织使用、修改与再分发，
-**禁止任何商业用途，包括出售本软件或基于它提供收费服务**。它不是 OSI 定义的开源许可证。
+---
 
-商城里的应用图标、应用镜像等第三方内容沿用各自的许可，见 [NOTICE](NOTICE) 与 [catalog/README.md](catalog/README.md)。
+## 许可协议
+
+1NAS-TOOLS 源码以 [**PolyForm Noncommercial License 1.0.0**](LICENSE) 授权发布：
+
+- **允许**：个人用户与非商业组织免费使用、阅读源码、修改及非商业再分发。
+- **禁止**：**任何形式的商业用途**，包括但不限于出售本软件、预装硬件商业售卖，或基于本软件对外提供收费托管与商业技术服务（该协议不属于 OSI 定义的开源许可证）。
+
+应用商城内收录的第三方应用镜像、名称与矢量图标归各自上游项目所有并沿用其原始许可证，完整来源与版权声明见 [NOTICE](NOTICE) 与 [catalog/README.md](catalog/README.md)。

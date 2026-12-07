@@ -4,8 +4,8 @@
 
 ## 报告漏洞
 
-**请不要在公开 Issue 里报告漏洞。** 使用 GitHub 的私密报告功能：
-仓库页面 → Security → Report a vulnerability（https://github.com/itecho23/1nas-tools/security/advisories/new）。
+**请不要在公开 Issue 里报告漏洞。** 请使用 GitHub 私密安全通告提交：
+[Report a vulnerability](https://github.com/itecho23/1nas-tools/security/advisories/new)（仓库页面 → `Security` → `Report a vulnerability`）。
 
 请尽量提供：受影响的版本、复现步骤、影响范围，以及你建议的修复方式（如有）。
 我们会在 7 天内确认收到，修复后在 Release 说明中致谢（除非你希望匿名）。

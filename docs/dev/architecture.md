@@ -37,7 +37,8 @@
 
 | 路径 | 职责 | 关键文件 |
 | --- | --- | --- |
-| `cmd/panel` | 进程入口：配置、日志、存储、目录、依赖装配、HTTP server、优雅退出 | `main.go` |
+| `cmd/panel` | 进程入口：配置、日志、存储、目录、依赖装配、HTTP server、优雅退出与 `app` 无面板 CLI 子命令 | `main.go`、`app_cli.go` |
+| `cmd/catalogctl` | 应用目录离线校验、版本递增检查、打包与 Ed25519 签名校验工具 | `main.go` |
 | `internal/api` | 路由、中间件、认证/CSRF 接入、所有 handler、SSE、健康检查、错误 envelope | `server.go`、`middleware.go`、`errors.go`、`health.go`、各 `*_handlers.go` |
 | `internal/auth` | Argon2id 密码哈希、会话、CSRF、登录内存限速 | `password.go`、`service.go`、`ratelimit.go` |
 | `internal/config` | 默认值 + YAML + 环境变量覆盖 + 校验/归一化 | `config.go` |
@@ -52,8 +53,12 @@
 | `internal/renderer` | 白名单变量渲染 compose 模板，输出 compose/env/端口/挂载/风险 | `renderer.go`、`compose.go` |
 | `internal/compose` | Compose 执行器接口与 shell 实现（config/pull/up/down/ps/health），日志脱敏 | `executor.go`、`shell.go`、`redact.go` |
 | `internal/tasks` | SQLite 任务队列、状态机、步骤、日志、SSE broker、重启恢复 | `tasks.go`、`broker.go` |
-| `internal/instances` | 实例记录、端口/挂载/密钥名查询、AES-256-GCM 密钥存储 | `instances.go`、`cipher.go` |
-| `catalog/apps` | 内置应用定义（当前 8 个）与 compose 模板 | `<app>/app.yaml`、`<app>/compose.yaml.tmpl` |
+| `internal/instances` | 实例记录、端口/挂载/密钥名查询、AES-256-GCM 密钥存储、外部容器发现 | `instances.go`、`cipher.go` |
+| `internal/files` | 授权根目录文件浏览、上传下载、在线文本编辑、重命名与废纸篓 | `files.go` |
+| `internal/backup` | 应用配置与挂载目录打包备份、定时调度、保留轮转与一致性恢复 | `backup.go`、`archive.go` |
+| `internal/updates`、`internal/selfupdate` | 远程签名版本检查、维护时段自动更新与健康检查失败自动回滚 | `panel.go`、`selfupdate.go` |
+| `internal/mirror` | Docker 镜像仓库连通性与国内加速镜像自动探测 | `mirror.go` |
+| `catalog/apps` | 内置应用定义（当前 198 个）与 Compose 模板、官方矢量图标 | `<app>/app.yaml`、`<app>/compose.yaml.tmpl`、`<app>/icon.svg` |
 | `platforms` | NAS 平台元数据（Synology/FNOS/iStoreOS） | `*.yaml` |
 | `deploy/test` | Docker 集成测试环境（panel-test + dind + test-runner） | `compose.yaml`、`README.md` |
 

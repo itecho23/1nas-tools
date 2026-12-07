@@ -16,14 +16,12 @@
 
     catalog/
     ├── index.yaml               # 目录版本（远程目录由发布工作流递增）
+    ├── embed.go                 # 编译期内嵌目录声明（catalogfs）
     ├── apps/
     │   └── <app-id>/
     │       ├── app.yaml          # 应用元数据、端口、挂载、env、健康检查、风险
     │       ├── compose.yaml.tmpl # 真实 Docker Compose 模板，仅使用白名单变量
-    │       └── icon.svg
-    ├── suites/
-    │   └── <suite-id>/
-    │       └── suite.yaml        # 引用 app 包、共享路径/wiring/checks
+    │       └── icon.svg          # 应用图标
     └── README.md
 
 ## 内置应用
@@ -59,8 +57,8 @@
 
 ## 约束
 
-- 模板只允许 docs/product/v1-solution-design.md `4.1 列出的白名单变量。
-- 镜像引用为预构建镜像 `name[:tag]`；不接受 build:。内置目录暂未固定 digest（自定义应用同样只接受 name[:tag] 或 name@sha256:<digest>）。
+- 模板只允许 [`docs/product/v1-solution-design.md`](../docs/product/v1-solution-design.md) §4.1 列出的白名单变量。
+- 镜像引用为预构建镜像 `name:tag` 或 `name@sha256:<digest>`，不接受 `build:` 或裸 `latest`。
 - 模板中的非 secret 环境变量必须全部以 `KEY=` 形式出现（值来自 `app.yaml` 的 env 默认值，渲染时由面板填充）；留空默认值渲染为空字符串。
 - 只有声明了 `docker_socket` 风险的应用才允许挂载 `/var/run/docker.sock`。
 - 合并到 main 后由 `.github/workflows/catalog-publish.yml` 打包、生成 `index.json` 并用 Ed25519 签名（`index.json.sig`），
