@@ -5,11 +5,12 @@
 # 单个 Docker Compose 应用。只使用 POSIX sh 语法（兼容 dash / bash / zsh / BusyBox ash）。
 #
 # 用法示例：
-#   curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- list
-#   curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- info jellyfin
-#   curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- render jellyfin --dir ./jellyfin
-#   curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- up jellyfin --dir ./jellyfin -y
-#   curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- jellyfin --dir ./jellyfin -y
+#   curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- --cache list
+#   curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- --cache info jellyfin
+#   curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- --cache render jellyfin --dir ./jellyfin
+#   curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- --cache up moviepilot --dir /srv/moviepilot
+#   curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- --cache up jellyfin --dir ./jellyfin -y
+#   curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- --cache jellyfin --dir ./jellyfin
 #
 # 安全校验：
 #   如本机未找到支持 `app` 子命令的 1nas-tools 二进制，脚本会下载对应系统与架构的
@@ -53,16 +54,63 @@ if [ -n "${APP_CLI_MIRROR:-}" ]; then
 	MIRROR_EXPLICIT=1
 fi
 
+C_RESET=
+C_DIM=
+C_CYAN=
+C_BLUE=
+C_YELLOW=
+C_RED=
+
+init_colors() {
+	C_RESET=
+	C_DIM=
+	C_CYAN=
+	C_BLUE=
+	C_YELLOW=
+	C_RED=
+	if [ -n "${NO_COLOR:-}" ]; then
+		return 0
+	fi
+	_enable=0
+	if [ -n "${FORCE_COLOR:-}" ] && [ "${FORCE_COLOR:-}" != "0" ]; then
+		_enable=1
+	elif [ -n "${CLICOLOR_FORCE:-}" ] && [ "${CLICOLOR_FORCE:-}" != "0" ]; then
+		_enable=1
+	elif [ "${TERM:-}" != "dumb" ] && [ -t "$1" ]; then
+		_enable=1
+	fi
+	if [ "$_enable" -eq 1 ]; then
+		_esc=$(printf '\033')
+		C_RESET="${_esc}[0m"
+		C_DIM="${_esc}[2m"
+		C_CYAN="${_esc}[1;36m"
+		C_BLUE="${_esc}[1;34m"
+		C_YELLOW="${_esc}[1;33m"
+		C_RED="${_esc}[1;31m"
+	fi
+}
+
+print_logo() {
+	init_colors 1
+	printf '\n'
+	printf '%s%s%s\n' "${C_CYAN}  ▄█  █▄  █  ▄▀▄  ▄▀▀${C_RESET}" "${C_DIM}     ${C_RESET}" "${C_BLUE} ▀█▀  ▄▀▄  ▄▀▄  █    ▄▀▀${C_RESET}"
+	printf '%s%s%s\n' "${C_CYAN}   █  █ ▀▄█  █▀█  ▀▀▄${C_RESET}" "${C_DIM}  ━━ ${C_RESET}" "${C_BLUE}  █   █ █  █ █  █    ▀▀▄${C_RESET}"
+	printf '%s%s%s\n' "${C_CYAN}  ▄█▄ █   █  █ █  ▄▄▀${C_RESET}" "${C_DIM}     ${C_RESET}" "${C_BLUE}  █   ▀▄▀  ▀▄▀  █▄▄  ▄▄▀${C_RESET}"
+	printf '  %s\n\n' "${C_DIM}1NAS-TOOLS · 独立 Docker 应用安装器（无需部署面板，支持 Linux / macOS）${C_RESET}"
+}
+
+init_colors 2
+
 info() {
-	printf '==> %s\n' "$*" >&2
+	printf '%s %s\n' "${C_CYAN}1NAS-TOOLS ▸${C_RESET}" "$*" >&2
 }
 
 warn() {
-	printf 'app.sh: %s\n' "$*" >&2
+	printf '%s %s\n' "${C_YELLOW}⚠ 1NAS-TOOLS:${C_RESET}" "$*" >&2
 }
 
 die() {
-	printf 'app.sh: 错误：%s\n' "$*" >&2
+	printf '%s %s\n' "${C_RED}✗ 1NAS-TOOLS 错误：${C_RESET}" "$*" >&2
 	exit 1
 }
 
@@ -75,14 +123,13 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 usage() {
+	print_logo
 	cat <<'EOF'
-1NAS-TOOLS 独立 Docker 应用安装器（无需部署面板，支持 Linux / macOS）
-
 用法:
   app.sh [脚本选项] list [--categories] [--category <分类>] [--arch auto|amd64|arm64] [--search <关键词>]
   app.sh [脚本选项] info <应用ID>
   app.sh [脚本选项] render <应用ID> [部署选项]
-  app.sh [脚本选项] up <应用ID> [部署选项]      (别名: install / run，也可直接省略 up)
+  app.sh [脚本选项] up [<应用ID>] [部署选项]    (别名: install / run，终端下默认进入配置总览引导菜单)
   app.sh [脚本选项] down [项目目录] [--remove-files]
 
 脚本选项（放在子命令之前）:
@@ -91,21 +138,27 @@ usage() {
   --cache                缓存已校验的二进制到 ~/.cache/1nas-tools/bin 以便下次秒启
   --no-reuse             忽略本机已有 1nas-tools，强制重新下载并校验
 
-常用部署选项（透传给 1nas-tools app）:
+常用部署选项（透传给 1nas-tools app，已传参数将自动预填到引导菜单中）:
   --dir <目录>           项目目录（up 默认 ./<应用ID>）
   --name <名称>          容器与 Compose 项目名称
+  --storage-root <目录>  媒体/下载共享存储根目录
   --port <名称>=<端口>   覆盖端口（可重复，如 --port web=8096）
   --mount <名称>=<路径>  覆盖挂载（可重复，如 --mount media=/mnt/media）
   --env <键>=<值>        覆盖环境变量或预设密钥（可重复）
   --bind <IP>            绑定 IP（默认 0.0.0.0）
   --no-mirror            禁用国内 Docker 镜像加速回退
   --overwrite            覆盖目标目录已有的 compose.yaml
-  -y, --accept-risks     确认高权限风险
+  -i, --interactive      强制进入交互式配置总览菜单（亦可用于 render）
+  --non-interactive      关闭交互引导，直接按参数与默认值部署
+  -y, --yes              跳过交互引导并确认高权限风险，直接部署（适合脚本自动化）
+  --accept-risks         确认高权限风险声明
 
 示例:
+  curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- --cache up moviepilot --dir /srv/moviepilot
   curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- --cache list --categories
-  curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- --cache jellyfin --dir ./jellyfin
-  curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- --cache render gitea --dir ./gitea
+  curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- --cache up jellyfin --dir /srv/jellyfin -y
+  # 国内直连 raw.githubusercontent.com 较慢时，可改用代理地址拉取脚本：
+  curl -fsSL https://ghfast.top/https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- --cache up moviepilot
 EOF
 }
 
@@ -201,6 +254,7 @@ write_embedded_keys() {
 download_once() {
 	_url=$1
 	_dest=$2
+	_mode=${3:-bin}
 	case $_url in
 	file://*)
 		cp "${_url#file://}" "$_dest"
@@ -208,9 +262,43 @@ download_once() {
 		;;
 	esac
 	if [ "$DOWNLOADER" = curl ]; then
-		curl -fsSL --retry 2 --connect-timeout 15 --speed-time 25 --speed-limit 10240 -o "$_dest" "$_url"
+		case $_mode in
+		fast-meta)
+			curl -fsSL --retry 0 --connect-timeout 5 --max-time 10 -o "$_dest" "$_url"
+			;;
+		fast-bin)
+			if [ -t 2 ]; then
+				curl -fL --progress-bar --retry 0 --connect-timeout 5 --speed-time 8 --speed-limit 20480 -o "$_dest" "$_url"
+			else
+				curl -fsSL --retry 0 --connect-timeout 5 --speed-time 8 --speed-limit 20480 -o "$_dest" "$_url"
+			fi
+			;;
+		meta)
+			curl -fsSL --retry 1 --connect-timeout 8 --max-time 20 -o "$_dest" "$_url"
+			;;
+		*)
+			if [ -t 2 ]; then
+				curl -fL --progress-bar --retry 1 --connect-timeout 8 --speed-time 15 --speed-limit 10240 -o "$_dest" "$_url"
+			else
+				curl -fsSL --retry 1 --connect-timeout 8 --speed-time 15 --speed-limit 10240 -o "$_dest" "$_url"
+			fi
+			;;
+		esac
 	else
-		wget -q --tries=2 --timeout=25 -O "$_dest" "$_url"
+		case $_mode in
+		fast-meta)
+			wget -q --tries=1 --timeout=8 -O "$_dest" "$_url"
+			;;
+		fast-bin)
+			wget -q --tries=1 --timeout=10 -O "$_dest" "$_url"
+			;;
+		meta)
+			wget -q --tries=2 --timeout=15 -O "$_dest" "$_url"
+			;;
+		*)
+			wget -q --tries=2 --timeout=20 -O "$_dest" "$_url"
+			;;
+		esac
 	fi
 }
 
@@ -222,13 +310,25 @@ looks_like_html() {
 	esac
 }
 
+fallback_mirrors_enabled() {
+	if [ "$MIRROR_EXPLICIT" -ne 0 ]; then
+		return 1
+	fi
+	_proxies=${PANEL_RELEASE_MIRRORS:-$GITHUB_PROXY_FALLBACKS_DEFAULT}
+	case $_proxies in
+	off | none | false | 0 | disabled) return 1 ;;
+	esac
+	return 0
+}
+
 download_file() {
 	_orig_url=$1
 	_dest=$2
+	_kind=${3:-bin}
 	if [ -n "$ACTIVE_PROXY" ] && [ "$MIRROR_EXPLICIT" -eq 0 ]; then
 		case $_orig_url in
 		https://github.com/*)
-			if download_once "${ACTIVE_PROXY}${_orig_url}" "$_dest" && [ -s "$_dest" ] && ! looks_like_html "$_dest"; then
+			if download_once "${ACTIVE_PROXY}${_orig_url}" "$_dest" "$_kind" && [ -s "$_dest" ] && ! looks_like_html "$_dest"; then
 				return 0
 			fi
 			rm -f "$_dest" || true
@@ -237,14 +337,23 @@ download_file() {
 		esac
 	fi
 
-	if download_once "$_orig_url" "$_dest" && [ -s "$_dest" ]; then
+	_direct_mode=$_kind
+	case $_orig_url in
+	https://github.com/*)
+		if fallback_mirrors_enabled; then
+			_direct_mode="fast-$_kind"
+		fi
+		;;
+	esac
+
+	if download_once "$_orig_url" "$_dest" "$_direct_mode" && [ -s "$_dest" ]; then
 		if [ "$MIRROR_EXPLICIT" -ne 0 ] || ! looks_like_html "$_dest"; then
 			return 0
 		fi
 		rm -f "$_dest" || true
 	fi
 
-	if [ "$MIRROR_EXPLICIT" -ne 0 ]; then
+	if ! fallback_mirrors_enabled; then
 		return 1
 	fi
 	case $_orig_url in
@@ -253,9 +362,6 @@ download_file() {
 	esac
 
 	_proxies=${PANEL_RELEASE_MIRRORS:-$GITHUB_PROXY_FALLBACKS_DEFAULT}
-	case $_proxies in
-	off | none | false | 0 | disabled) return 1 ;;
-	esac
 	_proxies=$(printf '%s' "$_proxies" | tr ',' ' ')
 	for _proxy in $_proxies; do
 		case $_proxy in
@@ -263,8 +369,8 @@ download_file() {
 		*) continue ;;
 		esac
 		_proxy="${_proxy%/}/"
-		warn "直连下载失败，尝试备用镜像 ${_proxy}"
-		if download_once "${_proxy}${_orig_url}" "$_dest" && [ -s "$_dest" ] && ! looks_like_html "$_dest"; then
+		warn "直连下载超时或失败，自动切换备用镜像 ${_proxy}"
+		if download_once "${_proxy}${_orig_url}" "$_dest" "$_kind" && [ -s "$_dest" ] && ! looks_like_html "$_dest"; then
 			ACTIVE_PROXY=$_proxy
 			return 0
 		fi
@@ -274,7 +380,7 @@ download_file() {
 }
 
 download_or_die() {
-	if ! download_file "$1" "$2"; then
+	if ! download_file "$1" "$2" "${3:-bin}"; then
 		die "下载失败：$1（请检查网络或通过 --cli-mirror 指定镜像）"
 	fi
 }
@@ -475,8 +581,10 @@ download_verified_binary() {
 	fi
 
 	info "获取独立运行组件（${OS}/${ARCH}，不安装 1NAS-TOOLS 面板）"
-	download_or_die "$_base/SHA256SUMS" "$TMP/SHA256SUMS"
-	download_or_die "$_base/SHA256SUMS.sig" "$TMP/SHA256SUMS.sig"
+	info "正在获取发布校验清单与签名..."
+	download_or_die "$_base/SHA256SUMS" "$TMP/SHA256SUMS" meta
+	download_or_die "$_base/SHA256SUMS.sig" "$TMP/SHA256SUMS.sig" meta
+	info "正在校验 Ed25519 发布签名..."
 	verify_signature "$TMP/SHA256SUMS" "$TMP/SHA256SUMS.sig"
 
 	_pattern="^[0-9a-f]{64}  1nas-tools_[0-9A-Za-z.+-]+_${OS}_${ARCH}\.tar\.gz$"
@@ -491,7 +599,9 @@ download_verified_binary() {
 	validate_version_arg "$RELEASE_VERSION"
 
 	ARCHIVE_PATH="$TMP/$RELEASE_FILE"
-	download_or_die "$BASE_URL/download/v$RELEASE_VERSION/$RELEASE_FILE" "$ARCHIVE_PATH"
+	info "正在下载 ${RELEASE_FILE}..."
+	download_or_die "$BASE_URL/download/v$RELEASE_VERSION/$RELEASE_FILE" "$ARCHIVE_PATH" bin
+	info "正在校验 SHA-256 摘要并解压..."
 	_actual=$(sha256_of "$ARCHIVE_PATH")
 	if [ "$_actual" != "$RELEASE_DIGEST" ]; then
 		rm -f "$ARCHIVE_PATH" || true
@@ -526,6 +636,29 @@ download_verified_binary() {
 		fi
 	fi
 	BIN_PATH=$_bin
+}
+
+run_app_cli() {
+	NAS_TOOLS_APP_SH=1
+	NAS_TOOLS_BIN_PATH=$BIN_PATH
+	if [ -n "$TMP" ]; then
+		case $BIN_PATH in
+		"$TMP"/*) NAS_TOOLS_BIN_CACHED=0 ;;
+		*) NAS_TOOLS_BIN_CACHED=1 ;;
+		esac
+	else
+		NAS_TOOLS_BIN_CACHED=1
+	fi
+	export NAS_TOOLS_APP_SH NAS_TOOLS_BIN_PATH NAS_TOOLS_BIN_CACHED
+
+	# 当脚本通过 `curl ... | sh -s -- ...` 管道运行时，stdin 被管道占用；
+	# 若当前挂载在真实终端（stdout/stderr 均为 TTY 且 /dev/tty 可读），
+	# 自动将子命令 stdin 绑定到 /dev/tty，使交互式引导部署在管道模式下同样流畅可用。
+	if [ ! -t 0 ] && [ -t 1 ] && [ -t 2 ] && [ -r /dev/tty ] && [ "${APP_CLI_NO_TTY:-0}" != "1" ]; then
+		"$BIN_PATH" app "$@" </dev/tty
+	else
+		"$BIN_PATH" app "$@"
+	fi
 }
 
 main() {
@@ -588,14 +721,14 @@ main() {
 
 	case $1 in
 	list | ls | info | show | render | export | up | install | run | down | stop | rm | help)
-		"$BIN_PATH" app "$@"
+		run_app_cli "$@"
 		;;
 	-*)
 		die "未知脚本参数：$1（运行 app.sh --help 查看用法）"
 		;;
 	*)
 		# 快捷写法：app.sh jellyfin --dir ./jellyfin -> 1nas-tools app up jellyfin --dir ./jellyfin
-		"$BIN_PATH" app up "$@"
+		run_app_cli up "$@"
 		;;
 	esac
 }

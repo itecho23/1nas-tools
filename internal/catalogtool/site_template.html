@@ -2302,7 +2302,7 @@
                 <label><input id="cfg-cache" type="checkbox" ${state.cmdCache ? "checked" : ""}> 缓存已验签二进制 (--cache，下次秒启)</label>
               ` : ""}
               ${state.cmdMode !== "render" && app.risks && app.risks.length ? `
-                <label><input id="cfg-risks" type="checkbox" ${state.cmdAcceptRisks ? "checked" : ""}> 确认高权限风险 (-y)</label>
+                <label><input id="cfg-risks" type="checkbox" ${state.cmdAcceptRisks ? "checked" : ""}> 跳过引导并确认高权限风险 (-y)</label>
               ` : ""}
             </div>
             <div class="terminal-box">
@@ -2313,7 +2313,7 @@
               <div class="terminal-box__code" id="cmd-preview">${esc(cmd)}</div>
             </div>
             <div class="cli-foot">
-              <span class="cli-hint">自动校验 Ed25519 签名、避让冲突端口（含 macOS AirPlay）与自动生成密钥。</span>
+              <span class="cli-hint">终端下默认展示配置总览菜单（可按编号微调目录/挂载/端口，回车即部署），自动验签并避让冲突端口。</span>
               <button class="mac-primary-btn" type="button" id="copy-custom-cmd">复制命令</button>
             </div>
           </div>

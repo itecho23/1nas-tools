@@ -419,33 +419,40 @@ curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/ins
 2. **GitHub 完整清单**：直接浏览 [**catalog/APPS.md**](catalog/APPS.md) 或展开上方 **198 款应用速查表** 获取每款应用的 `CLI ID`。
 3. **终端直接查询**：使用下方 `list` 命令可查看全部分类、按本机架构自动过滤（`--arch auto`）或搜索关键词；输错 ID 时 CLI 也会自动推荐最接近的应用 ID（例如误输 `code-server` 会提示 `vscode`）。
 
-### 零安装一键脚本（自动验签、无数据库、即用即走）
+### 零安装一键脚本（自动验签、总览引导菜单、无数据库）
 
 ```bash
-# 1. 浏览可安装应用（全量 / 分类统计 / 按本机架构筛选 / 关键词搜索）
+# 1. 交互式引导部署（终端下默认先展示配置总览，按编号微调目录/挂载/端口/环境变量，回车确认部署）
+curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- --cache up moviepilot --dir /srv/moviepilot
+# 不传应用 ID 也可直接搜索并挑选应用：
+curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- --cache up
+
+# 2. 浏览可安装应用（全量 / 分类统计 / 按本机架构筛选 / 关键词搜索）
 curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- --cache list --categories
 curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- --cache list --arch auto --category media
 curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- --cache list --search 相册
 
-# 2. 查看应用的架构、端口、挂载目录、环境变量与权限说明
+# 3. 查看应用的架构、端口、挂载目录、环境变量与权限说明
 curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- --cache info jellyfin
 
-# 3. 仅渲染并导出标准 compose.yaml 与 .env（不启动容器）
+# 4. 仅渲染并导出标准 compose.yaml 与 .env（不启动容器；加 -i 可先进入总览菜单微调）
 curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- --cache render jellyfin --dir ./jellyfin
 
-# 4. 直接独立部署并启动应用（支持端口冲突顺延、随机强密钥生成与国内镜像源探测加速）
-curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- --cache up jellyfin --dir /srv/jellyfin --port web=8096
+# 5. 非交互自动化部署（加 -y 跳过总览菜单与风险确认，适合脚本/CI）
+curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- --cache up jellyfin --dir /srv/jellyfin --port web=8096 -y
 ```
 
-> 传入 `--cache` 会将校验通过的二进制缓存到 `~/.cache/1nas-tools/bin`，后续查询或部署秒级启动（去掉 `--cache` 则用完即删不留任何文件）；部署完成后生成的目录即标准 Docker Compose 项目，后续直接用原生 `docker compose -f /srv/jellyfin/compose.yaml ps / logs / down` 管理即可。
+> - **交互引导支持管道模式**：即使通过 `curl ... | sh` 执行，脚本在终端下也会自动绑定 `/dev/tty` 进入总览菜单；命令行已传入的参数（如 `--dir`、`--port`、`--mount`）会自动作为预填值，未传的项则自动生成预配置（含空闲端口检测与顺延）。
+> - **国内网络加速与本地缓存复用**：国内服务器若直连 `raw.githubusercontent.com` 较慢，可改用代理拉取脚本（如 `https://ghfast.top/https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh`）；首次下载二进制直连超时会自动快速回退国内镜像。传入 `--cache` 后二进制会缓存到 `~/.cache/1nas-tools/bin/latest/1nas-tools`，后续可直接调用本地二进制或软链到 `/usr/local/bin/1nas-tools`，完全无需每次再 `curl` GitHub。
+> - **零锁定管理**：部署完成后生成的目录即标准 Docker Compose 项目，后续直接用原生 `docker compose -f /srv/jellyfin/compose.yaml ps / logs / down` 管理即可。
 
 ### 使用本地二进制子命令
 
 ```bash
+1nas-tools app up [<应用ID>] [--dir ./app] [-y]               # 终端下默认进入总览引导菜单，加 -y 直接非交互部署
 1nas-tools app list [--categories] [--category media] [--arch auto|amd64|arm64] [--search jellyfin]
 1nas-tools app info <应用ID>
-1nas-tools app render <应用ID> [--dir ./app] [--port web=8096] [--mount media=/mnt/media] [--env TZ=Asia/Shanghai]
-1nas-tools app up <应用ID> [--dir ./app] [-y]
+1nas-tools app render <应用ID> [--dir ./app] [--port web=8096] [--mount media=/mnt/media] [-i]
 1nas-tools app down ./app [--remove-files]
 ```
 

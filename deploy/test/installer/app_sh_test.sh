@@ -50,6 +50,22 @@ chmod +x "$STUB"
 routed=$(APP_CLI_BIN="$STUB" sh "$APP_SH" jellyfin --dir ./jf -y)
 [ "$routed" = "app up jellyfin --dir ./jf -y" ] || fail "shortcut routing mismatch: got '$routed'"
 
+routed_empty_up=$(APP_CLI_BIN="$STUB" sh "$APP_SH" up)
+[ "$routed_empty_up" = "app up" ] || fail "interactive up routing mismatch: got '$routed_empty_up'"
+
+# 2b) 验证 app.sh 向 1nas-tools 透传运行上下文环境变量（用于部署后输出本地快捷复用提示）
+ENV_STUB="$WORK/env-stub"
+cat >"$ENV_STUB" <<'EOF'
+#!/bin/sh
+if [ "$1" = "app" ] && [ "$2" = "help" ]; then
+	exit 0
+fi
+printf '%s|%s|%s\n' "${NAS_TOOLS_APP_SH:-}" "${NAS_TOOLS_BIN_PATH:-}" "${NAS_TOOLS_BIN_CACHED:-}"
+EOF
+chmod +x "$ENV_STUB"
+env_got=$(APP_CLI_BIN="$ENV_STUB" sh "$APP_SH" list)
+[ "$env_got" = "1|$ENV_STUB|1" ] || fail "app.sh env export mismatch: got '$env_got'"
+
 # 3) 在 Linux 与 macOS 上均验证完整 Release 压缩包下载 + Ed25519 签名 + SHA-256 校验
 case $(uname -s) in
 Linux) TEST_OS=linux ;;
