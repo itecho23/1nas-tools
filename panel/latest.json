@@ -1,8 +1,8 @@
 {
-  "version": "0.1.14",
-  "publishedAt": "2026-12-07T13:23:43Z",
-  "notesUrl": "https://github.com/itecho23/1nas-tools/releases/tag/v0.1.14",
-  "image": "ghcr.io/itecho23/1nas-tools:0.1.14",
+  "version": "0.1.15",
+  "publishedAt": "2026-12-07T23:49:17Z",
+  "notesUrl": "https://github.com/itecho23/1nas-tools/releases/tag/v0.1.15",
+  "image": "ghcr.io/itecho23/1nas-tools:0.1.15",
   "upgradeCommand": "docker compose pull && docker compose up -d",
   "upgradeCommands": {
     "docker": "docker compose pull && docker compose up -d",
@@ -10,33 +10,33 @@
   },
   "assets": {
     "linux_amd64": {
-      "name": "1nas-tools_0.1.14_linux_amd64.tar.gz",
-      "url": "https://github.com/itecho23/1nas-tools/releases/download/v0.1.14/1nas-tools_0.1.14_linux_amd64.tar.gz",
-      "sha256": "d6b43caffe6af6d2bdbe64ad34cdb6ebf42902dd07067533bece1e650401c97b",
-      "size": 8037027
+      "name": "1nas-tools_0.1.15_linux_amd64.tar.gz",
+      "url": "https://github.com/itecho23/1nas-tools/releases/download/v0.1.15/1nas-tools_0.1.15_linux_amd64.tar.gz",
+      "sha256": "669b567a30656668b8b07481458c2c654c157b955ade6c481ccbf6de91342496",
+      "size": 8104498
     },
     "linux_arm64": {
-      "name": "1nas-tools_0.1.14_linux_arm64.tar.gz",
-      "url": "https://github.com/itecho23/1nas-tools/releases/download/v0.1.14/1nas-tools_0.1.14_linux_arm64.tar.gz",
-      "sha256": "0ec9b7d0f4c668f7f2b8de53b3e4960719997136e963f78f733fa93c56fff02e",
-      "size": 7515541
+      "name": "1nas-tools_0.1.15_linux_arm64.tar.gz",
+      "url": "https://github.com/itecho23/1nas-tools/releases/download/v0.1.15/1nas-tools_0.1.15_linux_arm64.tar.gz",
+      "sha256": "ead1f187717767c97e7b8f44d2feccd812ef030d32fa883dd7ea3d11eb41fa57",
+      "size": 7567897
     },
     "darwin_amd64": {
-      "name": "1nas-tools_0.1.14_darwin_amd64.tar.gz",
-      "url": "https://github.com/itecho23/1nas-tools/releases/download/v0.1.14/1nas-tools_0.1.14_darwin_amd64.tar.gz",
-      "sha256": "96778eca5d77e95726e52ecc11473dfe57a38e418fca0d26d99812b5fdd1eb7b",
-      "size": 8103179
+      "name": "1nas-tools_0.1.15_darwin_amd64.tar.gz",
+      "url": "https://github.com/itecho23/1nas-tools/releases/download/v0.1.15/1nas-tools_0.1.15_darwin_amd64.tar.gz",
+      "sha256": "27f5753e597a6825c5a53fa20630ec2699263c02123e18040bc833e3bc7d6389",
+      "size": 8167640
     },
     "darwin_arm64": {
-      "name": "1nas-tools_0.1.14_darwin_arm64.tar.gz",
-      "url": "https://github.com/itecho23/1nas-tools/releases/download/v0.1.14/1nas-tools_0.1.14_darwin_arm64.tar.gz",
-      "sha256": "216bb01bb495aeea05e1362451c797e9ca08530b26f9caf0053d2860922294e3",
-      "size": 7726840
+      "name": "1nas-tools_0.1.15_darwin_arm64.tar.gz",
+      "url": "https://github.com/itecho23/1nas-tools/releases/download/v0.1.15/1nas-tools_0.1.15_darwin_arm64.tar.gz",
+      "sha256": "3299eb8513a01ed449fba8b04271cfecdc78b796d5cdf8113617bc7c70f0b840",
+      "size": 7780735
     }
   },
   "checksums": {
-    "url": "https://github.com/itecho23/1nas-tools/releases/download/v0.1.14/SHA256SUMS",
-    "signatureUrl": "https://github.com/itecho23/1nas-tools/releases/download/v0.1.14/SHA256SUMS.sig"
+    "url": "https://github.com/itecho23/1nas-tools/releases/download/v0.1.15/SHA256SUMS",
+    "signatureUrl": "https://github.com/itecho23/1nas-tools/releases/download/v0.1.15/SHA256SUMS.sig"
   },
   "prerelease": false
 }
