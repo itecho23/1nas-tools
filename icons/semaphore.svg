@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 50 50" role="img" aria-label="Semaphore UI">
+  <!-- Source: https://raw.githubusercontent.com/semaphoreui/semaphore/develop/web/public/favicon.svg (MIT) -->
+  <g transform="matrix(1.1749537,0,0,1.1749537,-9.0335493,-9.3741995)">
+    <circle cx="28.965864" cy="29.255791" r="21.135355" fill="#005c63"/>
+    <circle cx="28.973768" cy="16.898766" r="4.2353864" fill="#ffffff"/>
+    <circle cx="28.973768" cy="29.598763" r="4.2353864" fill="#ffffff"/>
+    <circle cx="28.973768" cy="42.298737" r="4.2353864" fill="#ffffff"/>
+  </g>
+</svg>

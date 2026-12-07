@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-33 -33 706 706" role="img" aria-label="Uptime Kuma" xml:space="preserve">
+<!--
+  Uptime Kuma 图标：绿色圆润图形与半透明浅色外圈。
+  来源（项目官方文件）：https://raw.githubusercontent.com/louislam/uptime-kuma/2578ee7b2fab2b6c3b3aed327c8b8e3bfd287a09/public/icon.svg
+  许可：MIT（uptime-kuma 仓库）。logo 是 Uptime Kuma 项目的商标，这里只用来标识该应用。
+  处理：
+    · 根节点去掉 width、height，设 role="img" 与 aria-label
+    · viewBox 改为 -33 -33 706 706：以可见图形为中心的正方形，图形长边占画布 0.88
+    · 图形本身（路径、渐变、颜色、变换）未改动
+-->
+<g transform="matrix(1 0 0 1 320 320)">
+<linearGradient id="S3" gradientUnits="userSpaceOnUse" gradientTransform="matrix(1 0 0 1 -319.99875 -320.0001577393)" x1="259.78" y1="261.15" x2="463.85" y2="456.49">
+<stop stop-color="#5CDD8B"/>
+<stop offset="1" stop-color="#86E6A9"/>
+</linearGradient>
+<path style="stroke: rgb(242,242,242); stroke-opacity: 0.51; stroke-width: 200; stroke-dasharray: none; stroke-linecap: butt; stroke-dashoffset: 0; stroke-linejoin: miter; stroke-miterlimit: 4; fill: url(#S3); fill-rule: nonzero; opacity: 1;" transform=" translate(0, 0)" d="M 170.40125 -84.36016 C 224.09125 38.37984 224.09125 115.33984 170.40125 146.49984 C 89.85125000000001 193.23984000000002 -120.03875 207.48984000000002 -180.45875 135.63984 C -220.73875 87.73983999999999 -220.73875 14.399839999999998 -180.45875 -84.36016000000001 C -139.49875 -151.82016 -81.28875000000001 -185.55016 -5.828750000000014 -185.55016 C 69.64124999999999 -185.55016 128.38125 -151.82016000000002 170.40124999999998 -84.36016000000001 z" stroke-linecap="round"/>
+</g>
+</svg>

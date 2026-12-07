@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-5 -77 250 250" role="img" aria-label="n8n">
+<!--
+  n8n 图标：粉色 n8n 标志（横向相连的节点）。
+  来源（项目官方文件）：https://raw.githubusercontent.com/n8n-io/n8n/66bb0bb0273c8938099b0a733ebd7e444d0d7b37/packages/frontend/@n8n/design-system/src/components/N8nLogo/logo-icon.svg
+  参考（官方编辑器 favicon（同一标志，#ff91ac））：https://raw.githubusercontent.com/n8n-io/n8n/66bb0bb0273c8938099b0a733ebd7e444d0d7b37/packages/frontend/editor-ui/public/favicon.ico
+  参考（文档站 favicon（同一标志，深色模式 #ff91ac））：https://raw.githubusercontent.com/n8n-io/n8n/66bb0bb0273c8938099b0a733ebd7e444d0d7b37/packages/@n8n/backend-docs-site/public/favicon.svg
+  参考（编辑器 logo）：https://raw.githubusercontent.com/n8n-io/n8n/66bb0bb0273c8938099b0a733ebd7e444d0d7b37/packages/frontend/editor-ui/public/static/n8n-logo.png
+  许可：Sustainable Use License（n8n 仓库）。logo 是 n8n 项目的商标，这里只用来标识该应用。
+  处理：
+    · 原 SVG 不带颜色（单独看是黑色，在深色主题上看不见）；n8n 编辑器用 design-system 品牌色 pink-500 填充它：oklch(78.07% 0.136 5.02) = #ff91ac，浅色和深色主题相同
+    · 因此路径填成 #ff91ac：编辑器 favicon.ico 正是这个标志，不透明像素全部是 #ff91ac；文档站 favicon.svg 在深色模式下也用 #ff91ac
+    · README 的 assets/n8n-logo.png（珊瑚色 #ea4b71）是旧版三圆点分叉标志，图形不同，所以不取它的颜色
+    · 根节点设 role="img" 与 aria-label
+    · viewBox 改为 -5 -77 250 250：以可见图形为中心的正方形，图形长边占画布 0.96
+    · 除以上几点外，图形本身（路径、渐变、颜色、变换）未改动
+-->
+<path fill="#ff91ac" d="M48 96C52.5 96 54 94.5 54 90V78C54 60 60 54 78 54H90C108 54 114 60 114 78V90C114 94.5 115.5 96 120 96C124.5 96 126 94.5 126 90V78C126 60 132 54 150 54H162C180 54 186 60 186 78V90C186 94.5 187.5 96 192 96C196.5 96 198 94.5 198 90V78C198 60 204 54 222 54H234C238.5 54 240 52.5 240 48C240 43.5 238.5 42 234 42H222C204 42 198 36 198 18V6C198 1.5 196.5 0 192 0C187.5 0 186 1.5 186 6V18C186 36 180 42 162 42H150C132 42 126 36 126 18V6C126 1.5 124.5 0 120 0C115.5 0 114 1.5 114 6V18C114 36 108 42 90 42H78C60 42 54 36 54 18V6C54 1.5 52.5 0 48 0C43.5 0 42 1.5 42 6V18C42 36 36 42 18 42H6C1.5 42 0 43.5 0 48C0 52.5 1.5 54 6 54H18C36 54 42 60 42 78V90C42 94.5 43.5 96 48 96Z"/>
+</svg>

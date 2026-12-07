@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-56.2 -56.2 624.4 624.4" role="img" aria-label="Stirling PDF">
+<!--
+  Stirling PDF 图标：深红圆角方形与两块白色斜面，保留它自己的圆角。
+  来源（项目官方文件）：https://raw.githubusercontent.com/Stirling-Tools/Stirling-PDF/86368808d3099937dc29aa79b48fa5ed4b79cd04/app/core/src/main/resources/static/favicon.svg
+  许可：MIT（Stirling-PDF 仓库）。logo 是 Stirling PDF 项目的商标，这里只用来标识该应用。
+  处理：
+    · 根节点去掉 width、height，设 role="img" 与 aria-label
+    · viewBox 改为 -56.2 -56.2 624.4 624.4：以可见图形为中心的正方形，图形长边占画布 0.82
+    · 图形本身（路径、渐变、颜色、变换）未改动
+-->
+  <rect width="512" height="512" rx="80" ry="80" fill="#8E3131"/>
+  <path d="M202 268L432 78V255L202 445V268Z" fill="#FFFFFF" fill-opacity="0.6"/>
+  <path d="M79 256L309 66V242L79 432V256Z" fill="#FFFFFF"/>
+</svg>
