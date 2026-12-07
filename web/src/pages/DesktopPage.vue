@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { NButton, NDrawer, useMessage } from "naive-ui";
-import { AlertCircle, LayoutGrid, RefreshCw, Search } from "lucide-vue-next";
+import { NDrawer, useMessage } from "naive-ui";
+import { AlertCircle, LayoutGrid, Lock, LogIn, RefreshCw, Search } from "lucide-vue-next";
 import AppIcon from "@/components/AppIcon.vue";
 import WidgetColumn from "@/components/WidgetColumn.vue";
 import type { InstanceDetail } from "@/api/client";
 import { isExternalInstance, resolveInstanceWebTarget, shouldShowOnDesktop } from "@/lib/externalInstances";
+import { authState } from "@/stores/auth";
 import { catalogState, refreshCatalog } from "@/stores/catalog";
-import { hostState, refreshHostData } from "@/stores/host";
+import { hostState, refreshHostData, resetHostState } from "@/stores/host";
 
 interface SystemTile {
   id: string;
@@ -150,11 +151,26 @@ const skeletonTileCount = computed(() => Math.min(6, Math.max(4, layout.cols)));
  * - error / unsupported：读取失败或面板不支持实例接口，只给中性说明，不误导用户「没有应用」；
  * - null：首次读取尚未返回（idle），保持空白，避免空状态卡片闪现。
  */
+const isSessionExpired = computed(
+  () =>
+    hostState.errorStatus === 401 ||
+    hostState.errorCode === "E_UNAUTHORIZED" ||
+    hostState.error.includes("未登录") ||
+    hostState.error.includes("会话已过期"),
+);
+
+async function relogin() {
+  authState.user = null;
+  authState.csrfToken = "";
+  resetHostState();
+  await router.replace({ path: "/login" });
+}
+
 const emptyHint = computed<"install" | "error" | "unsupported" | null>(() => {
   if (keyword.value || instanceTiles.value.length > 0) return null;
   switch (hostState.instancesStatus) {
     case "ready": return "install";
-    case "error": return "error";
+    case "error": return hostState.error ? null : "error";
     case "unsupported": return "unsupported";
     default: return null;
   }
@@ -487,17 +503,62 @@ onBeforeUnmount(() => {
         </label>
       </div>
 
-      <div v-if="hostState.error" class="host-error" role="alert">
-        <AlertCircle class="host-error__symbol" :size="18" />
-        <div>
-          <strong>无法读取真实主机数据</strong>
-          <span>{{ hostState.error }}</span>
+      <Transition name="host-alert">
+        <div
+          v-if="hostState.error"
+          class="host-error"
+          :class="isSessionExpired ? 'host-error--auth' : 'host-error--danger'"
+          role="alert"
+        >
+          <span class="host-error__icon" aria-hidden="true">
+            <Lock v-if="isSessionExpired" :size="16" :stroke-width="2.1" />
+            <AlertCircle v-else :size="16" :stroke-width="2.1" />
+          </span>
+
+          <div class="host-error__body">
+            <div class="host-error__head">
+              <strong>{{ isSessionExpired ? "登录会话已过期" : "无法读取真实主机数据" }}</strong>
+              <em class="host-error__pill">{{ isSessionExpired ? "需重新验证" : "连接异常" }}</em>
+            </div>
+            <p class="host-error__desc">
+              {{
+                isSessionExpired
+                  ? "当前登录凭据已失效，请重新登录以恢复主机实时数据。"
+                  : hostState.error
+              }}
+            </p>
+          </div>
+
+          <div class="host-error__actions">
+            <template v-if="isSessionExpired">
+              <button type="button" class="host-error__btn host-error__btn--primary" @click="relogin">
+                <LogIn :size="13" :stroke-width="2.2" />
+                <span>重新登录</span>
+              </button>
+              <button
+                type="button"
+                class="host-error__btn host-error__btn--icon"
+                :disabled="hostState.loading"
+                aria-label="重新检测会话"
+                title="重新检测会话"
+                @click="refreshHostData"
+              >
+                <RefreshCw :size="13" :class="{ spin: hostState.loading }" />
+              </button>
+            </template>
+            <button
+              v-else
+              type="button"
+              class="host-error__btn host-error__btn--glass"
+              :disabled="hostState.loading"
+              @click="refreshHostData"
+            >
+              <RefreshCw :size="13" :class="{ spin: hostState.loading }" />
+              <span>{{ hostState.loading ? "重试中…" : "重试" }}</span>
+            </button>
+          </div>
         </div>
-        <NButton size="small" quaternary :loading="hostState.loading" @click="refreshHostData">
-          <template #icon><RefreshCw :size="14" /></template>
-          重试
-        </NButton>
-      </div>
+      </Transition>
 
       <section class="apps-section" :class="{ 'is-unpaged': !showPager }">
         <h2 class="sr-only">应用</h2>

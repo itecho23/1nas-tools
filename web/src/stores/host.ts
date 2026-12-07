@@ -36,6 +36,8 @@ export const hostState = reactive({
   networkHistoryLimit: NETWORK_HISTORY_LIMIT,
   loading: false,
   error: "",
+  errorCode: "",
+  errorStatus: 0,
   instancesAvailable: true,
   instancesStatus: "idle" as InstancesStatus,
   lastUpdated: "",
@@ -80,10 +82,17 @@ export async function refreshHostMetrics(): Promise<void> {
     const snapshot = await apiRequest<HostCapabilities>("/host");
     hostState.host = snapshot;
     hostState.error = "";
+    hostState.errorCode = "";
+    hostState.errorStatus = 0;
     pushNetworkSample(snapshot);
     hostState.lastUpdated = new Date().toISOString();
-  } catch {
-    // 后台轻量轮询失败不覆盖页面主状态，等待完整刷新处理。
+  } catch (error) {
+    // 会话失效（401）立即提示重新登录，其余临时抖动等待完整刷新处理。
+    if (error instanceof ApiError && error.status === 401) {
+      hostState.error = apiErrorMessage(error);
+      hostState.errorCode = error.code;
+      hostState.errorStatus = error.status;
+    }
   } finally {
     metricsInFlight = false;
   }
@@ -113,6 +122,8 @@ export async function refreshHostData(): Promise<void> {
   if (hostState.loading) return;
   hostState.loading = true;
   hostState.error = "";
+  hostState.errorCode = "";
+  hostState.errorStatus = 0;
   const [hostResult, instancesResult, doctorResult] = await Promise.allSettled([
     apiRequest<HostCapabilities>("/host"),
     apiRequest<InstanceListResponse>("/instances"),
@@ -123,6 +134,10 @@ export async function refreshHostData(): Promise<void> {
     pushNetworkSample(hostResult.value);
   } else {
     hostState.error = apiErrorMessage(hostResult.reason);
+    if (hostResult.reason instanceof ApiError) {
+      hostState.errorCode = hostResult.reason.code;
+      hostState.errorStatus = hostResult.reason.status;
+    }
   }
   if (instancesResult.status === "fulfilled") {
     hostState.instances = instancesResult.value.instances ?? [];
@@ -138,7 +153,13 @@ export async function refreshHostData(): Promise<void> {
     hostState.instancesStatus = "unsupported";
   } else {
     hostState.instancesStatus = "error";
-    if (!hostState.error) hostState.error = apiErrorMessage(instancesResult.reason);
+    if (!hostState.error) {
+      hostState.error = apiErrorMessage(instancesResult.reason);
+      if (instancesResult.reason instanceof ApiError) {
+        hostState.errorCode = instancesResult.reason.code;
+        hostState.errorStatus = instancesResult.reason.status;
+      }
+    }
   }
   if (doctorResult.status === "fulfilled") {
     hostState.doctor = doctorResult.value;
@@ -157,6 +178,8 @@ export function resetHostState(): void {
   hostState.tasksError = "";
   hostState.networkHistory = [];
   hostState.error = "";
+  hostState.errorCode = "";
+  hostState.errorStatus = 0;
   hostState.instancesAvailable = true;
   hostState.instancesStatus = "idle";
   hostState.lastUpdated = "";
