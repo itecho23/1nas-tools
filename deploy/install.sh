@@ -873,7 +873,7 @@ download_once() {
 
 # looks_like_html 拦截公共代理返回 HTTP 200 的 HTML 错误页或限流页。
 looks_like_html() {
-	_head=$(head -c 64 "$1" 2>/dev/null | tr 'A-Z' 'a-z' || true)
+	_head=$(head -c 64 "$1" 2>/dev/null | tr '[:upper:]' '[:lower:]' || true)
 	case $_head in
 	*'<!doctype html'* | *'<html'*) return 0 ;;
 	*) return 1 ;;
