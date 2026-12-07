@@ -229,6 +229,22 @@ func BuildSite(catalogDir, outDir, repo string) (*SiteData, error) {
 		}
 	}
 
+	// Copy wallpaper & favicon from repo web/public when available so the
+	// GitHub Pages site shares the exact desktop backdrop and brand favicon.
+	if absCat, err := filepath.Abs(catalogDir); err == nil {
+		repoRoot := filepath.Dir(absCat)
+		for _, asset := range []struct{ src, dst string }{
+			{filepath.Join(repoRoot, "web", "public", "wallpaper.jpg"), filepath.Join(outDir, "wallpaper.jpg")},
+			{filepath.Join(repoRoot, "web", "public", "favicon.svg"), filepath.Join(outDir, "favicon.svg")},
+		} {
+			if _, statErr := os.Stat(asset.src); statErr == nil {
+				if err := copyFile(asset.src, asset.dst); err != nil {
+					return nil, fmt.Errorf("复制静态资源 %s 失败: %w", filepath.Base(asset.src), err)
+				}
+			}
+		}
+	}
+
 	prettyJSON, err := json.MarshalIndent(data, "", "  ")
 	if err != nil {
 		return nil, err

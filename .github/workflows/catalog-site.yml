@@ -1,0 +1,82 @@
+name: Catalog site (GitHub Pages)
+
+# 静态应用目录页面、图标或壁纸/站点生成器发生改动时，单独重新构建并发布到 gh-pages 根目录。
+# 不触碰 gh-pages/catalog/ 与 gh-pages/panel/，也不需要签名私钥，因此 UI 优化可以秒级上线。
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "catalog/**"
+      - "internal/catalogtool/site*"
+      - "cmd/catalogctl/**"
+      - "web/public/wallpaper.jpg"
+      - "web/public/favicon.svg"
+      - ".github/workflows/catalog-site.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gh-pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build and publish online catalog site
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build online catalog site
+        run: go run ./cmd/catalogctl site --dir catalog --out dist/site --repo "${{ github.repository }}"
+
+      - name: Checkout gh-pages
+        run: |
+          git fetch origin gh-pages --depth=1 || true
+          if git rev-parse --verify -q origin/gh-pages >/dev/null; then
+            git worktree add pages origin/gh-pages
+            git -C pages checkout -B gh-pages
+          else
+            git worktree add --detach pages
+            git -C pages checkout --orphan gh-pages
+            git -C pages rm -rf . >/dev/null 2>&1 || true
+          fi
+          touch pages/.nojekyll
+
+      - name: Publish site files to gh-pages root
+        run: |
+          rm -rf pages/icons
+          cp -r dist/site/icons pages/icons
+          cp dist/site/index.html dist/site/apps.json dist/site/apps-data.js pages/
+          for asset in wallpaper.jpg favicon.svg; do
+            if [ -f "dist/site/$asset" ]; then
+              cp "dist/site/$asset" "pages/$asset"
+            fi
+          done
+          cd pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Site is already up to date"
+            exit 0
+          fi
+          git commit -m "site: update online catalog UI (${GITHUB_SHA::7})"
+          git push origin gh-pages
+
+      - name: Summary
+        run: |
+          {
+            echo "### 已更新在线应用目录站点"
+            echo
+            echo "- 在线应用目录: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
+          } >> "$GITHUB_STEP_SUMMARY"

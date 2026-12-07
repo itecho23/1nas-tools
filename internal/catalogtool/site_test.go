@@ -31,6 +31,12 @@ func TestBuildSiteGeneratesAllAssets(t *testing.T) {
 	if !strings.Contains(htmlStr, "state.data.appShUrl") || strings.Contains(htmlStr, "appShURL") {
 		t.Fatalf("index.html must reference state.data.appShUrl matching JSON field name")
 	}
+	for _, asset := range []string{"wallpaper.jpg", "favicon.svg"} {
+		info, err := os.Stat(filepath.Join(outDir, asset))
+		if err != nil || info.Size() == 0 {
+			t.Fatalf("expected repo web asset %s to be copied to site outDir: %v", asset, err)
+		}
+	}
 
 	jsonBytes, err := os.ReadFile(filepath.Join(outDir, "apps.json"))
 	if err != nil {

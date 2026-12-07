@@ -1,764 +1,1476 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>1NAS-TOOLS 应用目录（__APP_COUNT__ 款）— 无面板 Docker 一键部署</title>
-  <meta name="description" content="浏览 1NAS-TOOLS 内置 __APP_COUNT__ 款自托管 Docker 应用，按分类、架构和关键词筛选，一键复制无面板单应用 CLI 部署命令。">
+  <title>1NAS-TOOLS App Store — __APP_COUNT__ 款内置 Docker 应用</title>
+  <meta name="description" content="1NAS-TOOLS macOS 风格在线应用目录：浏览全部 __APP_COUNT__ 款签名校验 Docker Compose 应用，按分类与架构筛选，一键复制 Linux / macOS 无面板 CLI 部署命令。">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <style>
+    /* ============================================================
+       1NAS-TOOLS 在线应用目录 — macOS Sequoia App Store 桌面窗口 UI
+       与面板原生视觉体系（theme.css / shell.css / window.css / store.css）保持一致。
+       ============================================================ */
     :root {
-      color-scheme: dark;
-      --bg: #0a0c11;
-      --bg-glow-1: rgba(10, 132, 255, 0.16);
-      --bg-glow-2: rgba(48, 209, 88, 0.10);
-      --surface: rgba(26, 28, 35, 0.72);
-      --surface-hover: rgba(36, 40, 50, 0.84);
-      --surface-solid: #171a22;
-      --surface-inset: rgba(0, 0, 0, 0.28);
-      --hairline: rgba(255, 255, 255, 0.10);
-      --hairline-strong: rgba(255, 255, 255, 0.18);
-      --text: #f4f6fa;
-      --text-2: rgba(244, 246, 250, 0.72);
-      --text-3: rgba(244, 246, 250, 0.48);
-      --blue: #0a84ff;
-      --blue-soft: rgba(10, 132, 255, 0.18);
-      --blue-text: #74bfff;
-      --green: #30d158;
-      --green-soft: rgba(48, 209, 88, 0.16);
-      --green-text: #6ee78e;
-      --amber: #ff9f0a;
-      --amber-soft: rgba(255, 159, 10, 0.16);
-      --amber-text: #ffc261;
-      --red: #ff453a;
-      --red-soft: rgba(255, 69, 58, 0.16);
-      --red-text: #ff857d;
-      --shadow: 0 12px 34px rgba(0, 0, 0, 0.34);
-      --radius-lg: 18px;
-      --radius-md: 12px;
+      --ease-apple: cubic-bezier(0.22, 1, 0.36, 1);
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --dur-micro: 120ms;
+      --dur-fast: 160ms;
+      --dur-base: 220ms;
+      --menubar-h: 30px;
+      --window-radius: 12px;
+      --window-toolbar-h: 52px;
+      --window-sidebar-w: clamp(220px, 19vw, 248px);
       --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", "Noto Sans SC", sans-serif;
+      --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Helvetica Neue", sans-serif;
       --font-mono: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
+    }
+
+    html,
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --desktop-base: #0a0b0d;
+      --desktop-backdrop:
+        linear-gradient(180deg, rgba(4, 7, 12, 0.14) 0%, rgba(4, 7, 12, 0.28) 55%, rgba(3, 6, 10, 0.50) 100%),
+        url("./wallpaper.jpg") center / cover fixed no-repeat,
+        radial-gradient(760px 460px at 18% 8%, rgba(10, 132, 255, 0.34), transparent 72%),
+        radial-gradient(640px 460px at 84% 16%, rgba(48, 209, 88, 0.22), transparent 72%),
+        linear-gradient(145deg, #0d1422 0%, #0a0c12 52%, #111827 100%);
+      --material-thick: rgba(22, 22, 26, 0.72);
+      --material-regular: rgba(30, 30, 36, 0.54);
+      --material-blur: blur(40px) saturate(180%);
+      --hairline: rgba(255, 255, 255, 0.12);
+      --hairline-soft: rgba(255, 255, 255, 0.08);
+      --topbar-text: #f2f4f7;
+      --topbar-muted: rgba(242, 244, 247, 0.62);
+      --topbar-hover: rgba(255, 255, 255, 0.08);
+
+      --window-dim: rgba(0, 0, 0, 0.22);
+      --window-sidebar: rgba(36, 36, 38, 0.74);
+      --window-toolbar-scrolled: rgba(30, 30, 30, 0.86);
+      --window-separator: rgba(0, 0, 0, 0.5);
+      --list-separator: rgba(255, 255, 255, 0.07);
+      --window-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.85), 0 10px 30px rgba(0, 0, 0, 0.36), 0 30px 90px rgba(0, 0, 0, 0.52);
+      --window-highlight: inset 0 0 0 1px rgba(255, 255, 255, 0.11);
+
+      --aw-bg: #1e1e1e;
+      --aw-surface: #2a2a2c;
+      --aw-surface-2: #252528;
+      --aw-border: rgba(255, 255, 255, 0.09);
+      --aw-border-strong: rgba(255, 255, 255, 0.18);
+      --aw-text: #e5e5ea;
+      --aw-text-strong: #f5f5f7;
+      --aw-text-2: #aeaeb2;
+      --aw-text-3: #8e8e93;
+      --aw-text-4: #737378;
+
+      --fill-2: rgba(120, 120, 128, 0.34);
+      --fill-3: rgba(120, 120, 128, 0.24);
+      --fill-4: rgba(120, 120, 128, 0.18);
+      --sidebar-selection: rgba(255, 255, 255, 0.11);
+      --overlay-rgb: 255 255 255;
+      --blue: #0a84ff;
+      --blue-rgb: 10 132 255;
+      --accent-text: #64b5ff;
+      --green: #30d158;
+      --green-rgb: 48 209 88;
+      --success-text: #63e283;
+      --amber: #ff9f0a;
+      --amber-rgb: 255 159 10;
+      --warning-text: #ffb340;
+      --red: #ff453a;
+      --red-rgb: 255 69 58;
+      --danger-text: #ff7a71;
+      --teal: #64d2ff;
+      --violet: #bf5af2;
+      --pink: #ff375f;
+      --indigo: #5e5ce6;
+      --gray: #8e8e93;
+      --seg-thumb: #636366;
+      --modal-bg: #232326;
+      --term-bg: #111318;
     }
 
     html[data-theme="light"] {
       color-scheme: light;
-      --bg: #f3f5f9;
-      --bg-glow-1: rgba(37, 99, 235, 0.10);
-      --bg-glow-2: rgba(16, 185, 129, 0.08);
-      --surface: rgba(255, 255, 255, 0.82);
-      --surface-hover: rgba(255, 255, 255, 0.96);
-      --surface-solid: #ffffff;
-      --surface-inset: rgba(15, 23, 42, 0.05);
-      --hairline: rgba(15, 23, 42, 0.09);
-      --hairline-strong: rgba(15, 23, 42, 0.16);
-      --text: #141820;
-      --text-2: rgba(20, 24, 32, 0.72);
-      --text-3: rgba(20, 24, 32, 0.50);
-      --blue: #2563eb;
-      --blue-soft: rgba(37, 99, 235, 0.11);
-      --blue-text: #1d4ed8;
+      --desktop-base: #e7ebf2;
+      --desktop-backdrop:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(240, 244, 250, 0.30) 55%, rgba(226, 232, 242, 0.52) 100%),
+        url("./wallpaper.jpg") center / cover fixed no-repeat,
+        radial-gradient(760px 460px at 18% 8%, rgba(37, 99, 235, 0.18), transparent 72%),
+        radial-gradient(640px 460px at 84% 16%, rgba(16, 185, 129, 0.14), transparent 72%),
+        linear-gradient(145deg, #e9eef7 0%, #eef1f6 100%);
+      --material-thick: rgba(246, 246, 250, 0.78);
+      --material-regular: rgba(246, 246, 248, 0.64);
+      --material-blur: blur(40px) saturate(180%);
+      --hairline: rgba(15, 23, 42, 0.10);
+      --hairline-soft: rgba(15, 23, 42, 0.07);
+      --topbar-text: #14181d;
+      --topbar-muted: rgba(20, 24, 29, 0.58);
+      --topbar-hover: rgba(15, 23, 42, 0.06);
+
+      --window-dim: rgba(15, 23, 42, 0.10);
+      --window-sidebar: rgba(238, 240, 245, 0.78);
+      --window-toolbar-scrolled: rgba(247, 248, 250, 0.88);
+      --window-separator: rgba(15, 23, 42, 0.10);
+      --list-separator: rgba(15, 23, 42, 0.07);
+      --window-shadow: 0 0 0 0.5px rgba(15, 23, 42, 0.2), 0 10px 30px rgba(15, 23, 42, 0.14), 0 30px 90px rgba(15, 23, 42, 0.18);
+      --window-highlight: inset 0 0 0 1px rgba(255, 255, 255, 0.65);
+
+      --aw-bg: #f7f8fa;
+      --aw-surface: #ffffff;
+      --aw-surface-2: #f1f3f7;
+      --aw-border: #e4e7eb;
+      --aw-border-strong: #c8d0da;
+      --aw-text: #1f2937;
+      --aw-text-strong: #111827;
+      --aw-text-2: #4b5563;
+      --aw-text-3: #6b7280;
+      --aw-text-4: #9ca3af;
+
+      --fill-2: rgba(15, 23, 42, 0.12);
+      --fill-3: rgba(15, 23, 42, 0.075);
+      --fill-4: rgba(15, 23, 42, 0.055);
+      --sidebar-selection: rgba(15, 23, 42, 0.085);
+      --overlay-rgb: 15 23 42;
+      --blue: #007aff;
+      --blue-rgb: 0 122 255;
+      --accent-text: #0066d6;
       --green: #059669;
-      --green-soft: rgba(5, 150, 105, 0.11);
-      --green-text: #047857;
+      --green-rgb: 5 150 105;
+      --success-text: #047857;
       --amber: #d97706;
-      --amber-soft: rgba(217, 119, 6, 0.12);
-      --amber-text: #b45309;
+      --amber-rgb: 217 119 6;
+      --warning-text: #b45309;
       --red: #dc2626;
-      --red-soft: rgba(220, 38, 38, 0.11);
-      --red-text: #b91c1c;
-      --shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
+      --red-rgb: 220 38 38;
+      --danger-text: #b91c1c;
+      --teal: #0284c7;
+      --violet: #7c3aed;
+      --pink: #e11d48;
+      --indigo: #4f46e5;
+      --gray: #6b7280;
+      --seg-thumb: #ffffff;
+      --modal-bg: #ffffff;
+      --term-bg: #14171f;
     }
 
     * { box-sizing: border-box; }
 
-    body {
+    html, body {
       margin: 0;
-      min-height: 100vh;
-      background:
-        radial-gradient(640px 420px at 14% -6%, var(--bg-glow-1), transparent 70%),
-        radial-gradient(560px 380px at 88% 4%, var(--bg-glow-2), transparent 72%),
-        var(--bg);
-      color: var(--text);
+      padding: 0;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    body {
+      background: var(--desktop-backdrop);
+      background-color: var(--desktop-base);
+      color: var(--aw-text);
       font-family: var(--font-sans);
-      font-size: 14px;
-      line-height: 1.5;
+      font-size: 13.5px;
+      line-height: 1.45;
       -webkit-font-smoothing: antialiased;
     }
 
     a { color: inherit; text-decoration: none; }
     button { font: inherit; color: inherit; cursor: pointer; }
 
-    .topbar {
-      position: sticky;
-      top: 0;
-      z-index: 40;
-      border-bottom: 1px solid var(--hairline);
-      background: color-mix(in srgb, var(--surface-solid) 78%, transparent);
-      backdrop-filter: blur(22px) saturate(180%);
-      -webkit-backdrop-filter: blur(22px) saturate(180%);
+    /* ---------- macOS 外壳与压暗层 ---------- */
+
+    .casa-shell {
+      position: relative;
+      display: flex;
+      height: 100vh;
+      height: 100dvh;
+      max-height: 100vh;
+      max-height: 100dvh;
+      flex-direction: column;
+      overflow: hidden;
     }
 
-    .topbar__inner {
+    .casa-shell::before {
+      position: fixed;
+      z-index: 0;
+      inset: 0;
+      background: var(--window-dim);
+      content: "";
+      pointer-events: none;
+    }
+
+    /* ---------- 30px macOS 毛玻璃菜单栏 ---------- */
+
+    .casa-topbar {
+      position: fixed;
+      z-index: 300;
+      top: 0;
+      right: 0;
+      left: 0;
       display: flex;
-      max-width: 1320px;
-      margin: 0 auto;
-      padding: 12px 20px;
+      height: var(--menubar-h);
       align-items: center;
       justify-content: space-between;
-      gap: 14px;
-    }
-
-    .brand {
-      display: flex;
-      align-items: center;
       gap: 10px;
+      border-bottom: 1px solid var(--hairline-soft);
+      background: var(--material-thick);
+      backdrop-filter: var(--material-blur);
+      -webkit-backdrop-filter: var(--material-blur);
+      padding: 0 10px;
+      color: var(--topbar-text);
+      font-size: 13px;
+      line-height: 1;
+      user-select: none;
+    }
+
+    .topbar-left, .topbar-right {
+      display: flex;
       min-width: 0;
+      align-items: center;
+      gap: 2px;
     }
 
-    .brand__logo {
-      display: grid;
-      width: 32px;
-      height: 32px;
+    .casa-brand {
+      display: inline-flex;
+      height: 24px;
       flex: 0 0 auto;
-      place-items: center;
-      border-radius: 9px;
-      background: linear-gradient(145deg, #2596ff, #0a84ff 55%, #0066dc);
-      color: #fff;
-      font-weight: 700;
-      font-size: 14px;
-      letter-spacing: -0.02em;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.28), 0 4px 14px rgba(10,132,255,0.34);
+      align-items: center;
+      gap: 6px;
+      border-radius: 6px;
+      padding: 0 7px;
+      color: var(--topbar-text);
+      transition: background-color var(--dur-fast) var(--ease-out);
     }
 
-    .brand__title {
+    .casa-brand:hover { background: var(--topbar-hover); }
+
+    .casa-brand__mark {
+      display: block;
+      width: 16px;
+      height: 16px;
+      flex: 0 0 auto;
+    }
+
+    .casa-brand__mark svg { display: block; width: 100%; height: 100%; }
+
+    .topbar-app-name {
+      display: inline-flex;
+      height: 24px;
+      align-items: center;
+      border-radius: 6px;
+      padding: 0 7px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .topbar-menu-link {
+      display: inline-flex;
+      height: 24px;
+      align-items: center;
+      gap: 4px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      padding: 0 8px;
+      color: var(--topbar-text);
+      font-size: 12.5px;
+      font-weight: 400;
+      white-space: nowrap;
+      transition: background-color var(--dur-fast) var(--ease-out);
+    }
+
+    .topbar-menu-link:hover { background: var(--topbar-hover); }
+
+    .topbar-icon {
+      display: inline-flex;
+      width: 28px;
+      height: 24px;
+      align-items: center;
+      justify-content: center;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--topbar-text);
+      transition: background-color var(--dur-fast) var(--ease-out);
+    }
+
+    .topbar-icon:hover { background: var(--topbar-hover); }
+
+    .topbar-clock {
+      display: inline-flex;
+      height: 24px;
+      align-items: center;
+      border-radius: 6px;
+      padding: 0 8px;
+      color: var(--topbar-text);
+      font-size: 12.5px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    /* ---------- macOS 应用窗口 ---------- */
+
+    .casa-main {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      min-height: 0;
+      height: 100%;
+      flex: 1 1 auto;
+      flex-direction: column;
+      padding: var(--menubar-h) 0 0;
+    }
+
+    .ac-page {
+      display: flex;
+      min-height: 0;
+      height: 100%;
+      flex: 1 1 auto;
+      align-items: stretch;
+      justify-content: center;
+      overflow: hidden;
+      padding: 14px 24px 20px;
+      transition: padding var(--dur-base) var(--ease-apple);
+    }
+
+    .casa-main.is-zoomed .ac-page { padding: 0; }
+
+    .ac-panel {
+      position: relative;
+      display: grid;
+      width: 100%;
+      max-width: 1320px;
+      min-height: 0;
+      grid-template-columns: var(--window-sidebar-w) minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
+      overflow: hidden;
+      border-radius: var(--window-radius);
+      background: transparent;
+      box-shadow: var(--window-shadow);
+      transition: border-radius var(--dur-base) var(--ease-apple), max-width var(--dur-base) var(--ease-apple);
+    }
+
+    .ac-panel::after {
+      position: absolute;
+      z-index: 10;
+      inset: 0;
+      border-radius: inherit;
+      box-shadow: var(--window-highlight);
+      content: "";
+      pointer-events: none;
+    }
+
+    .casa-main.is-zoomed .ac-panel {
+      max-width: none;
+      border-radius: 0;
+      box-shadow: none;
+    }
+
+    .casa-main.is-zoomed .ac-panel::after { display: none; }
+
+    /* ---------- 左侧全高通透侧栏（macOS Source List） ---------- */
+
+    .window-sidebar {
+      display: flex;
+      min-width: 0;
+      min-height: 0;
+      flex-direction: column;
+      overflow: hidden;
+      border-right: 1px solid var(--window-separator);
+      background: var(--window-sidebar);
+      backdrop-filter: var(--material-blur);
+      -webkit-backdrop-filter: var(--material-blur);
+      color: var(--aw-text);
+    }
+
+    .window-sidebar__top {
+      display: flex;
+      height: var(--window-toolbar-h);
+      flex: 0 0 auto;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 18px 0 20px;
+    }
+
+    /* 红黄绿交通灯 */
+    .window-controls {
       display: flex;
       align-items: center;
       gap: 8px;
-      flex-wrap: wrap;
     }
 
-    .brand__title strong {
-      font-size: 15px;
-      font-weight: 700;
-      letter-spacing: -0.01em;
+    .wc-btn {
+      position: relative;
+      display: grid;
+      width: 12px;
+      height: 12px;
+      place-items: center;
+      border: 0;
+      border-radius: 50%;
+      padding: 0;
+      box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.22);
+      color: rgba(0, 0, 0, 0.62);
     }
 
-    .brand__pill {
-      display: inline-flex;
-      height: 20px;
+    .wc-btn::before {
+      position: absolute;
+      inset: -4px;
+      content: "";
+    }
+
+    .wc-btn--close { background: #ff5f57; }
+    .wc-btn--min { background: #febc2e; }
+    .wc-btn--zoom { background: #28c840; }
+    .wc-btn:active { filter: brightness(0.82); }
+
+    .wc-btn svg {
+      width: 8px;
+      height: 8px;
+      opacity: 0;
+      transition: opacity var(--dur-micro) var(--ease-out);
+    }
+
+    .window-controls:hover .wc-btn svg { opacity: 1; }
+
+    .window-sidebar__body {
+      display: flex;
+      min-height: 0;
+      flex: 1 1 auto;
+      flex-direction: column;
+      overflow-x: hidden;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 2px 10px 12px;
+      scrollbar-width: thin;
+    }
+
+    /* 侧栏搜索框 */
+    .window-search {
+      display: flex;
+      height: 28px;
+      flex: 0 0 auto;
       align-items: center;
+      gap: 6px;
+      border-radius: 7px;
+      background: var(--fill-4);
+      padding: 0 6px 0 8px;
+      color: var(--aw-text-4);
+      cursor: text;
+      transition: box-shadow var(--dur-fast) var(--ease-out);
+    }
+
+    .window-search:focus-within {
+      box-shadow: 0 0 0 3px rgb(var(--blue-rgb) / 0.45);
+    }
+
+    .window-search svg { flex: 0 0 auto; }
+
+    .window-search__input {
+      height: 100%;
+      min-width: 0;
+      flex: 1 1 auto;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      padding: 0;
+      color: var(--aw-text-strong);
+      font: inherit;
+      font-size: 12.5px;
+      appearance: none;
+      -webkit-appearance: none;
+    }
+
+    .window-search__input::placeholder { color: var(--aw-text-4); }
+    .window-search__input::-webkit-search-cancel-button { display: none; }
+
+    .window-search__kbd {
+      flex: 0 0 auto;
       border: 1px solid var(--hairline);
+      border-radius: 4px;
+      padding: 0 4px;
+      color: var(--aw-text-4);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      line-height: 16px;
+    }
+
+    .window-search__clear {
+      display: none;
+      width: 14px;
+      height: 14px;
+      flex: 0 0 auto;
+      place-items: center;
+      border: 0;
       border-radius: 999px;
-      background: var(--surface-inset);
-      padding: 0 8px;
-      color: var(--text-2);
+      background: var(--aw-text-4);
+      padding: 0;
+      color: var(--aw-bg);
+      font-size: 10px;
+      line-height: 1;
+    }
+
+    .window-search.has-value .window-search__clear { display: grid; }
+    .window-search.has-value .window-search__kbd { display: none; }
+
+    .window-sidebar__heading {
+      padding: 13px 8px 4px;
+      color: var(--aw-text-4);
       font-size: 11px;
       font-weight: 600;
+      letter-spacing: 0.01em;
+    }
+
+    .window-sidebar__list {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      margin-top: 8px;
+    }
+
+    .window-sidebar__list--cats { margin-top: 0; }
+
+    .set-nav__item {
+      display: flex;
+      width: 100%;
+      min-width: 0;
+      min-height: 28px;
+      align-items: center;
+      gap: 7px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      padding: 0 8px;
+      color: var(--aw-text);
+      font-size: 13px;
+      font-weight: 400;
+      line-height: 1.25;
+      text-align: left;
+      transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+    }
+
+    .set-nav__item:hover { background: rgb(var(--overlay-rgb) / 0.05); }
+
+    .set-nav__item.is-active {
+      background: var(--sidebar-selection);
+      color: var(--aw-text-strong);
+      font-weight: 500;
+    }
+
+    .nav-glyph {
+      display: inline-flex;
+      width: 16px;
+      height: 16px;
+      flex: 0 0 auto;
+      align-items: center;
+      justify-content: center;
+      color: var(--blue);
+    }
+
+    .nav-glyph.is-green { color: var(--green); }
+    .nav-glyph.is-teal { color: var(--teal); }
+    .nav-glyph.is-amber { color: var(--amber); }
+    .nav-glyph.is-violet { color: var(--violet); }
+    .nav-glyph.is-pink { color: var(--pink); }
+    .nav-glyph.is-indigo { color: var(--indigo); }
+    .nav-glyph.is-red { color: var(--red); }
+
+    .set-nav__label {
+      min-width: 0;
+      flex: 1 1 auto;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .set-nav__count {
+      flex: 0 0 auto;
+      color: var(--aw-text-3);
+      font-size: 12px;
       font-variant-numeric: tabular-nums;
     }
 
-    .topbar__nav {
+    .set-nav__item.is-active .set-nav__count { color: var(--aw-text-2); }
+
+    .window-sidebar__foot {
       display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-shrink: 0;
+      flex-direction: column;
+      gap: 3px;
+      margin-top: auto;
+      padding: 14px 8px 0;
+      color: var(--aw-text-4);
+      font-size: 11px;
+      line-height: 1.45;
     }
 
-    .nav-btn {
+    .window-sidebar__status {
       display: inline-flex;
-      height: 32px;
       align-items: center;
       gap: 6px;
-      border: 1px solid var(--hairline);
-      border-radius: 10px;
-      background: var(--surface);
-      padding: 0 11px;
-      color: var(--text-2);
-      font-size: 12.5px;
-      font-weight: 500;
-      transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+      color: var(--aw-text-3);
     }
 
-    .nav-btn:hover {
-      border-color: var(--hairline-strong);
-      background: var(--surface-hover);
-      color: var(--text);
+    .window-sidebar__status > i {
+      width: 6px;
+      height: 6px;
+      flex: 0 0 auto;
+      border-radius: 999px;
+      background: var(--green);
+      box-shadow: 0 0 6px rgb(var(--green-rgb) / 0.65);
     }
 
-    .container {
-      max-width: 1320px;
-      margin: 0 auto;
-      padding: 26px 20px 56px;
-    }
+    /* ---------- 右侧内容区：52px 工具栏 + 滚动画布 ---------- */
 
-    .hero {
+    .window-content {
       display: flex;
+      min-width: 0;
+      min-height: 0;
       flex-direction: column;
-      gap: 14px;
-      margin-bottom: 22px;
+      overflow: hidden;
+      background: var(--aw-bg);
     }
 
-    .hero h1 {
-      margin: 0;
-      font-size: clamp(22px, 3vw, 30px);
-      font-weight: 700;
-      letter-spacing: -0.02em;
-      line-height: 1.25;
-    }
-
-    .hero p {
-      margin: 0;
-      max-width: 780px;
-      color: var(--text-2);
-      font-size: 14px;
-    }
-
-    .hero code {
-      border: 1px solid var(--hairline);
-      border-radius: 6px;
-      background: var(--surface-inset);
-      padding: 1px 6px;
-      font-family: var(--font-mono);
-      font-size: 12.5px;
-      color: var(--blue-text);
-    }
-
-    .controls {
+    .window-toolbar {
+      position: relative;
+      z-index: 6;
       display: flex;
-      flex-direction: column;
+      height: var(--window-toolbar-h);
+      flex: 0 0 auto;
+      align-items: center;
+      justify-content: space-between;
       gap: 12px;
-      margin-bottom: 20px;
-      border: 1px solid var(--hairline);
-      border-radius: var(--radius-lg);
-      background: var(--surface);
-      box-shadow: var(--shadow);
-      padding: 14px 16px;
+      border-bottom: 1px solid transparent;
+      background: transparent;
+      padding: 0 24px;
+      transition: background-color var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out);
+    }
+
+    .window-toolbar.is-scrolled {
+      border-bottom-color: var(--list-separator);
+      background: var(--window-toolbar-scrolled);
       backdrop-filter: blur(22px) saturate(160%);
       -webkit-backdrop-filter: blur(22px) saturate(160%);
     }
 
-    .search-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .search-box {
-      position: relative;
-      display: flex;
-      flex: 1 1 320px;
-      align-items: center;
-      border: 1px solid var(--hairline);
-      border-radius: 12px;
-      background: var(--surface-inset);
-      padding: 0 12px;
-      height: 40px;
-      transition: border-color 150ms ease, box-shadow 150ms ease;
-    }
-
-    .search-box:focus-within {
-      border-color: var(--blue);
-      box-shadow: 0 0 0 3px var(--blue-soft);
-    }
-
-    .search-box svg {
-      flex: 0 0 auto;
-      color: var(--text-3);
-      margin-right: 8px;
-    }
-
-    .search-box input {
-      width: 100%;
-      border: 0;
-      outline: 0;
-      background: transparent;
-      color: var(--text);
-      font: inherit;
-      font-size: 13.5px;
-    }
-
-    .search-box input::placeholder {
-      color: var(--text-3);
-    }
-
-    .search-box kbd {
-      flex: 0 0 auto;
-      border: 1px solid var(--hairline);
-      border-radius: 5px;
-      padding: 1px 6px;
-      color: var(--text-3);
-      font-family: var(--font-mono);
-      font-size: 11px;
-    }
-
-    .arch-group {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      border: 1px solid var(--hairline);
-      border-radius: 11px;
-      background: var(--surface-inset);
-      padding: 3px;
-    }
-
-    .seg-btn {
-      height: 32px;
-      border: 0;
-      border-radius: 8px;
-      background: transparent;
-      padding: 0 10px;
-      color: var(--text-2);
-      font-size: 12px;
+    .ac-toolbar__title {
+      overflow: hidden;
+      color: var(--aw-text-strong);
+      font-family: var(--font-display);
+      font-size: 15px;
       font-weight: 600;
-      transition: background 140ms ease, color 140ms ease;
+      letter-spacing: -0.01em;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      opacity: 0;
+      transform: translateY(3px);
+      transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-apple);
     }
 
-    .seg-btn:hover { color: var(--text); }
-    .seg-btn.is-active {
-      background: var(--blue);
-      color: #fff;
+    .ac-toolbar__title.is-visible {
+      opacity: 1;
+      transform: none;
     }
 
-    .toggle-chip {
-      display: inline-flex;
-      height: 38px;
-      align-items: center;
-      gap: 6px;
-      border: 1px solid var(--hairline);
-      border-radius: 11px;
-      background: var(--surface-inset);
-      padding: 0 11px;
-      color: var(--text-2);
-      font-size: 12px;
-      font-weight: 500;
-      user-select: none;
-    }
-
-    .toggle-chip input {
-      accent-color: var(--blue);
-      margin: 0;
-    }
-
-    .cat-bar {
+    .window-toolbar__right {
       display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-
-    .cat-pill {
-      display: inline-flex;
-      height: 30px;
+      flex: 0 0 auto;
       align-items: center;
-      gap: 5px;
-      border: 1px solid var(--hairline);
-      border-radius: 999px;
-      background: transparent;
-      padding: 0 11px;
-      color: var(--text-2);
+      gap: 8px;
+    }
+
+    /* macOS Pop-up Button */
+    .ac-popup {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .ac-popup__select {
+      height: 28px;
+      appearance: none;
+      -webkit-appearance: none;
+      border: 0;
+      border-radius: 6px;
+      background: var(--fill-3);
+      padding: 0 26px 0 10px;
+      color: var(--aw-text-strong);
+      font: inherit;
       font-size: 12.5px;
-      font-weight: 500;
-      transition: all 140ms ease;
+      font-weight: 400;
+      cursor: pointer;
+      transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
     }
 
-    .cat-pill:hover {
-      border-color: var(--hairline-strong);
-      color: var(--text);
+    .ac-popup__select:hover { background: var(--fill-2); }
+    .ac-popup__select option { background: var(--aw-surface); color: var(--aw-text-strong); }
+    .ac-popup.is-filtered .ac-popup__select { color: var(--accent-text); font-weight: 500; }
+
+    .ac-popup__glyph {
+      position: absolute;
+      top: 50%;
+      right: 7px;
+      color: var(--aw-text-2);
+      pointer-events: none;
+      transform: translateY(-50%);
     }
 
-    .cat-pill.is-active {
-      border-color: transparent;
-      background: var(--blue);
-      color: #fff;
+    /* macOS Segmented Control */
+    .fm-seg {
+      display: inline-flex;
+      height: 28px;
+      align-items: center;
+      border-radius: 7px;
+      background: var(--fill-4);
+      padding: 2px;
+      gap: 1px;
     }
 
-    .cat-pill span {
-      opacity: 0.72;
-      font-size: 11px;
+    .fm-seg__btn {
+      display: inline-flex;
+      width: 28px;
+      height: 24px;
+      align-items: center;
+      justify-content: center;
+      border: 0;
+      border-radius: 5px;
+      background: transparent;
+      color: var(--aw-text-2);
+      transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+    }
+
+    .fm-seg__btn:hover { color: var(--aw-text-strong); }
+    .fm-seg__btn.is-active {
+      background: var(--seg-thumb);
+      color: var(--aw-text-strong);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+    }
+
+    /* 移动端顶栏与范围条（桌面隐藏） */
+    .mobile-bar, .mobile-scopes { display: none; }
+
+    /* ---------- 滚动画布 ---------- */
+
+    .ac-scroll {
+      position: relative;
+      min-height: 0;
+      flex: 1 1 auto;
+      overflow-x: hidden;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      padding: 0 24px 36px;
+      scrollbar-gutter: stable;
+      scrollbar-width: thin;
+    }
+
+    .ac-hero {
+      display: flex;
+      min-width: 0;
+      flex-direction: column;
+      gap: 4px;
+      padding: 4px 0 18px;
+    }
+
+    .ac-hero__title {
+      margin: 0;
+      overflow: hidden;
+      color: var(--aw-text-strong);
+      font-family: var(--font-display);
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .ac-hero__subtitle {
+      color: var(--aw-text-3);
+      font-size: 13px;
       font-variant-numeric: tabular-nums;
     }
 
-    .status-bar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 14px;
-      color: var(--text-3);
-      font-size: 12.5px;
+    .ac-hero__subtitle code {
+      border-radius: 5px;
+      background: var(--fill-4);
+      padding: 1px 5px;
+      color: var(--accent-text);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
     }
 
-    .status-bar strong { color: var(--text); }
+    /* ---------- Apple App Store 精选编辑卡（模糊图标底图） ---------- */
 
-    .grid {
+    .ac-featured-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(292px, 1fr));
-      gap: 14px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
     }
 
-    .card {
+    .ac-feature {
+      position: relative;
+      isolation: isolate;
       display: flex;
+      height: 214px;
+      min-width: 0;
       flex-direction: column;
-      gap: 10px;
-      border: 1px solid var(--hairline);
-      border-radius: var(--radius-lg);
-      background: var(--surface);
-      padding: 15px;
-      transition: transform 160ms ease, border-color 160ms ease, background 160ms ease, box-shadow 160ms ease;
+      justify-content: space-between;
+      gap: 12px;
+      overflow: hidden;
+      border: 0;
+      border-radius: 12px;
+      background: #2c2c2e;
+      padding: 18px 18px 16px;
+      color: #fff;
+      text-align: left;
+      box-shadow: 0 1px 2px rgb(0 0 0 / 0.28), 0 10px 28px -14px rgb(0 0 0 / 0.7);
+      transition: transform var(--dur-base) var(--ease-apple), box-shadow var(--dur-base) var(--ease-out);
     }
 
-    .card:hover {
-      border-color: var(--hairline-strong);
-      background: var(--surface-hover);
-      box-shadow: var(--shadow);
+    .ac-feature::before {
+      position: absolute;
+      z-index: -1;
+      inset: 0;
+      background: linear-gradient(
+        180deg,
+        rgb(0 0 0 / 0.50) 0%,
+        rgb(0 0 0 / 0.40) 22%,
+        rgb(0 0 0 / 0.28) 48%,
+        rgb(0 0 0 / 0.42) 74%,
+        rgb(0 0 0 / 0.68) 100%
+      );
+      content: "";
+      pointer-events: none;
+    }
+
+    .ac-feature::after {
+      position: absolute;
+      z-index: 1;
+      inset: 0;
+      border-radius: inherit;
+      box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.10);
+      content: "";
+      pointer-events: none;
+    }
+
+    .ac-feature__art {
+      position: absolute;
+      z-index: -2;
+      right: -40px;
+      bottom: -195px;
+      left: -40px;
+      display: grid;
+      height: 410px;
+      place-items: center;
+      filter: blur(46px) saturate(1.65) brightness(0.9);
+      pointer-events: none;
+    }
+
+    .ac-feature__art img { width: 220px; height: 220px; object-fit: contain; }
+
+    .ac-feature:hover {
+      box-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 16px 36px -14px rgb(0 0 0 / 0.78);
       transform: translateY(-2px);
     }
 
-    .card__head {
+    .ac-feature:active { transform: scale(0.99); }
+
+    .ac-feature__copy {
       display: flex;
-      align-items: center;
-      gap: 11px;
       min-width: 0;
+      flex-direction: column;
+      gap: 3px;
     }
 
-    .card__icon {
+    .ac-feature__eyebrow {
+      color: rgb(255 255 255 / 0.72);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .ac-feature__name {
+      overflow: hidden;
+      font-family: var(--font-display);
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .ac-feature__desc {
+      display: -webkit-box;
+      overflow: hidden;
+      margin-top: 2px;
+      color: rgb(255 255 255 / 0.86);
+      font-size: 12.5px;
+      line-height: 1.45;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+    }
+
+    .ac-feature__lockup {
+      display: flex;
+      min-width: 0;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .ac-feature__icon {
       display: grid;
-      width: 44px;
-      height: 44px;
+      width: 40px;
+      height: 40px;
       flex: 0 0 auto;
       place-items: center;
-      border: 1px solid var(--hairline);
-      border-radius: 12px;
-      background: var(--surface-inset);
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.14);
       padding: 6px;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
     }
 
-    .card__icon img {
+    .ac-feature__icon img {
       width: 100%;
       height: 100%;
       object-fit: contain;
+      filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.3));
     }
 
-    .card__title-col {
+    .ac-feature__lockup-copy {
+      display: flex;
       min-width: 0;
       flex: 1 1 auto;
+      flex-direction: column;
+      gap: 1px;
     }
 
-    .card__name-row {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      min-width: 0;
-    }
-
-    .card__name {
+    .ac-feature__lockup-copy strong {
       overflow: hidden;
-      font-size: 14.5px;
-      font-weight: 650;
+      font-size: 13px;
+      font-weight: 600;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
 
-    .card__id-row {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      margin-top: 2px;
-    }
-
-    .cli-id {
-      display: inline-flex;
-      align-items: center;
-      border: 1px solid var(--hairline);
-      border-radius: 6px;
-      background: var(--surface-inset);
-      padding: 0 6px;
-      color: var(--blue-text);
-      font-family: var(--font-mono);
-      font-size: 11.5px;
-      line-height: 18px;
-    }
-
-    .card__ver {
+    .ac-feature__lockup-copy span {
       overflow: hidden;
-      color: var(--text-3);
+      color: rgb(255 255 255 / 0.78);
       font-family: var(--font-mono);
       font-size: 11px;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
 
-    .card__desc {
+    .ac-feature__pill {
+      display: inline-flex;
+      height: 26px;
+      flex: 0 0 auto;
+      align-items: center;
+      justify-content: center;
+      border: 0;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.22);
+      padding: 0 13px;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      transition: background-color var(--dur-fast) var(--ease-out);
+    }
+
+    .ac-feature__pill:hover { background: rgba(255, 255, 255, 0.34); }
+    .ac-feature__pill.is-copied {
+      background: rgb(var(--green-rgb) / 0.42);
+      color: #fff;
+    }
+
+    /* ---------- 分组头 ---------- */
+
+    .ac-section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      border-top: 1px solid var(--list-separator);
+      margin-top: 26px;
+      padding: 16px 0 6px;
+    }
+
+    .ac-section-head h3 {
       margin: 0;
-      color: var(--text-2);
+      color: var(--aw-text-strong);
+      font-family: var(--font-display);
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+    }
+
+    .ac-section-head span {
+      flex: 0 0 auto;
+      color: var(--aw-text-3);
       font-size: 12.5px;
-      line-height: 1.5;
-      display: -webkit-box;
-      -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical;
-      overflow: hidden;
-      min-height: 37px;
-    }
-
-    .card__meta {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 5px;
-      margin-top: auto;
-    }
-
-    .chip {
-      display: inline-flex;
-      height: 20px;
-      align-items: center;
-      border: 1px solid var(--hairline);
-      border-radius: 6px;
-      background: var(--surface-inset);
-      padding: 0 6px;
-      color: var(--text-2);
-      font-size: 11px;
       font-variant-numeric: tabular-nums;
     }
 
-    .chip--cat { color: var(--text-2); }
-    .chip--port { font-family: var(--font-mono); color: var(--green-text); border-color: color-mix(in srgb, var(--green) 28%, transparent); background: var(--green-soft); }
-    .chip--risk { color: var(--amber-text); border-color: color-mix(in srgb, var(--amber) 32%, transparent); background: var(--amber-soft); font-weight: 600; }
+    /* ---------- App Store 排行行网格 / 列表 ---------- */
 
-    .card__actions {
-      display: flex;
-      gap: 7px;
-      padding-top: 6px;
-      border-top: 1px solid var(--hairline);
+    .ac-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(308px, 1fr));
+      column-gap: 12px;
+      margin: 0 -10px;
     }
 
-    .btn {
+    .ac-grid--list { grid-template-columns: minmax(0, 1fr); }
+
+    .ac-item {
+      position: relative;
+      display: flex;
+      min-width: 0;
+      align-items: center;
+      gap: 12px;
+      border-radius: 10px;
+      padding: 12px 10px;
+      cursor: pointer;
+      transition: background-color var(--dur-fast) var(--ease-out);
+    }
+
+    .ac-item::after {
+      position: absolute;
+      right: 10px;
+      bottom: 0;
+      left: 78px;
+      height: 1px;
+      background: var(--list-separator);
+      content: "";
+      pointer-events: none;
+      transition: opacity var(--dur-fast) var(--ease-out);
+    }
+
+    .ac-item:hover { background: rgb(var(--overlay-rgb) / 0.045); }
+    .ac-item:hover::after { opacity: 0; }
+    .ac-item:active { background: rgb(var(--overlay-rgb) / 0.075); }
+
+    .ac-item__icon {
+      display: grid;
+      width: 56px;
+      height: 56px;
+      flex: 0 0 auto;
+      place-items: center;
+      border: 1px solid var(--aw-border);
+      border-radius: 13px;
+      background: var(--aw-surface);
+      padding: 9px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+    }
+
+    .ac-item__icon img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.24));
+    }
+
+    .ac-item__main {
+      display: flex;
+      min-width: 0;
+      flex: 1 1 auto;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .ac-item__title {
+      display: flex;
+      min-width: 0;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .ac-item__name {
+      overflow: hidden;
+      color: var(--aw-text-strong);
+      font-size: 13.5px;
+      font-weight: 600;
+      letter-spacing: -0.005em;
+      line-height: 1.3;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .ac-badge {
       display: inline-flex;
-      height: 31px;
+      height: 17px;
+      flex: 0 0 auto;
+      align-items: center;
+      border-radius: 5px;
+      background: var(--fill-4);
+      padding: 0 5px;
+      color: var(--aw-text-2);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    .ac-item__desc {
+      overflow: hidden;
+      color: var(--aw-text-2);
+      font-size: 12px;
+      line-height: 1.4;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .ac-grid--list .ac-item__desc {
+      display: -webkit-box;
+      white-space: normal;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+    }
+
+    .ac-item__meta {
+      overflow: hidden;
+      color: var(--aw-text-3);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.35;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .ac-item__action {
+      display: flex;
+      flex: 0 0 auto;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+    }
+
+    /* App Store 标志性「获取」圆胶囊按钮 */
+    .ac-install {
+      display: inline-flex;
+      height: 28px;
+      min-width: 64px;
       align-items: center;
       justify-content: center;
-      gap: 5px;
-      border: 1px solid var(--hairline);
-      border-radius: 9px;
-      background: var(--surface-inset);
-      padding: 0 10px;
-      font-size: 12px;
-      font-weight: 600;
-      transition: background 140ms ease, border-color 140ms ease, transform 100ms ease;
+      border: 0;
+      border-radius: 999px;
+      background: var(--fill-3);
+      padding: 0 13px;
+      color: var(--accent-text);
+      font-size: 12.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-micro) var(--ease-apple);
     }
 
-    .btn:active { transform: scale(0.97); }
-    .btn--copy { flex: 1 1 auto; color: var(--blue-text); border-color: color-mix(in srgb, var(--blue) 30%, transparent); background: var(--blue-soft); }
-    .btn--copy:hover { background: color-mix(in srgb, var(--blue) 26%, transparent); }
-    .btn--detail { flex: 0 0 auto; color: var(--text-2); }
-    .btn--detail:hover { border-color: var(--hairline-strong); color: var(--text); }
-    .btn--primary { border-color: transparent; background: var(--blue); color: #fff; }
-    .btn--primary:hover { filter: brightness(1.08); }
+    .ac-install:hover {
+      background: var(--blue);
+      color: #fff;
+    }
 
-    .empty {
-      border: 1px dashed var(--hairline-strong);
-      border-radius: var(--radius-lg);
-      padding: 46px 20px;
+    .ac-install:active { transform: scale(0.95); }
+
+    .ac-install.is-copied {
+      background: rgb(var(--green-rgb) / 0.22);
+      color: var(--success-text);
+    }
+
+    .ac-item__warn {
+      color: var(--warning-text);
+      font-size: 10.5px;
+      font-weight: 500;
+      line-height: 1.2;
+    }
+
+    .ac-empty {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding: 54px 20px;
       text-align: center;
-      color: var(--text-2);
+      color: var(--aw-text-3);
     }
 
-    /* Modal */
-    .modal-backdrop {
+    .ac-empty strong { color: var(--aw-text-strong); font-size: 15px; }
+
+    .ac-empty__btn {
+      margin-top: 6px;
+      height: 30px;
+      border: 0;
+      border-radius: 999px;
+      background: var(--fill-3);
+      padding: 0 14px;
+      color: var(--accent-text);
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+
+    .ac-empty__btn:hover { background: var(--blue); color: #fff; }
+
+    /* ---------- macOS Sheet 详情与 CLI 命令生成器 ---------- */
+
+    .sheet-backdrop {
       position: fixed;
       inset: 0;
-      z-index: 80;
+      z-index: 400;
       display: none;
       align-items: center;
       justify-content: center;
-      background: rgba(0, 0, 0, 0.56);
-      padding: 18px;
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
+      background: rgba(0, 0, 0, 0.48);
+      padding: 20px;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
     }
 
-    .modal-backdrop.is-open { display: flex; }
+    .sheet-backdrop.is-open { display: flex; }
 
-    .modal {
+    .sheet {
       display: flex;
-      width: min(680px, 100%);
-      max-height: min(88vh, 820px);
+      width: min(670px, 100%);
+      max-height: min(86vh, 780px);
       flex-direction: column;
       overflow: hidden;
-      border: 1px solid var(--hairline-strong);
-      border-radius: 20px;
-      background: var(--surface-solid);
-      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.45);
+      border: 1px solid var(--aw-border-strong);
+      border-radius: 16px;
+      background: var(--modal-bg);
+      box-shadow: var(--window-highlight), 0 28px 90px rgba(0, 0, 0, 0.56);
     }
 
-    .modal__head {
+    .sheet__head {
       display: flex;
       align-items: flex-start;
       justify-content: space-between;
       gap: 14px;
-      border-bottom: 1px solid var(--hairline);
+      border-bottom: 1px solid var(--list-separator);
       padding: 18px 20px 15px;
     }
 
-    .modal__title-wrap {
+    .sheet__app {
       display: flex;
       align-items: center;
-      gap: 13px;
+      gap: 14px;
       min-width: 0;
     }
 
-    .modal__icon {
-      width: 52px;
-      height: 52px;
-      flex: 0 0 auto;
+    .sheet__icon {
       display: grid;
+      width: 60px;
+      height: 60px;
+      flex: 0 0 auto;
       place-items: center;
-      border: 1px solid var(--hairline);
+      border: 1px solid var(--aw-border);
       border-radius: 14px;
-      background: var(--surface-inset);
-      padding: 7px;
+      background: var(--aw-surface);
+      padding: 9px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
     }
 
-    .modal__icon img { width: 100%; height: 100%; object-fit: contain; }
+    .sheet__icon img { width: 100%; height: 100%; object-fit: contain; }
 
-    .modal__head h2 {
+    .sheet__title {
       margin: 0;
-      font-size: 18px;
+      color: var(--aw-text-strong);
+      font-family: var(--font-display);
+      font-size: 19px;
       font-weight: 700;
+      letter-spacing: -0.015em;
       line-height: 1.25;
     }
 
-    .modal__sub {
+    .sheet__sub {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: 6px;
       margin-top: 5px;
-      color: var(--text-3);
+      color: var(--aw-text-3);
       font-size: 12px;
     }
 
-    .modal__sub a { color: var(--blue-text); text-decoration: underline; text-underline-offset: 2px; }
+    .sheet__sub a { color: var(--accent-text); }
+    .sheet__sub a:hover { text-decoration: underline; }
 
-    .modal__close {
-      width: 30px;
-      height: 30px;
-      flex: 0 0 auto;
+    .sheet__close {
       display: grid;
+      width: 28px;
+      height: 28px;
+      flex: 0 0 auto;
       place-items: center;
-      border: 1px solid var(--hairline);
-      border-radius: 9px;
-      background: var(--surface-inset);
-      color: var(--text-2);
+      border: 0;
+      border-radius: 999px;
+      background: var(--fill-4);
+      color: var(--aw-text-2);
       font-size: 16px;
+      transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
     }
 
-    .modal__close:hover { color: var(--text); border-color: var(--hairline-strong); }
+    .sheet__close:hover { background: var(--fill-2); color: var(--aw-text-strong); }
 
-    .modal__body {
-      overflow-y: auto;
-      padding: 16px 20px 20px;
+    .sheet__body {
       display: flex;
       flex-direction: column;
       gap: 16px;
+      overflow-y: auto;
+      padding: 16px 20px 22px;
+      scrollbar-width: thin;
     }
 
-    .modal__desc {
+    .sheet__desc {
       margin: 0;
-      color: var(--text-2);
-      font-size: 13.5px;
+      color: var(--aw-text-2);
+      font-size: 13px;
       line-height: 1.55;
     }
 
-    .builder {
-      border: 1px solid var(--hairline);
-      border-radius: 14px;
-      background: var(--surface-inset);
-      padding: 13px 14px;
+    .risk-callout {
+      border: 1px solid rgb(var(--amber-rgb) / 0.34);
+      border-radius: 10px;
+      background: rgb(var(--amber-rgb) / 0.12);
+      padding: 10px 12px;
+      color: var(--warning-text);
+      font-size: 12px;
+    }
+
+    .risk-callout strong { display: block; margin-bottom: 4px; font-size: 12.5px; }
+    .risk-callout ul { margin: 0; padding-left: 18px; }
+    .risk-callout code { font-family: var(--font-mono); font-size: 11.5px; }
+
+    /* CLI 终端命令构建器 */
+    .cli-card {
       display: flex;
       flex-direction: column;
       gap: 10px;
+      border: 1px solid var(--aw-border);
+      border-radius: 12px;
+      background: var(--aw-surface-2);
+      padding: 13px 14px;
     }
 
-    .builder__tabs {
+    .cli-seg {
       display: flex;
       flex-wrap: wrap;
-      gap: 6px;
+      gap: 3px;
+      border-radius: 8px;
+      background: var(--fill-4);
+      padding: 3px;
     }
 
-    .builder__tab {
-      height: 28px;
-      border: 1px solid var(--hairline);
-      border-radius: 8px;
+    .cli-seg__btn {
+      flex: 1 1 auto;
+      height: 27px;
+      border: 0;
+      border-radius: 6px;
       background: transparent;
       padding: 0 10px;
-      color: var(--text-2);
+      color: var(--aw-text-2);
       font-size: 12px;
+      font-weight: 500;
+      transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+    }
+
+    .cli-seg__btn.is-active {
+      background: var(--blue);
+      color: #fff;
       font-weight: 600;
     }
 
-    .builder__tab.is-active {
-      border-color: transparent;
-      background: var(--blue);
-      color: #fff;
-    }
-
-    .builder__fields {
+    .cli-fields {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
       gap: 8px;
     }
 
-    .field {
+    .cli-field {
       display: flex;
       flex-direction: column;
       gap: 4px;
     }
 
-    .field label {
-      color: var(--text-3);
+    .cli-field label {
+      color: var(--aw-text-3);
       font-size: 11px;
       font-weight: 600;
     }
 
-    .field input {
-      height: 32px;
-      border: 1px solid var(--hairline);
-      border-radius: 8px;
-      background: var(--surface-solid);
+    .cli-field input {
+      height: 30px;
+      border: 1px solid var(--aw-border);
+      border-radius: 7px;
+      background: var(--aw-surface);
       padding: 0 9px;
-      color: var(--text);
+      color: var(--aw-text-strong);
       font-family: var(--font-mono);
       font-size: 12px;
       outline: 0;
     }
 
-    .field input:focus { border-color: var(--blue); }
+    .cli-field input:focus {
+      border-color: var(--blue);
+      box-shadow: 0 0 0 3px rgb(var(--blue-rgb) / 0.28);
+    }
 
-    .builder__checks {
+    .cli-checks {
       display: flex;
       flex-wrap: wrap;
-      gap: 12px;
-      color: var(--text-2);
+      gap: 14px;
+      color: var(--aw-text-2);
       font-size: 12px;
     }
 
-    .builder__checks label {
+    .cli-checks label {
       display: inline-flex;
       align-items: center;
       gap: 5px;
       cursor: pointer;
     }
 
-    .builder__checks input { accent-color: var(--blue); margin: 0; }
+    .cli-checks input { accent-color: var(--blue); margin: 0; }
 
-    .cmd-box {
-      position: relative;
-      border: 1px solid var(--hairline);
+    /* macOS 终端窗风格命令框 */
+    .terminal-box {
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.10);
       border-radius: 10px;
-      background: #0d1017;
-      color: #e6edf7;
+      background: var(--term-bg);
+    }
+
+    .terminal-box__bar {
+      display: flex;
+      height: 26px;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      background: rgba(255, 255, 255, 0.035);
+      padding: 0 10px;
+      color: rgba(255, 255, 255, 0.45);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+    }
+
+    .terminal-dots {
+      display: inline-flex;
+      gap: 5px;
+    }
+
+    .terminal-dots i {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.18);
+    }
+
+    .terminal-dots i:nth-child(1) { background: #ff5f57; }
+    .terminal-dots i:nth-child(2) { background: #febc2e; }
+    .terminal-dots i:nth-child(3) { background: #28c840; }
+
+    .terminal-box__code {
       padding: 11px 12px;
+      color: #e8eef8;
       font-family: var(--font-mono);
       font-size: 12px;
       line-height: 1.55;
@@ -766,47 +1478,51 @@
       white-space: pre-wrap;
     }
 
-    .builder__foot {
+    .cli-foot {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      flex-wrap: wrap;
     }
 
-    .builder__hint {
-      color: var(--text-3);
+    .cli-hint { color: var(--aw-text-3); font-size: 11.5px; }
+
+    .mac-primary-btn {
+      display: inline-flex;
+      height: 30px;
+      align-items: center;
+      gap: 6px;
+      border: 0;
+      border-radius: 7px;
+      background: var(--blue);
+      padding: 0 14px;
+      color: #fff;
+      font-size: 12.5px;
+      font-weight: 600;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+      transition: filter var(--dur-fast) var(--ease-out), transform var(--dur-micro) var(--ease-apple);
+    }
+
+    .mac-primary-btn:hover { filter: brightness(1.08); }
+    .mac-primary-btn:active { transform: scale(0.97); }
+
+    /* macOS 分组参数表 */
+    .spec-group h3 {
+      margin: 0 0 6px 4px;
+      color: var(--aw-text-3);
       font-size: 11.5px;
-    }
-
-    .risk-box {
-      border: 1px solid color-mix(in srgb, var(--amber) 34%, transparent);
-      border-radius: 12px;
-      background: var(--amber-soft);
-      padding: 10px 12px;
-      color: var(--amber-text);
-      font-size: 12.5px;
-    }
-
-    .risk-box strong { display: block; margin-bottom: 4px; }
-    .risk-box ul { margin: 0; padding-left: 18px; }
-
-    .spec-section h3 {
-      margin: 0 0 8px;
-      color: var(--text-2);
-      font-size: 12.5px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.03em;
+      font-weight: 600;
     }
 
     .spec-list {
       margin: 0;
       padding: 0;
       list-style: none;
-      border: 1px solid var(--hairline);
-      border-radius: 12px;
       overflow: hidden;
+      border: 1px solid var(--aw-border);
+      border-radius: 10px;
+      background: var(--aw-surface);
     }
 
     .spec-list li {
@@ -815,41 +1531,51 @@
       align-items: baseline;
       justify-content: space-between;
       gap: 8px;
-      padding: 8px 11px;
+      padding: 8px 12px;
       font-size: 12px;
-      border-top: 1px solid var(--hairline);
+      border-top: 1px solid var(--list-separator);
     }
 
     .spec-list li:first-child { border-top: 0; }
-    .spec-list code { font-family: var(--font-mono); font-size: 11.5px; color: var(--blue-text); }
-    .spec-muted { color: var(--text-3); font-size: 11.5px; }
-    .spec-tag {
+    .spec-list code { font-family: var(--font-mono); font-size: 11.5px; color: var(--accent-text); }
+    .spec-muted { color: var(--aw-text-3); font-size: 11.5px; }
+
+    .spec-pill {
+      display: inline-flex;
+      align-items: center;
       border-radius: 5px;
       padding: 1px 5px;
       font-size: 10.5px;
       font-weight: 600;
-      background: var(--green-soft);
-      color: var(--green-text);
+      background: rgb(var(--green-rgb) / 0.16);
+      color: var(--success-text);
     }
-    .spec-tag--req { background: var(--red-soft); color: var(--red-text); }
 
+    .spec-pill--req {
+      background: rgb(var(--red-rgb) / 0.16);
+      color: var(--danger-text);
+    }
+
+    /* Toast */
     .toast {
       position: fixed;
       bottom: 22px;
       left: 50%;
-      z-index: 120;
-      transform: translate(-50%, 12px);
+      z-index: 500;
+      transform: translate(-50%, 10px);
       opacity: 0;
       pointer-events: none;
-      border: 1px solid var(--hairline-strong);
+      border: 1px solid var(--hairline);
       border-radius: 999px;
-      background: var(--surface-solid);
-      box-shadow: var(--shadow);
+      background: var(--material-thick);
+      backdrop-filter: var(--material-blur);
+      -webkit-backdrop-filter: var(--material-blur);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
       padding: 8px 16px;
-      color: var(--text);
+      color: var(--topbar-text);
       font-size: 12.5px;
       font-weight: 600;
-      transition: opacity 180ms ease, transform 180ms ease;
+      transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-apple);
     }
 
     .toast.is-show {
@@ -857,111 +1583,268 @@
       transform: translate(-50%, 0);
     }
 
-    footer {
-      max-width: 1320px;
-      margin: 0 auto;
-      padding: 18px 20px 36px;
-      border-top: 1px solid var(--hairline);
-      color: var(--text-3);
-      font-size: 12px;
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      gap: 10px;
-    }
+    /* ---------- 响应式：≤899px 切换 iOS 全屏 App Store 布局 ---------- */
 
-    footer a { color: var(--blue-text); }
+    @media (max-width: 899px) {
+      .topbar-menu-link, .topbar-clock { display: none; }
+      .ac-page { padding: 0; }
+      .ac-panel {
+        max-width: none;
+        grid-template-columns: minmax(0, 1fr);
+        border-radius: 0;
+        box-shadow: none;
+      }
+      .ac-panel::after { display: none; }
+      .window-sidebar { display: none; }
+      .window-toolbar { display: none; }
 
-    @media (max-width: 640px) {
-      .topbar__inner { padding: 10px 14px; }
-      .container { padding: 18px 14px 44px; }
-      .grid { grid-template-columns: 1fr; }
-      .search-box kbd { display: none; }
+      .mobile-bar {
+        display: flex;
+        flex: 0 0 auto;
+        flex-direction: column;
+        gap: 8px;
+        border-bottom: 1px solid var(--list-separator);
+        background: var(--window-toolbar-scrolled);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        padding: 10px 14px;
+      }
+
+      .mobile-bar__row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .mobile-bar .window-search {
+        flex: 1 1 auto;
+        height: 34px;
+        border-radius: 10px;
+      }
+
+      .mobile-scopes {
+        display: flex;
+        gap: 6px;
+        overflow-x: auto;
+        scrollbar-width: none;
+        padding-bottom: 2px;
+      }
+
+      .mobile-scopes::-webkit-scrollbar { display: none; }
+
+      .m-pill {
+        flex: 0 0 auto;
+        height: 28px;
+        border: 0;
+        border-radius: 999px;
+        background: var(--fill-4);
+        padding: 0 11px;
+        color: var(--aw-text-2);
+        font-size: 12px;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+
+      .m-pill.is-active {
+        background: var(--blue);
+        color: #fff;
+        font-weight: 600;
+      }
+
+      .ac-scroll { padding: 10px 14px 28px; }
+      .ac-featured-grid {
+        grid-template-columns: repeat(3, minmax(256px, 82%));
+        overflow-x: auto;
+        scroll-snap-type: x mandatory;
+        scrollbar-width: none;
+        padding-bottom: 4px;
+      }
+      .ac-featured-grid::-webkit-scrollbar { display: none; }
+      .ac-feature { scroll-snap-align: start; height: 196px; }
+      .ac-grid { grid-template-columns: minmax(0, 1fr); margin: 0; }
+      .ac-item { padding: 11px 4px; }
+      .ac-item::after { left: 72px; right: 4px; }
+      .sheet-backdrop { padding: 10px; align-items: flex-end; }
+      .sheet { max-height: 90vh; border-radius: 18px; }
     }
   </style>
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar__inner">
-      <div class="brand">
-        <div class="brand__logo" aria-hidden="true">1N</div>
-        <div class="brand__title">
-          <strong>1NAS-TOOLS 应用目录</strong>
-          <span class="brand__pill" id="meta-pill">__APP_COUNT__ 款 · v__CATALOG_VERSION__</span>
-        </div>
-      </div>
-      <nav class="topbar__nav">
-        <a class="nav-btn" href="https://github.com/__REPO__" target="_blank" rel="noopener noreferrer">GitHub 仓库</a>
-        <a class="nav-btn" href="https://github.com/__REPO__/blob/main/catalog/APPS.md" target="_blank" rel="noopener noreferrer">Markdown 清单</a>
-        <button class="nav-btn" type="button" id="theme-toggle" aria-label="切换深浅色主题">切换主题</button>
-      </nav>
-    </div>
-  </header>
-
-  <main class="container">
-    <section class="hero">
-      <h1>挑选应用，无面板一键启动 Docker 容器</h1>
-      <p>
-        全部 <strong>__APP_COUNT__</strong> 款应用均为真实 Docker Compose 模板，支持自动检测端口冲突、随机强密钥与国内镜像加速。
-        点击任意卡片即可复制 <code>deploy/app.sh</code> 无面板一键命令，或导出标准 <code>compose.yaml</code>。
-      </p>
-    </section>
-
-    <section class="controls" aria-label="筛选应用">
-      <div class="search-row">
-        <label class="search-box">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path>
-          </svg>
-          <input id="search-input" type="search" placeholder="搜索应用名、CLI ID、标签或用途（如 jellyfin、相册、网盘、ai、vscode…）" autocomplete="off">
-          <kbd>/</kbd>
-        </label>
-
-        <div class="arch-group" role="group" aria-label="按 CPU 架构筛选">
-          <button class="seg-btn is-active" type="button" data-arch="">全部架构</button>
-          <button class="seg-btn" type="button" data-arch="amd64">amd64</button>
-          <button class="seg-btn" type="button" data-arch="arm64">arm64</button>
-        </div>
-
-        <label class="toggle-chip" title="仅显示不需要特权容器、docker.sock 或 host 网络的常规应用">
-          <input id="safe-only" type="checkbox">
-          <span>隐藏高权限应用</span>
-        </label>
+  <div class="casa-shell">
+    <!-- 30px macOS 毛玻璃菜单栏 -->
+    <header class="casa-topbar">
+      <div class="topbar-left">
+        <a class="casa-brand" href="https://github.com/__REPO__" target="_blank" rel="noopener noreferrer" title="前往 1NAS-TOOLS GitHub 仓库">
+          <span class="casa-brand__mark" aria-hidden="true">
+            <svg viewBox="0 0 512 512">
+              <path fill="#F3F1EC" stroke="#DFDBD3" stroke-width="4" d="M510 256C510 262.35 510 268.69 510 275.04C510 281.38 510 287.73 510 294.07C509.99 300.42 509.99 306.76 509.97 313.11C509.95 319.45 509.93 325.8 509.88 332.14C509.82 338.49 509.76 344.83 509.62 351.17C509.49 357.52 509.34 363.86 509.06 370.2C508.78 376.54 508.47 382.88 507.95 389.2C507.44 395.52 506.85 401.85 505.96 408.13C505.06 414.41 504.05 420.7 502.58 426.86C501.11 433.02 499.44 439.2 497.15 445.09C494.86 450.97 492.19 456.85 488.85 462.19C485.52 467.53 481.56 472.68 477.12 477.12C472.68 481.56 467.53 485.52 462.19 488.85C456.85 492.19 450.97 494.86 445.09 497.15C439.2 499.44 433.02 501.11 426.86 502.58C420.7 504.05 414.41 505.06 408.13 505.96C401.85 506.85 395.52 507.44 389.2 507.95C382.88 508.47 376.54 508.78 370.2 509.06C363.86 509.34 357.52 509.49 351.17 509.62C344.83 509.76 338.49 509.82 332.14 509.88C325.8 509.93 319.45 509.95 313.11 509.97C306.76 509.99 300.42 509.99 294.07 510C287.73 510 281.38 510 275.04 510C268.69 510 262.35 510 256 510C249.65 510 243.31 510 236.96 510C230.62 510 224.27 510 217.93 510C211.58 509.99 205.24 509.99 198.89 509.97C192.55 509.95 186.2 509.93 179.86 509.88C173.51 509.82 167.17 509.76 160.83 509.62C154.48 509.49 148.14 509.34 141.8 509.06C135.46 508.78 129.12 508.47 122.8 507.95C116.48 507.44 110.15 506.85 103.87 505.96C97.59 505.06 91.3 504.05 85.14 502.58C78.98 501.11 72.8 499.44 66.91 497.15C61.03 494.86 55.15 492.19 49.81 488.85C44.47 485.52 39.32 481.56 34.88 477.12C30.44 472.68 26.48 467.53 23.15 462.19C19.81 456.85 17.14 450.97 14.85 445.09C12.56 439.2 10.89 433.02 9.42 426.86C7.95 420.7 6.94 414.41 6.04 408.13C5.15 401.86 4.56 395.52 4.05 389.2C3.53 382.88 3.22 376.54 2.94 370.2C2.66 363.86 2.51 357.52 2.38 351.17C2.24 344.83 2.18 338.49 2.12 332.14C2.07 325.8 2.05 319.45 2.03 313.11C2.01 306.76 2.01 300.42 2 294.07C2 287.73 2 281.38 2 275.04C2 268.69 2 262.35 2 256C2 249.65 2 243.31 2 236.96C2 230.62 2 224.27 2 217.93C2.01 211.58 2.01 205.24 2.03 198.89C2.05 192.55 2.07 186.2 2.12 179.86C2.18 173.51 2.24 167.17 2.38 160.83C2.51 154.48 2.66 148.14 2.94 141.8C3.22 135.46 3.53 129.12 4.05 122.8C4.56 116.48 5.15 110.15 6.04 103.87C6.94 97.59 7.95 91.3 9.42 85.14C10.89 78.98 12.56 72.8 14.85 66.91C17.14 61.03 19.81 55.15 23.15 49.81C26.48 44.47 30.44 39.32 34.88 34.88C39.32 30.44 44.47 26.48 49.81 23.15C55.15 19.81 61.03 17.14 66.91 14.85C72.8 12.56 78.98 10.89 85.14 9.42C91.3 7.95 97.59 6.94 103.87 6.04C110.14 5.15 116.48 4.56 122.8 4.05C129.12 3.53 135.46 3.22 141.8 2.94C148.14 2.66 154.48 2.51 160.83 2.38C167.17 2.24 173.51 2.18 179.86 2.12C186.2 2.07 192.55 2.05 198.89 2.03C205.24 2.01 211.58 2.01 217.93 2C224.27 2 230.62 2 236.96 2C243.31 2 249.65 2 256 2C262.34 2 268.69 2 275.04 2C281.38 2 287.73 2 294.07 2C300.42 2.01 306.76 2.01 313.11 2.03C319.45 2.05 325.8 2.07 332.14 2.12C338.49 2.18 344.83 2.24 351.17 2.38C357.52 2.51 363.86 2.66 370.2 2.94C376.54 3.22 382.88 3.53 389.2 4.05C395.52 4.56 401.85 5.15 408.13 6.04C414.41 6.94 420.7 7.95 426.86 9.42C433.02 10.89 439.2 12.56 445.09 14.85C450.97 17.14 456.85 19.81 462.19 23.15C467.53 26.48 472.68 30.44 477.12 34.88C481.56 39.32 485.52 44.47 488.85 49.81C492.19 55.15 494.86 61.03 497.15 66.91C499.44 72.8 501.11 78.98 502.58 85.14C504.05 91.3 505.06 97.59 505.96 103.87C506.85 110.14 507.44 116.48 507.95 122.8C508.47 129.12 508.78 135.46 509.06 141.8C509.34 148.14 509.49 154.48 509.62 160.83C509.76 167.17 509.82 173.51 509.88 179.86C509.93 186.2 509.95 192.55 509.97 198.89C509.99 205.24 509.99 211.58 510 217.93C510 224.27 510 230.62 510 236.96C510 243.31 510 249.65 510 256Z"/>
+              <path fill="#FF5A1F" d="M107 98L156 98A13 13 0 0 1 169 111L169 321A13 13 0 0 1 156 334L120 334A13 13 0 0 1 107 321L107 150L69.24 187.76A6 6 0 0 1 59 183.51L59 148.49A6 6 0 0 1 60.76 144.24Z"/>
+              <g fill="#D6D2CA"><rect x="191" y="98" width="62" height="236" rx="13"/><rect x="275" y="98" width="62" height="236" rx="13"/><rect x="359" y="98" width="62" height="236" rx="13"/></g>
+              <rect fill="#C2400E" x="125" y="305" width="26" height="8" rx="4"/>
+              <g fill="#B9B4AB"><rect x="209" y="305" width="26" height="8" rx="4"/><rect x="293" y="305" width="26" height="8" rx="4"/><rect x="377" y="305" width="26" height="8" rx="4"/></g>
+              <circle fill="#FF5A1F" cx="138" cy="396" r="8"/>
+              <g fill="#B9B4AB"><circle cx="222" cy="396" r="8"/><circle cx="306" cy="396" r="8"/></g>
+              <path fill="none" stroke="#8D8980" stroke-width="6.5" stroke-linecap="round" d="M400.61 385.39A15 15 0 1 1 379.39 385.39M390 376V394"/>
+            </svg>
+          </span>
+        </a>
+        <span class="topbar-app-name">App Store</span>
+        <a class="topbar-menu-link" href="https://github.com/__REPO__#快速安装" target="_blank" rel="noopener noreferrer">安装完整面板</a>
+        <a class="topbar-menu-link" href="https://github.com/__REPO__#无面板单应用-cli" target="_blank" rel="noopener noreferrer">无面板 CLI</a>
+        <a class="topbar-menu-link" href="https://github.com/__REPO__/blob/main/catalog/APPS.md" target="_blank" rel="noopener noreferrer">Markdown 清单</a>
+        <a class="topbar-menu-link" href="./apps.json" target="_blank" rel="noopener noreferrer">JSON 数据</a>
       </div>
 
-      <div class="cat-bar" id="cat-bar" role="tablist" aria-label="应用分类"></div>
-    </section>
+      <div class="topbar-right">
+        <a class="topbar-menu-link" href="https://github.com/__REPO__" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        <button class="topbar-icon" type="button" id="theme-toggle" title="切换深浅色主题" aria-label="切换深浅色主题">
+          <svg id="theme-icon-moon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          <svg id="theme-icon-sun" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
+        <span class="topbar-clock" id="topbar-clock"></span>
+      </div>
+    </header>
 
-    <div class="status-bar">
-      <span id="status-text">正在加载应用目录…</span>
-      <span>提示：点击任意应用可自定义端口、目录与部署模式</span>
-    </div>
+    <!-- macOS 主窗口 -->
+    <main class="casa-main" id="casa-main">
+      <div class="ac-page">
+        <div class="ac-panel">
+          <!-- 左侧全高毛玻璃侧栏 -->
+          <aside class="window-sidebar" aria-label="应用分类与搜索">
+            <div class="window-sidebar__top">
+              <div class="window-controls">
+                <a class="wc-btn wc-btn--close" href="https://github.com/__REPO__" target="_blank" rel="noopener noreferrer" title="返回 GitHub 项目主页" aria-label="返回 GitHub 项目主页">
+                  <svg viewBox="0 0 8 8" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"><path d="M1.6 1.6 6.4 6.4M6.4 1.6 1.6 6.4"/></svg>
+                </a>
+                <button class="wc-btn wc-btn--min" type="button" id="btn-reset" title="回到探索视图" aria-label="回到探索视图">
+                  <svg viewBox="0 0 8 8" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"><path d="M1.4 4h5.2"/></svg>
+                </button>
+                <button class="wc-btn wc-btn--zoom" type="button" id="btn-zoom" title="切换窗口全屏缩放" aria-label="切换窗口全屏缩放">
+                  <svg viewBox="0 0 8 8" fill="currentColor"><path d="M1.5 1.5h3.2L1.5 4.7V1.5Zm5 5H3.3l3.2-3.2v3.2Z"/></svg>
+                </button>
+              </div>
+            </div>
 
-    <section class="grid" id="app-grid" aria-live="polite"></section>
-  </main>
+            <div class="window-sidebar__body">
+              <label class="window-search" id="search-wrap">
+                <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+                </svg>
+                <input id="search-input" class="window-search__input" type="search" placeholder="搜索应用或 CLI ID" autocomplete="off">
+                <span class="window-search__kbd">⌘K</span>
+                <button class="window-search__clear" type="button" id="search-clear" aria-label="清空搜索">×</button>
+              </label>
 
-  <footer>
-    <span>数据自动同步自 <strong>__REPO__</strong>（目录版本 <code id="footer-ver">__CATALOG_VERSION__</code>）</span>
-    <span>
-      <a href="apps.json" target="_blank" rel="noopener noreferrer">apps.json</a> ·
-      <a href="https://github.com/__REPO__#无面板单应用-cli" target="_blank" rel="noopener noreferrer">CLI 使用文档</a> ·
-      <a href="https://github.com/__REPO__#快速安装" target="_blank" rel="noopener noreferrer">安装完整 Web 面板</a>
-    </span>
-  </footer>
+              <div class="window-sidebar__list" id="discover-nav" role="tablist">
+                <button class="set-nav__item is-active" type="button" data-cat="">
+                  <span class="nav-glyph" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                  </span>
+                  <span class="set-nav__label">探索</span>
+                  <span class="set-nav__count" id="nav-total-count">__APP_COUNT__</span>
+                </button>
+              </div>
 
-  <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-    <div class="modal">
-      <div class="modal__head">
-        <div class="modal__title-wrap">
-          <div class="modal__icon"><img id="modal-icon" src="" alt=""></div>
-          <div>
-            <h2 id="modal-title"></h2>
-            <div class="modal__sub" id="modal-sub"></div>
+              <div class="window-sidebar__heading">类别</div>
+              <div class="window-sidebar__list window-sidebar__list--cats" id="cat-nav" role="tablist"></div>
+
+              <footer class="window-sidebar__foot">
+                <span class="window-sidebar__status">
+                  <i aria-hidden="true"></i>
+                  <span id="sidebar-ver">签名目录 v__CATALOG_VERSION__</span>
+                </span>
+                <span>Linux &amp; macOS · 无面板 CLI 即用</span>
+              </footer>
+            </div>
+          </aside>
+
+          <!-- 右侧内容区 -->
+          <section class="window-content">
+            <!-- 桌面端 52px macOS 工具栏 -->
+            <div class="window-toolbar" id="window-toolbar">
+              <span class="ac-toolbar__title" id="toolbar-title" aria-hidden="true">探索</span>
+              <div class="window-toolbar__right">
+                <div class="ac-popup" id="arch-popup">
+                  <select class="ac-popup__select" id="arch-select" aria-label="按 CPU 架构筛选">
+                    <option value="">全部架构</option>
+                    <option value="amd64">仅 amd64 (x86_64)</option>
+                    <option value="arm64">仅 arm64 (Apple Silicon / ARM)</option>
+                  </select>
+                  <svg class="ac-popup__glyph" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>
+                </div>
+
+                <div class="ac-popup" id="risk-popup">
+                  <select class="ac-popup__select" id="risk-select" aria-label="按权限筛选">
+                    <option value="">全部权限</option>
+                    <option value="safe">仅常规权限</option>
+                    <option value="risk">仅高权限应用</option>
+                  </select>
+                  <svg class="ac-popup__glyph" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>
+                </div>
+
+                <div class="fm-seg" role="group" aria-label="视图切换">
+                  <button class="fm-seg__btn is-active" type="button" data-view="grid" title="网格视图" aria-label="网格视图">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
+                  </button>
+                  <button class="fm-seg__btn" type="button" data-view="list" title="列表视图" aria-label="列表视图">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 移动端顶栏（≤899px 显示） -->
+            <div class="mobile-bar">
+              <div class="mobile-bar__row">
+                <label class="window-search" id="mobile-search-wrap">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+                  </svg>
+                  <input id="mobile-search-input" class="window-search__input" type="search" placeholder="搜索 __APP_COUNT__ 款应用…" autocomplete="off">
+                </label>
+                <div class="ac-popup" id="mobile-arch-popup">
+                  <select class="ac-popup__select" id="mobile-arch-select" aria-label="架构">
+                    <option value="">全架构</option>
+                    <option value="amd64">amd64</option>
+                    <option value="arm64">arm64</option>
+                  </select>
+                  <svg class="ac-popup__glyph" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>
+                </div>
+              </div>
+              <div class="mobile-scopes" id="mobile-scopes"></div>
+            </div>
+
+            <!-- 单一纵向滚动画布 -->
+            <div class="ac-scroll" id="ac-scroll">
+              <div class="ac-hero">
+                <h1 class="ac-hero__title" id="hero-title">探索</h1>
+                <div class="ac-hero__subtitle" id="hero-subtitle">正在加载应用目录…</div>
+              </div>
+
+              <div id="featured-wrap"></div>
+              <div id="list-section-head"></div>
+              <div class="ac-grid" id="app-grid" aria-live="polite"></div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- macOS Sheet 详情与 CLI 命令构建器 -->
+  <div class="sheet-backdrop" id="sheet-backdrop" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <div class="sheet">
+      <div class="sheet__head">
+        <div class="sheet__app">
+          <div class="sheet__icon"><img id="sheet-icon" src="" alt=""></div>
+          <div style="min-width:0">
+            <h2 class="sheet__title" id="sheet-title"></h2>
+            <div class="sheet__sub" id="sheet-sub"></div>
           </div>
         </div>
-        <button class="modal__close" type="button" id="modal-close" aria-label="关闭">×</button>
+        <button class="sheet__close" type="button" id="sheet-close" aria-label="关闭">×</button>
       </div>
-      <div class="modal__body" id="modal-body"></div>
+      <div class="sheet__body" id="sheet-body"></div>
     </div>
   </div>
 
@@ -970,44 +1853,114 @@
   <script src="./apps-data.js"></script>
   <script>
     (function () {
+      const CAT_ICONS = {
+        media: { cls: "is-pink", svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18M17 3v18M3 7.5h4M17 7.5h4M3 12h18M3 16.5h4M17 16.5h4"/></svg>' },
+        downloads: { cls: "is-teal", svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>' },
+        network: { cls: "", svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>' },
+        storage: { cls: "is-indigo", svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" x2="2" y1="12" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" x2="6.01" y1="16" y2="16"/><line x1="10" x2="10.01" y1="16" y2="16"/></svg>' },
+        productivity: { cls: "is-amber", svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>' },
+        monitoring: { cls: "is-green", svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>' },
+        automation: { cls: "is-violet", svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/></svg>' },
+        home: { cls: "is-amber", svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>' },
+        security: { cls: "is-red", svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>' },
+        tools: { cls: "is-teal", svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>' },
+      };
+
+      const FEATURED_PICKS = [
+        { id: "jellyfin", eyebrow: "影音首选" },
+        { id: "immich", eyebrow: "AI 私有相册" },
+        { id: "home-assistant", eyebrow: "全屋智能中枢" },
+      ];
+
       const state = {
         data: null,
         category: "",
         arch: "",
+        riskFilter: "",
         search: "",
-        safeOnly: false,
+        view: "grid",
+        zoomed: false,
         modalApp: null,
-        cmdMode: "script", // script | render | local
+        cmdMode: "script",
         cmdDir: "",
         cmdPort: "",
         cmdCache: true,
         cmdAcceptRisks: false,
       };
 
+      const $main = document.getElementById("casa-main");
+      const $scroll = document.getElementById("ac-scroll");
+      const $toolbar = document.getElementById("window-toolbar");
+      const $toolbarTitle = document.getElementById("toolbar-title");
+      const $heroTitle = document.getElementById("hero-title");
+      const $heroSubtitle = document.getElementById("hero-subtitle");
+      const $featuredWrap = document.getElementById("featured-wrap");
+      const $listSectionHead = document.getElementById("list-section-head");
       const $grid = document.getElementById("app-grid");
-      const $catBar = document.getElementById("cat-bar");
+      const $catNav = document.getElementById("cat-nav");
+      const $discoverNav = document.getElementById("discover-nav");
+      const $mobileScopes = document.getElementById("mobile-scopes");
+      const $searchWrap = document.getElementById("search-wrap");
       const $search = document.getElementById("search-input");
-      const $safeOnly = document.getElementById("safe-only");
-      const $status = document.getElementById("status-text");
-      const $backdrop = document.getElementById("modal-backdrop");
-      const $modalIcon = document.getElementById("modal-icon");
-      const $modalTitle = document.getElementById("modal-title");
-      const $modalSub = document.getElementById("modal-sub");
-      const $modalBody = document.getElementById("modal-body");
+      const $mobileSearch = document.getElementById("mobile-search-input");
+      const $archSelect = document.getElementById("arch-select");
+      const $mobileArchSelect = document.getElementById("mobile-arch-select");
+      const $archPopup = document.getElementById("arch-popup");
+      const $mobileArchPopup = document.getElementById("mobile-arch-popup");
+      const $riskSelect = document.getElementById("risk-select");
+      const $riskPopup = document.getElementById("risk-popup");
+      const $backdrop = document.getElementById("sheet-backdrop");
+      const $sheetIcon = document.getElementById("sheet-icon");
+      const $sheetTitle = document.getElementById("sheet-title");
+      const $sheetSub = document.getElementById("sheet-sub");
+      const $sheetBody = document.getElementById("sheet-body");
       const $toast = document.getElementById("toast");
-
       let toastTimer = 0;
 
-      // Theme init
-      const savedTheme = localStorage.getItem("1nas.catalog.theme");
-      const prefersLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
-      const initTheme = savedTheme || (prefersLight ? "light" : "dark");
-      document.documentElement.setAttribute("data-theme", initTheme);
+      // Menu bar live clock (matches 1NAS-TOOLS DesktopLayout)
+      function updateClock() {
+        const d = new Date();
+        const weekdays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+        const hh = String(d.getHours()).padStart(2, "0");
+        const mm = String(d.getMinutes()).padStart(2, "0");
+        document.getElementById("topbar-clock").textContent =
+          (d.getMonth() + 1) + "月" + d.getDate() + "日 " + weekdays[d.getDay()] + " " + hh + ":" + mm;
+      }
+      updateClock();
+      setInterval(updateClock, 30000);
+
+      // Theme sync (default dark matching 1NAS-TOOLS desktop)
+      function applyTheme(theme) {
+        document.documentElement.setAttribute("data-theme", theme);
+        document.getElementById("theme-icon-moon").style.display = theme === "dark" ? "" : "none";
+        document.getElementById("theme-icon-sun").style.display = theme === "light" ? "" : "none";
+      }
+      let savedTheme = "";
+      try { savedTheme = localStorage.getItem("1nas.catalog.theme") || ""; } catch (_) {}
+      applyTheme(savedTheme || "dark");
       document.getElementById("theme-toggle").addEventListener("click", () => {
         const next = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
-        document.documentElement.setAttribute("data-theme", next);
+        applyTheme(next);
         try { localStorage.setItem("1nas.catalog.theme", next); } catch (_) {}
       });
+
+      // Green traffic light zoom toggle
+      document.getElementById("btn-zoom").addEventListener("click", () => {
+        state.zoomed = !state.zoomed;
+        $main.classList.toggle("is-zoomed", state.zoomed);
+      });
+
+      // Yellow traffic light resets view to Discover
+      document.getElementById("btn-reset").addEventListener("click", () => {
+        resetFilters();
+      });
+
+      // Scroll listener for macOS toolbar shadow & title fade-in
+      $scroll.addEventListener("scroll", () => {
+        const y = $scroll.scrollTop;
+        $toolbar.classList.toggle("is-scrolled", y > 8);
+        $toolbarTitle.classList.toggle("is-visible", y > 44);
+      }, { passive: true });
 
       function esc(s) {
         return String(s == null ? "" : s)
@@ -1066,11 +2019,11 @@
       }
 
       function buildQuickCmd(app) {
-        return "curl -fsSL " + state.data.appShUrl + " | sh -s -- --cache up " + shellArg(app.id) + " --dir /srv/" + shellArg(app.id);
+        return "curl -fsSL " + state.data.appShUrl + " | sh -s -- --cache up " + shellArg(app.id) + " --dir ./" + shellArg(app.id);
       }
 
       function buildCustomCmd(app) {
-        const dir = (state.cmdDir || ("/srv/" + app.id)).trim();
+        const dir = (state.cmdDir || ("./" + app.id)).trim();
         const p = primaryPort(app);
         const portVal = String(state.cmdPort || "").trim();
         const extra = [];
@@ -1099,7 +2052,9 @@
         return apps.filter((app) => {
           if (state.category && app.category !== state.category) return false;
           if (state.arch && app.arch && app.arch.length && !app.arch.includes(state.arch)) return false;
-          if (state.safeOnly && app.risks && app.risks.length > 0) return false;
+          const hasRisk = Boolean(app.risks && app.risks.length > 0);
+          if (state.riskFilter === "safe" && hasRisk) return false;
+          if (state.riskFilter === "risk" && !hasRisk) return false;
           if (tokens.length) {
             const hay = [
               app.id,
@@ -1117,86 +2072,166 @@
         });
       }
 
-      function renderCategories() {
+      function renderSidebarAndScopes() {
         const cats = state.data.categories || [];
-        const buttons = [
-          `<button class="cat-pill ${state.category === "" ? "is-active" : ""}" type="button" data-cat="">全部 <span>${state.data.total}</span></button>`,
-        ];
-        for (const c of cats) {
-          buttons.push(
-            `<button class="cat-pill ${state.category === c.id ? "is-active" : ""}" type="button" data-cat="${esc(c.id)}">${esc(c.name)} <span>${c.count}</span></button>`
-          );
-        }
-        $catBar.innerHTML = buttons.join("");
+        document.getElementById("nav-total-count").textContent = state.data.total;
+        $discoverNav.querySelector("[data-cat]").classList.toggle("is-active", state.category === "");
+
+        $catNav.innerHTML = cats.map((c) => {
+          const ic = CAT_ICONS[c.id] || { cls: "", svg: "" };
+          const active = state.category === c.id ? " is-active" : "";
+          return `
+            <button class="set-nav__item${active}" type="button" data-cat="${esc(c.id)}">
+              <span class="nav-glyph ${ic.cls}" aria-hidden="true">${ic.svg}</span>
+              <span class="set-nav__label">${esc(c.name)}</span>
+              <span class="set-nav__count">${c.count}</span>
+            </button>
+          `;
+        }).join("");
+
+        $mobileScopes.innerHTML = [
+          `<button class="m-pill ${state.category === "" ? "is-active" : ""}" type="button" data-cat="">探索 (${state.data.total})</button>`,
+          ...cats.map((c) => `<button class="m-pill ${state.category === c.id ? "is-active" : ""}" type="button" data-cat="${esc(c.id)}">${esc(c.name)} (${c.count})</button>`),
+        ].join("");
       }
 
-      function renderGrid() {
+      function renderFeatured() {
+        const isDiscover = !state.category && !state.search.trim() && !state.arch && !state.riskFilter;
+        if (!isDiscover) {
+          $featuredWrap.innerHTML = "";
+          $listSectionHead.innerHTML = "";
+          return;
+        }
+        const byId = new Map((state.data.apps || []).map((a) => [a.id, a]));
+        const cards = FEATURED_PICKS.map((pick) => {
+          const app = byId.get(pick.id);
+          if (!app) return "";
+          return `
+            <div class="ac-feature" role="button" tabindex="0" data-open-id="${esc(app.id)}">
+              <span class="ac-feature__art" aria-hidden="true"><img src="${esc(app.icon)}" alt=""></span>
+              <div class="ac-feature__copy">
+                <span class="ac-feature__eyebrow">${esc(pick.eyebrow)}</span>
+                <span class="ac-feature__name">${esc(app.name)}</span>
+                <span class="ac-feature__desc">${esc(app.description)}</span>
+              </div>
+              <div class="ac-feature__lockup">
+                <span class="ac-feature__icon"><img src="${esc(app.icon)}" alt="${esc(app.name)}"></span>
+                <div class="ac-feature__lockup-copy">
+                  <strong>${esc(app.name)}</strong>
+                  <span>${esc(app.id)}</span>
+                </div>
+                <button class="ac-feature__pill" type="button" data-copy-id="${esc(app.id)}">获取</button>
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        $featuredWrap.innerHTML = `<div class="ac-featured-grid">${cards}</div>`;
+        $listSectionHead.innerHTML = `
+          <div class="ac-section-head">
+            <h3>全部 App</h3>
+            <span>${state.data.total} 款</span>
+          </div>
+        `;
+      }
+
+      function renderContent() {
         const list = getFilteredApps();
-        const total = (state.data.apps || []).length;
-        $status.innerHTML = `共显示 <strong>${list.length}</strong> / ${total} 款应用` +
-          (state.arch ? ` · 已过滤架构 <strong>${esc(state.arch)}</strong>` : "") +
-          (state.category ? ` · 分类 <strong>${esc(catName(state.category))}</strong>` : "");
+        const title = state.search.trim()
+          ? `搜索 “${state.search.trim()}”`
+          : (state.category ? catName(state.category) : "探索");
+        $heroTitle.textContent = title;
+        $toolbarTitle.textContent = title;
+
+        const parts = [`共 ${list.length} 款应用`];
+        if (state.arch) parts.push(`已过滤 ${state.arch}`);
+        if (state.riskFilter === "safe") parts.push("仅常规权限");
+        if (state.riskFilter === "risk") parts.push("仅高权限应用");
+        $heroSubtitle.innerHTML = parts.join(" · ") + ' · 点击「获取」复制无面板 <code>deploy/app.sh</code> 命令，点击行查看端口与参数';
+
+        renderFeatured();
+
+        $grid.classList.toggle("ac-grid--list", state.view === "list");
 
         if (!list.length) {
-          $grid.innerHTML = `<div class="empty" style="grid-column: 1 / -1;">没有找到匹配的应用，试试清空筛选条件或更换关键词。</div>`;
+          $grid.innerHTML = `
+            <div class="ac-empty" style="grid-column: 1 / -1;">
+              <strong>没有找到匹配的应用</strong>
+              <span>试试清空筛选条件或更换搜索关键词（如 jellyfin、相册、网盘、vscode）。</span>
+              <button class="ac-empty__btn" type="button" id="empty-reset">重置筛选</button>
+            </div>
+          `;
+          const btn = document.getElementById("empty-reset");
+          if (btn) btn.addEventListener("click", resetFilters);
           return;
         }
 
         $grid.innerHTML = list.map((app) => {
           const p = primaryPort(app);
           const portNum = p ? (p.prefer || p.container) : 0;
-          const archText = app.arch && app.arch.length ? app.arch.join(" / ") : "通用";
+          const archText = app.arch && app.arch.length ? app.arch.join("/") : "通用";
           const memText = formatMem(app.minMemoryMb);
-          const riskBadge = app.risks && app.risks.length
-            ? `<span class="chip chip--risk" title="包含高权限声明，点击详情查看">⚠ 高权限</span>`
+          const metaParts = [catName(app.category), "v" + app.version, archText];
+          if (portNum) metaParts.push(":" + portNum);
+          if (memText) metaParts.push(memText);
+          const warnHtml = app.risks && app.risks.length
+            ? `<span class="ac-item__warn">高权限</span>`
             : "";
 
           return `
-            <article class="card" data-id="${esc(app.id)}">
-              <div class="card__head">
-                <div class="card__icon"><img src="${esc(app.icon)}" alt="${esc(app.name)}" loading="lazy"></div>
-                <div class="card__title-col">
-                  <div class="card__name-row">
-                    <span class="card__name" title="${esc(app.name)}">${esc(app.name)}</span>
-                  </div>
-                  <div class="card__id-row">
-                    <code class="cli-id" title="无面板 CLI 使用的 ID">${esc(app.id)}</code>
-                    <span class="card__ver" title="版本 ${esc(app.version)}">v${esc(app.version)}</span>
-                  </div>
+            <article class="ac-item" data-open-id="${esc(app.id)}">
+              <div class="ac-item__icon"><img src="${esc(app.icon)}" alt="${esc(app.name)}" loading="lazy"></div>
+              <div class="ac-item__main">
+                <div class="ac-item__title">
+                  <span class="ac-item__name" title="${esc(app.name)}">${esc(app.name)}</span>
+                  <code class="ac-badge" title="CLI ID">${esc(app.id)}</code>
                 </div>
+                <div class="ac-item__desc" title="${esc(app.description)}">${esc(app.description)}</div>
+                <div class="ac-item__meta">${esc(metaParts.join(" · "))}</div>
               </div>
-              <p class="card__desc" title="${esc(app.description)}">${esc(app.description)}</p>
-              <div class="card__meta">
-                <span class="chip chip--cat">${esc(catName(app.category))}</span>
-                <span class="chip">${esc(archText)}</span>
-                ${memText ? `<span class="chip">${esc(memText)}</span>` : ""}
-                ${portNum ? `<span class="chip chip--port">:${portNum}</span>` : ""}
-                ${riskBadge}
-              </div>
-              <div class="card__actions">
-                <button class="btn btn--copy" type="button" data-action="copy" data-id="${esc(app.id)}">复制一键部署</button>
-                <button class="btn btn--detail" type="button" data-action="detail" data-id="${esc(app.id)}">详情</button>
+              <div class="ac-item__action">
+                <button class="ac-install" type="button" data-copy-id="${esc(app.id)}">获取</button>
+                ${warnHtml}
               </div>
             </article>
           `;
         }).join("");
       }
 
-      function renderModalBody() {
+      function resetFilters() {
+        state.category = "";
+        state.arch = "";
+        state.riskFilter = "";
+        state.search = "";
+        $search.value = "";
+        $mobileSearch.value = "";
+        $searchWrap.classList.remove("has-value");
+        $archSelect.value = "";
+        $mobileArchSelect.value = "";
+        $archPopup.classList.remove("is-filtered");
+        if ($mobileArchPopup) $mobileArchPopup.classList.remove("is-filtered");
+        $riskSelect.value = "";
+        $riskPopup.classList.remove("is-filtered");
+        renderSidebarAndScopes();
+        renderContent();
+        $scroll.scrollTop = 0;
+      }
+
+      function renderSheetBody() {
         const app = state.modalApp;
         if (!app) return;
         const p = primaryPort(app);
         const cmd = buildCustomCmd(app);
 
         const risksHtml = app.risks && app.risks.length ? `
-          <div class="risk-box">
-            <strong>⚠ 高权限风险提示（部署前请确认）</strong>
+          <div class="risk-callout">
+            <strong>高权限声明（部署前请确认）</strong>
             <ul>${app.risks.map((r) => `<li><code>${esc(r.id)}</code>：${esc(r.message)}</li>`).join("")}</ul>
           </div>
         ` : "";
 
         const portsHtml = app.ports && app.ports.length ? `
-          <div class="spec-section">
+          <div class="spec-group">
             <h3>端口映射</h3>
             <ul class="spec-list">
               ${app.ports.map((pt) => `
@@ -1210,7 +2245,7 @@
         ` : "";
 
         const mountsHtml = app.mounts && app.mounts.length ? `
-          <div class="spec-section">
+          <div class="spec-group">
             <h3>持久化目录</h3>
             <ul class="spec-list">
               ${app.mounts.map((m) => `
@@ -1224,15 +2259,15 @@
         ` : "";
 
         const envHtml = app.env && app.env.length ? `
-          <div class="spec-section">
+          <div class="spec-group">
             <h3>环境变量</h3>
             <ul class="spec-list">
               ${app.env.map((e) => `
                 <li>
                   <span>
                     <code>${esc(e.name)}</code>
-                    ${e.secret ? ' <span class="spec-tag">自动生成强密钥</span>' : ""}
-                    ${e.required && !e.secret ? ' <span class="spec-tag spec-tag--req">必填</span>' : ""}
+                    ${e.secret ? ' <span class="spec-pill">自动生成强密钥</span>' : ""}
+                    ${e.required && !e.secret ? ' <span class="spec-pill spec-pill--req">必填</span>' : ""}
                   </span>
                   <span class="spec-muted">${esc(e.description || (e.default ? "默认: " + e.default : ""))}</span>
                 </li>
@@ -1241,39 +2276,45 @@
           </div>
         ` : "";
 
-        $modalBody.innerHTML = `
-          <p class="modal__desc">${esc(app.description)}</p>
+        $sheetBody.innerHTML = `
+          <p class="sheet__desc">${esc(app.description)}</p>
           ${risksHtml}
-          <div class="builder">
-            <div class="builder__tabs">
-              <button class="builder__tab ${state.cmdMode === "script" ? "is-active" : ""}" type="button" data-mode="script">零安装一键部署 (app.sh)</button>
-              <button class="builder__tab ${state.cmdMode === "render" ? "is-active" : ""}" type="button" data-mode="render">仅导出 compose.yaml</button>
-              <button class="builder__tab ${state.cmdMode === "local" ? "is-active" : ""}" type="button" data-mode="local">已安装本地 CLI</button>
+          <div class="cli-card">
+            <div class="cli-seg" role="tablist">
+              <button class="cli-seg__btn ${state.cmdMode === "script" ? "is-active" : ""}" type="button" data-mode="script">无面板一键部署 (app.sh)</button>
+              <button class="cli-seg__btn ${state.cmdMode === "render" ? "is-active" : ""}" type="button" data-mode="render">仅导出 compose.yaml</button>
+              <button class="cli-seg__btn ${state.cmdMode === "local" ? "is-active" : ""}" type="button" data-mode="local">本地 1nas-tools CLI</button>
             </div>
-            <div class="builder__fields">
-              <div class="field">
-                <label for="cfg-dir">部署目录 (--dir)</label>
+            <div class="cli-fields">
+              <div class="cli-field">
+                <label for="cfg-dir">部署目录 (--dir，Linux 与 macOS 通用)</label>
                 <input id="cfg-dir" type="text" value="${esc(state.cmdDir)}">
               </div>
               ${p ? `
-                <div class="field">
+                <div class="cli-field">
                   <label for="cfg-port">访问端口 (--port ${esc(p.name)}=)</label>
                   <input id="cfg-port" type="number" min="1" max="65535" value="${esc(state.cmdPort)}">
                 </div>
               ` : ""}
             </div>
-            <div class="builder__checks">
+            <div class="cli-checks">
               ${state.cmdMode !== "local" ? `
                 <label><input id="cfg-cache" type="checkbox" ${state.cmdCache ? "checked" : ""}> 缓存已验签二进制 (--cache，下次秒启)</label>
               ` : ""}
               ${state.cmdMode !== "render" && app.risks && app.risks.length ? `
-                <label><input id="cfg-risks" type="checkbox" ${state.cmdAcceptRisks ? "checked" : ""}> 自动确认高权限风险 (-y)</label>
+                <label><input id="cfg-risks" type="checkbox" ${state.cmdAcceptRisks ? "checked" : ""}> 确认高权限风险 (-y)</label>
               ` : ""}
             </div>
-            <div class="cmd-box" id="cmd-preview">${esc(cmd)}</div>
-            <div class="builder__foot">
-              <span class="builder__hint">端口被占用时会自动顺延；不安装面板、不建数据库。</span>
-              <button class="btn btn--primary" type="button" id="copy-custom-cmd">复制命令</button>
+            <div class="terminal-box">
+              <div class="terminal-box__bar">
+                <span class="terminal-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span>zsh / sh · Linux &amp; macOS</span>
+              </div>
+              <div class="terminal-box__code" id="cmd-preview">${esc(cmd)}</div>
+            </div>
+            <div class="cli-foot">
+              <span class="cli-hint">自动校验 Ed25519 签名、避让冲突端口（含 macOS AirPlay）与自动生成密钥。</span>
+              <button class="mac-primary-btn" type="button" id="copy-custom-cmd">复制命令</button>
             </div>
           </div>
           ${portsHtml}
@@ -1281,10 +2322,10 @@
           ${envHtml}
         `;
 
-        $modalBody.querySelectorAll("[data-mode]").forEach((btn) => {
+        $sheetBody.querySelectorAll("[data-mode]").forEach((btn) => {
           btn.addEventListener("click", () => {
             state.cmdMode = btn.getAttribute("data-mode");
-            renderModalBody();
+            renderSheetBody();
           });
         });
 
@@ -1317,96 +2358,155 @@
         });
       }
 
-      function openModal(app) {
+      function openSheet(app) {
         state.modalApp = app;
         state.cmdMode = "script";
-        state.cmdDir = "/srv/" + app.id;
+        state.cmdDir = "./" + app.id;
         const p = primaryPort(app);
         state.cmdPort = p ? String(p.prefer || p.container) : "";
         state.cmdAcceptRisks = false;
 
-        $modalIcon.src = app.icon;
-        $modalIcon.alt = app.name;
-        $modalTitle.textContent = app.name;
+        $sheetIcon.src = app.icon;
+        $sheetIcon.alt = app.name;
+        $sheetTitle.textContent = app.name;
         const parts = [
-          `<code class="cli-id">${esc(app.id)}</code>`,
+          `<code class="ac-badge">${esc(app.id)}</code>`,
           `<span>v${esc(app.version)}</span>`,
-          `<span>${esc((app.arch || []).join(" / ") || "通用")}</span>`,
+          `<span>${esc((app.arch || []).join("/") || "通用")}</span>`,
         ];
         if (app.minMemoryMb) parts.push(`<span>${esc(formatMem(app.minMemoryMb))}</span>`);
         if (app.license) parts.push(`<span>${esc(app.license)}</span>`);
         if (app.source) parts.push(`<a href="${esc(app.source)}" target="_blank" rel="noopener noreferrer">上游项目 ↗</a>`);
-        $modalSub.innerHTML = parts.join(" · ");
+        $sheetSub.innerHTML = parts.join(" · ");
 
-        renderModalBody();
+        renderSheetBody();
         $backdrop.classList.add("is-open");
-        document.body.style.overflow = "hidden";
         try { history.replaceState(null, "", "#app=" + encodeURIComponent(app.id)); } catch (_) {}
       }
 
-      function closeModal() {
+      function closeSheet() {
         state.modalApp = null;
         $backdrop.classList.remove("is-open");
-        document.body.style.overflow = "";
         if (location.hash.startsWith("#app=")) {
           try { history.replaceState(null, "", location.pathname + location.search); } catch (_) {}
         }
       }
 
-      // Events
-      $catBar.addEventListener("click", (e) => {
+      function selectCategory(cat) {
+        state.category = cat || "";
+        renderSidebarAndScopes();
+        renderContent();
+        $scroll.scrollTop = 0;
+      }
+
+      $discoverNav.addEventListener("click", (e) => {
         const btn = e.target.closest("[data-cat]");
-        if (!btn) return;
-        state.category = btn.getAttribute("data-cat") || "";
-        renderCategories();
-        renderGrid();
+        if (btn) selectCategory(btn.getAttribute("data-cat"));
+      });
+      $catNav.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-cat]");
+        if (btn) selectCategory(btn.getAttribute("data-cat"));
+      });
+      $mobileScopes.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-cat]");
+        if (btn) selectCategory(btn.getAttribute("data-cat"));
       });
 
-      document.querySelectorAll("[data-arch]").forEach((btn) => {
+      function onSearchInput(val) {
+        state.search = val;
+        if ($search.value !== val) $search.value = val;
+        if ($mobileSearch.value !== val) $mobileSearch.value = val;
+        $searchWrap.classList.toggle("has-value", val.length > 0);
+        renderContent();
+      }
+
+      $search.addEventListener("input", () => onSearchInput($search.value));
+      $mobileSearch.addEventListener("input", () => onSearchInput($mobileSearch.value));
+      document.getElementById("search-clear").addEventListener("click", () => {
+        onSearchInput("");
+        $search.focus();
+      });
+
+      function onArchChange(val) {
+        state.arch = val;
+        $archSelect.value = val;
+        $mobileArchSelect.value = val;
+        $archPopup.classList.toggle("is-filtered", Boolean(val));
+        if ($mobileArchPopup) $mobileArchPopup.classList.toggle("is-filtered", Boolean(val));
+        renderContent();
+      }
+      $archSelect.addEventListener("change", () => onArchChange($archSelect.value));
+      $mobileArchSelect.addEventListener("change", () => onArchChange($mobileArchSelect.value));
+
+      $riskSelect.addEventListener("change", () => {
+        state.riskFilter = $riskSelect.value;
+        $riskPopup.classList.toggle("is-filtered", Boolean(state.riskFilter));
+        renderContent();
+      });
+
+      document.querySelectorAll("[data-view]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          state.arch = btn.getAttribute("data-arch") || "";
-          document.querySelectorAll("[data-arch]").forEach((b) => b.classList.toggle("is-active", b === btn));
-          renderGrid();
+          state.view = btn.getAttribute("data-view") || "grid";
+          document.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("is-active", b === btn));
+          renderContent();
         });
       });
 
-      $safeOnly.addEventListener("change", () => {
-        state.safeOnly = $safeOnly.checked;
-        renderGrid();
-      });
-
-      $search.addEventListener("input", () => {
-        state.search = $search.value;
-        renderGrid();
-      });
-
-      $grid.addEventListener("click", (e) => {
-        const btn = e.target.closest("[data-action]");
-        const card = e.target.closest(".card");
-        if (!card) return;
-        const id = card.getAttribute("data-id");
-        const app = (state.data.apps || []).find((a) => a.id === id);
-        if (!app) return;
-        if (btn && btn.getAttribute("data-action") === "copy") {
+      // Delegated clicks inside scroll canvas (featured cards + app rows + copy pills)
+      $scroll.addEventListener("click", (e) => {
+        const copyBtn = e.target.closest("[data-copy-id]");
+        if (copyBtn) {
           e.stopPropagation();
+          const id = copyBtn.getAttribute("data-copy-id");
+          const app = (state.data.apps || []).find((a) => a.id === id);
+          if (!app) return;
           copyText(buildQuickCmd(app), "已复制 " + app.name + " 一键部署命令");
+          const prevTimer = Number(copyBtn.dataset.copyTimer || 0);
+          if (prevTimer) clearTimeout(prevTimer);
+          copyBtn.textContent = "已复制";
+          copyBtn.classList.add("is-copied");
+          copyBtn.dataset.copyTimer = String(setTimeout(() => {
+            copyBtn.textContent = "获取";
+            copyBtn.classList.remove("is-copied");
+            delete copyBtn.dataset.copyTimer;
+          }, 1500));
           return;
         }
-        openModal(app);
+        const openEl = e.target.closest("[data-open-id]");
+        if (!openEl) return;
+        const id = openEl.getAttribute("data-open-id");
+        const app = (state.data.apps || []).find((a) => a.id === id);
+        if (app) openSheet(app);
       });
 
-      document.getElementById("modal-close").addEventListener("click", closeModal);
+      $scroll.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        const card = e.target.closest(".ac-feature[data-open-id]");
+        if (!card) return;
+        e.preventDefault();
+        const app = (state.data.apps || []).find((a) => a.id === card.getAttribute("data-open-id"));
+        if (app) openSheet(app);
+      });
+
+      document.getElementById("sheet-close").addEventListener("click", closeSheet);
       $backdrop.addEventListener("click", (e) => {
-        if (e.target === $backdrop) closeModal();
+        if (e.target === $backdrop) closeSheet();
       });
 
       document.addEventListener("keydown", (e) => {
         if (e.key === "Escape" && state.modalApp) {
-          closeModal();
-        } else if ((e.key === "/" || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k")) && document.activeElement !== $search) {
+          closeSheet();
+          return;
+        }
+        const activeTag = (document.activeElement && document.activeElement.tagName || "").toUpperCase();
+        const isTyping = activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT";
+        const isCmdK = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k";
+        if (isCmdK || (e.key === "/" && !isTyping && !state.modalApp)) {
+          if (state.modalApp) closeSheet();
           e.preventDefault();
-          $search.focus();
-          $search.select();
+          const target = window.innerWidth <= 899 ? $mobileSearch : $search;
+          target.focus();
+          target.select();
         }
       });
 
@@ -1417,21 +2517,20 @@
           data = await resp.json();
         }
         state.data = data;
-        document.getElementById("meta-pill").textContent = data.total + " 款 · v" + data.version;
-        document.getElementById("footer-ver").textContent = data.version;
-        renderCategories();
-        renderGrid();
+        document.getElementById("sidebar-ver").textContent = "签名目录 v" + data.version;
+        renderSidebarAndScopes();
+        renderContent();
 
         const m = location.hash.match(/^#app=([^&]+)/);
         if (m) {
           const target = decodeURIComponent(m[1]);
           const app = (data.apps || []).find((a) => a.id === target);
-          if (app) openModal(app);
+          if (app) openSheet(app);
         }
       }
 
       boot().catch((err) => {
-        $status.textContent = "加载应用目录失败：" + (err && err.message ? err.message : err);
+        $heroSubtitle.textContent = "加载应用目录失败：" + (err && err.message ? err.message : err);
       });
     })();
   </script>
