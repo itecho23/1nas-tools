@@ -182,7 +182,7 @@ const ringColor = computed(() => ["#ff453a", "#ff453a", "#ff9f0a", "#0a84ff", "#
   width: 28px;
   height: 28px;
   place-items: center;
-  border: 2.5px solid #26272b;
+  border: 2.5px solid #222327;
   border-radius: 50%;
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
 }

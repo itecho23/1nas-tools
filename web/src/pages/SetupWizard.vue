@@ -9,9 +9,6 @@ import {
   CircleAlert,
   Eye,
   EyeOff,
-  FolderOpen,
-  Globe,
-  Lock,
   RotateCcw,
   LoaderCircle,
 } from "lucide-vue-next";
@@ -90,6 +87,28 @@ const strength = computed(() => {
 });
 const strengthLabel = computed(() => ["太弱", "偏弱", "一般", "良好", "很强"][strength.value]);
 const avatarLetter = computed(() => (form.username.trim()[0] || "A").toUpperCase());
+// 即时校验（entering-data.md：发现问题立即反馈），只在用户输入过之后提示
+const usernameProblem = computed(() =>
+  form.username.trim() && !USERNAME_RE.test(form.username.trim()) ? "3-32 位字母、数字、点、横线或下划线，以字母或数字开头" : "",
+);
+const confirmState = computed<"" | "ok" | "bad">(() => {
+  if (!form.confirm) return "";
+  return form.confirm === form.password ? "ok" : "bad";
+});
+
+// 步骤指示（page-controls.md：表示有序页面之间的移动，居中放在窗口底部）
+const DOT_STEPS: Step[] = ["device", "account", "storage", "paths"];
+const dotIndex = computed(() => DOT_STEPS.indexOf(step.value));
+
+// 进入新步骤后把焦点放到该步第一个需要填写的控件
+const bodyRef = ref<HTMLElement | null>(null);
+function focusPane() {
+  bodyRef.value?.querySelector<HTMLElement>("[data-autofocus]")?.focus({ preventScroll: true });
+}
+
+function lowSpace(total: number, free: number): boolean {
+  return total > 0 && free / total < 0.1;
+}
 
 function pathProblem(value: string): string {
   const v = value.trim();
@@ -140,6 +159,11 @@ function back() {
 
 async function next() {
   if (!canContinue.value) {
+    // 字段下方已经给出提示时不再重复报错，直接把焦点移到出错的字段
+    if (step.value === "account" && (usernameProblem.value || confirmState.value === "bad")) {
+      bodyRef.value?.querySelector<HTMLElement>("[aria-invalid='true']")?.focus();
+      return;
+    }
     error.value = stepError.value;
     return;
   }
@@ -509,8 +533,8 @@ watch([form, storageChoice], () => {
     <!-- 设置助理窗口 -->
     <Transition name="sa-window">
       <div v-if="step !== 'hello'" class="sa-window" role="dialog" aria-modal="true" aria-label="1NAS-TOOLS 设置助理">
-        <div class="sa-window__body">
-          <Transition :name="direction === 'forward' ? 'sa-forward' : 'sa-back'" mode="out-in">
+        <div ref="bodyRef" class="sa-window__body">
+          <Transition :name="direction === 'forward' ? 'sa-forward' : 'sa-back'" mode="out-in" @after-enter="focusPane">
             <!-- 了解这台设备：读取系统、Docker 与存储卷，供「存储位置」推荐使用 -->
             <section v-if="step === 'device'" key="device" class="sa-pane">
               <SetupArt kind="device" :busy="checking" :status="deviceStatus" />
@@ -555,8 +579,21 @@ watch([form, storageChoice], () => {
               <div class="sa-form sa-form--grid">
                 <label class="sa-row">
                   <span>账户名称</span>
-                  <input v-model="form.username" class="sa-input" autocomplete="username" spellcheck="false" placeholder="admin" autofocus />
+                  <input
+                    v-model="form.username"
+                    class="sa-input"
+                    :class="{ 'is-invalid': !!usernameProblem }"
+                    autocomplete="username"
+                    autocapitalize="off"
+                    spellcheck="false"
+                    placeholder="admin"
+                    :aria-invalid="!!usernameProblem"
+                    aria-describedby="sa-username-hint"
+                  />
                 </label>
+                <p v-if="usernameProblem" id="sa-username-hint" class="sa-row sa-row--hint is-bad">
+                  <span /><span>{{ usernameProblem }}</span>
+                </p>
                 <label class="sa-row">
                   <span>密码</span>
                   <span class="sa-password">
@@ -566,28 +603,46 @@ watch([form, storageChoice], () => {
                       :type="showPassword ? 'text' : 'password'"
                       autocomplete="new-password"
                       :placeholder="`至少 ${MIN_PASSWORD} 位`"
+                      aria-describedby="sa-strength"
+                      data-autofocus
                     />
                     <button type="button" class="sa-eye" :aria-label="showPassword ? '隐藏密码' : '显示密码'" @click="showPassword = !showPassword">
-                      <EyeOff v-if="showPassword" :size="14" />
-                      <Eye v-else :size="14" />
+                      <EyeOff v-if="showPassword" :size="15" />
+                      <Eye v-else :size="15" />
                     </button>
                   </span>
                 </label>
-                <label class="sa-row">
-                  <span>验证</span>
-                  <input v-model="form.confirm" class="sa-input" type="password" autocomplete="new-password" placeholder="再次输入密码" />
-                </label>
-                <div class="sa-row sa-row--meta">
+                <div id="sa-strength" class="sa-row sa-row--hint" aria-live="polite">
                   <span />
-                  <span class="sa-strength" :class="'level-' + strength">
-                    <em>{{ form.password ? strengthLabel : `密码至少 ${MIN_PASSWORD} 位` }}</em>
+                  <span class="sa-strength" :class="'level-' + (form.password ? strength : 0)">
+                    <span class="sa-strength__bars" aria-hidden="true"><i v-for="n in 4" :key="n" :class="{ on: form.password && n <= Math.max(1, strength) }" /></span>
+                    <em>{{ form.password ? `密码强度：${strengthLabel}` : "建议混合大小写字母、数字和符号" }}</em>
                   </span>
                 </div>
+                <label class="sa-row">
+                  <span>验证</span>
+                  <span class="sa-password">
+                    <input
+                      v-model="form.confirm"
+                      class="sa-input"
+                      :class="{ 'is-invalid': confirmState === 'bad' }"
+                      type="password"
+                      autocomplete="new-password"
+                      placeholder="再次输入密码"
+                      :aria-invalid="confirmState === 'bad'"
+                      aria-describedby="sa-confirm-hint"
+                    />
+                    <span v-if="confirmState === 'ok'" class="sa-field-check" aria-hidden="true"><Check :size="14" :stroke-width="2.6" /></span>
+                  </span>
+                </label>
+                <p id="sa-confirm-hint" class="sa-row sa-row--hint" :class="confirmState ? 'is-' + confirmState : ''" aria-live="polite">
+                  <span /><span>{{ confirmState === "ok" ? "两次输入一致" : confirmState === "bad" ? "两次输入的密码不一致" : "" }}</span>
+                </p>
               </div>
             </section>
 
             <!-- 存储位置：基于「了解这台设备」读到的存储卷 -->
-            <section v-else-if="step === 'storage'" key="storage" class="sa-pane sa-pane--top">
+            <section v-else-if="step === 'storage'" key="storage" class="sa-pane">
               <SetupArt kind="storage" />
               <h2>选择存储位置</h2>
               <p class="sa-lead">应用数据和备份保存在这里，之后可在「设置」中修改。</p>
@@ -609,7 +664,7 @@ watch([form, storageChoice], () => {
                       </span>
                       <small v-if="env?.default.totalBytes" class="sa-cap">可用 {{ formatBytes(env.default.freeBytes) }} / {{ formatBytes(env.default.totalBytes) }}</small>
                     </span>
-                    <span v-if="env?.default.totalBytes" class="sa-meter">
+                    <span v-if="env?.default.totalBytes" class="sa-meter" :class="{ 'is-low': lowSpace(env.default.totalBytes, env.default.freeBytes) }">
                       <i :style="{ width: usedPercent(env.default.totalBytes, env.default.freeBytes) + '%' }" />
                     </span>
                     <small class="is-mono">{{ env ? defaultRootLabel : "管理器数据目录下的 appdata 与 backups" }}</small>
@@ -636,7 +691,7 @@ watch([form, storageChoice], () => {
                       </span>
                       <small class="sa-cap">可用 {{ formatBytes(volume.freeBytes) }} / {{ formatBytes(volume.totalBytes) }}</small>
                     </span>
-                    <span class="sa-meter"><i :style="{ width: usedPercent(volume.totalBytes, volume.freeBytes) + '%' }" /></span>
+                    <span class="sa-meter" :class="{ 'is-low': lowSpace(volume.totalBytes, volume.freeBytes) }"><i :style="{ width: usedPercent(volume.totalBytes, volume.freeBytes) + '%' }" /></span>
                     <small v-if="!volume.usable" class="is-warn">{{ volume.reason }}</small>
                   </span>
                 </button>
@@ -676,18 +731,19 @@ watch([form, storageChoice], () => {
                   </Transition>
                 </div>
                 <div class="sa-group">
-                  <div v-for="item in pathCards" :key="item.field" class="sa-grow" :class="{ 'is-warn': !!item.problem }">
-                    <span class="sa-grow__icon" :class="'sa-grow__icon--' + item.field"><FolderOpen :size="13" :stroke-width="2" /></span>
+                  <div v-for="item in pathCards" :key="item.field" class="sa-grow sa-grow--path" :class="{ 'is-warn': !!item.problem }">
                     <span class="sa-grow__label">{{ item.label }}</span>
                     <input
                       v-model="form[item.field]"
                       class="sa-grow__field is-path"
                       spellcheck="false"
+                      autocapitalize="off"
                       :placeholder="item.placeholder"
-                      :aria-label="item.label"
+                      :aria-label="`${item.label}目录`"
+                      :aria-invalid="!!item.problem"
                       :title="form[item.field]"
                     />
-                    <button type="button" class="sa-mbtn" @click="picker = item.field">选取…</button>
+                    <button type="button" class="sa-mbtn" :aria-label="`选取${item.label}目录`" @click="picker = item.field">选取…</button>
                   </div>
                 </div>
                 <p class="sa-group-foot" :class="{ 'is-warn': !!storageProblem }">
@@ -698,7 +754,6 @@ watch([form, storageChoice], () => {
                 <div class="sa-group-head"><h3 class="sa-group-title">网络</h3></div>
                 <div class="sa-group">
                   <div class="sa-grow" :class="{ 'is-warn': !!portProblem }">
-                    <span class="sa-grow__icon sa-grow__icon--port"><Globe :size="13" :stroke-width="2" /></span>
                     <span class="sa-grow__label">访问端口</span>
                     <span class="sa-grow__status" :class="'is-' + portStatus">
                       <LoaderCircle v-if="portStatus === 'checking'" :size="11" class="sa-spin" />
@@ -751,6 +806,9 @@ watch([form, storageChoice], () => {
               </ul>
             </section>
           </Transition>
+          <Transition name="sa-fade-quick">
+            <p v-if="error" class="sa-alert" role="alert"><CircleAlert :size="14" aria-hidden="true" />{{ error }}</p>
+          </Transition>
         </div>
 
         <SetupFolderPicker
@@ -766,7 +824,12 @@ watch([form, storageChoice], () => {
           <div class="sa-bar__side">
             <button v-if="showBack" type="button" class="sa-btn" @click="back">返回</button>
           </div>
-          <p class="sa-error" role="alert">{{ error }}</p>
+          <div class="sa-dots">
+            <template v-if="dotIndex >= 0">
+              <i v-for="(s, i) in DOT_STEPS" :key="s" :class="{ 'is-on': i === dotIndex, 'is-done': i < dotIndex }" aria-hidden="true" />
+              <span class="sa-sr">第 {{ dotIndex + 1 }} 步，共 {{ DOT_STEPS.length }} 步</span>
+            </template>
+          </div>
           <div class="sa-bar__side sa-bar__side--end">
             <button
               type="button"
@@ -784,15 +847,34 @@ watch([form, storageChoice], () => {
 </template>
 
 <style scoped>
-/* ---------- 全屏背景 ---------- */
+/* ============================================================
+   设置助理（macOS Setup Assistant）
+   - 背景：清晰的桌面壁纸 + 径向压暗，与登录页一致；模糊只留给窗口这一层功能面板（liquid-glass.md）
+   - 窗口：固定尺寸，标题区在每一步的同一位置，换步时不跳动；底部居中步骤指示（page-controls.md）
+   - 内容列统一 460px；文字 ≥ 12px，手机输入框 16px 防止 iOS 聚焦放大
+   ============================================================ */
+
 .sa-screen {
+  --sa-text: #f5f5f7;
+  --sa-text-2: rgb(235 235 245 / 0.68);
+  --sa-text-3: rgb(235 235 245 / 0.55);
+  --sa-hair: rgb(255 255 255 / 0.1);
+  --sa-fill: rgb(255 255 255 / 0.055);
+  --sa-fill-2: rgb(255 255 255 / 0.09);
+  --sa-accent: #0a84ff;
+  --sa-accent-text: #4aa3ff;
+  --sa-ok: #30d158;
+  --sa-warn: #ffb340;
+  --sa-bad: #ff7a72;
+  --sa-col: 460px;
   position: relative;
   display: grid;
   min-height: 100vh;
+  min-height: 100dvh;
   place-items: center;
   padding: 24px;
   overflow: hidden;
-  color: #f5f5f7;
+  color: var(--sa-text);
   background: var(--desktop-backdrop);
   font-family: var(--font-sans);
   font-size: 13px;
@@ -800,16 +882,18 @@ watch([form, storageChoice], () => {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
+
 .sa-screen::before {
   position: absolute;
   inset: 0;
-  background: rgba(8, 9, 12, 0.42);
-  backdrop-filter: blur(26px) saturate(140%);
-  -webkit-backdrop-filter: blur(26px) saturate(140%);
+  background: radial-gradient(ellipse at 50% 40%, rgb(0 0 0 / 0.18) 0%, rgb(0 0 0 / 0.5) 100%);
   content: "";
   transition: background 0.8s ease;
 }
-.sa-screen.is-hello::before { background: rgba(4, 5, 7, 0.62); }
+
+.sa-screen.is-hello::before {
+  background: radial-gradient(ellipse at 50% 42%, rgb(0 0 0 / 0.28) 0%, rgb(0 0 0 / 0.62) 100%);
+}
 
 /* ---------- 你好 ---------- */
 .sa-hello {
@@ -821,11 +905,17 @@ watch([form, storageChoice], () => {
   place-items: center;
   padding: 0 24px 9vh;
 }
-.sa-hello__stage { display: grid; min-height: 160px; place-items: center; }
+
+.sa-hello__stage {
+  display: grid;
+  min-height: 160px;
+  place-items: center;
+}
+
 .sa-hello__word {
   margin: 0;
   padding: 0.08em 0.04em;
-  background: linear-gradient(180deg, #fff 30%, rgba(255, 255, 255, 0.72));
+  background: linear-gradient(180deg, #fff 30%, rgb(255 255 255 / 0.74));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -834,322 +924,1227 @@ watch([form, storageChoice], () => {
   font-weight: 200;
   letter-spacing: -0.035em;
   line-height: 1.05;
+  text-shadow: 0 2px 30px rgb(0 0 0 / 0.18);
 }
+
 /* 中日韩文字：苹方 Ultralight 笔画过细，改用 Light 并恢复正常字距 */
-.sa-hello__word.is-cjk { font-size: clamp(60px, 9.5vw, 116px); font-weight: 300; letter-spacing: 0.02em; }
-.sa-hello__foot { display: flex; flex-direction: column; align-items: center; gap: 12px; color: rgba(255, 255, 255, 0.6); font-size: 13px; font-weight: 500; letter-spacing: 0.01em; }
+.sa-hello__word.is-cjk {
+  font-size: clamp(60px, 9.5vw, 116px);
+  font-weight: 300;
+  letter-spacing: 0.02em;
+}
+
+.sa-hello__foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  color: rgb(255 255 255 / 0.72);
+  font-size: 14px;
+  font-weight: 500;
+}
+
 .sa-hello__go {
   display: grid;
-  width: 52px;
-  height: 52px;
+  width: 56px;
+  height: 56px;
   place-items: center;
-  border: 0.5px solid rgba(255, 255, 255, 0.3);
+  border: 0.5px solid rgb(255 255 255 / 0.32);
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.14);
-  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.35), 0 8px 24px rgba(0, 0, 0, 0.3);
+  background: rgb(255 255 255 / 0.16);
+  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.38), 0 10px 28px rgb(0 0 0 / 0.32);
   backdrop-filter: blur(20px) saturate(160%);
   -webkit-backdrop-filter: blur(20px) saturate(160%);
   color: #fff;
   cursor: pointer;
   transition: background 0.2s ease, transform 0.2s ease;
 }
-.sa-hello__go:hover { background: rgba(255, 255, 255, 0.22); transform: translateX(2px); }
-.sa-hello__go:focus-visible { outline: 3px solid rgb(10 132 255 / 0.7); outline-offset: 3px; }
+
+.sa-hello__go:hover {
+  background: rgb(255 255 255 / 0.24);
+  transform: translateX(2px);
+}
+
+.sa-hello__go:focus-visible {
+  outline: 3px solid rgb(10 132 255 / 0.7);
+  outline-offset: 3px;
+}
 
 /* ---------- 窗口 ---------- */
 .sa-window {
   position: relative;
   z-index: 1;
   display: flex;
-  width: min(640px, 100%);
-  /* 高度跟随内容，只保留一个下限，避免内容少的步骤留下大片空白 */
-  min-height: min(548px, calc(100vh - 48px));
-  max-height: calc(100vh - 48px);
+  width: min(680px, 100%);
+  height: min(620px, calc(100dvh - 48px));
   flex-direction: column;
-  border: 0.5px solid rgba(255, 255, 255, 0.16);
-  border-radius: 14px;
-  background: rgba(38, 38, 41, 0.78);
-  backdrop-filter: blur(50px) saturate(180%);
-  -webkit-backdrop-filter: blur(50px) saturate(180%);
-  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.7), 0 24px 60px rgba(0, 0, 0, 0.42),
-    0 60px 140px rgba(0, 0, 0, 0.35);
+  border: 0.5px solid rgb(255 255 255 / 0.15);
+  border-radius: 18px;
+  background: rgb(30 31 35 / 0.74);
+  backdrop-filter: blur(40px) saturate(170%);
+  -webkit-backdrop-filter: blur(40px) saturate(170%);
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.12),
+    0 0 0 0.5px rgb(0 0 0 / 0.7),
+    0 24px 60px rgb(0 0 0 / 0.4),
+    0 60px 140px rgb(0 0 0 / 0.3);
   overflow: hidden;
 }
-.sa-window__body { display: flex; flex: 1; flex-direction: column; padding: 44px 64px 8px; overflow: hidden auto; }
-/* 内容在窗口内垂直居中（略偏上），多出的高度均分到上下，而不是全部堆在底部 */
-.sa-pane { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; padding-bottom: 16px; text-align: center; }
-.sa-pane--center { padding-bottom: 28px; }
-/* 内容可能超过窗口高度（存储卷较多）：从顶部排列，由窗口滚动 */
-.sa-pane--top { justify-content: flex-start; }
-.sa-pane h2 { margin: 0 0 10px; font-family: var(--font-display); font-size: 28px; font-weight: 600; letter-spacing: -0.012em; line-height: 1.2; }
-.sa-lead { max-width: 460px; margin: 0 0 26px; color: rgba(235, 235, 245, 0.62); font-size: 13px; line-height: 1.55; }
-.sa-lead strong { color: #f5f5f7; font-weight: 600; }
-.sa-lead--small { margin-top: 12px; font-size: 12px; }
 
+.sa-window__body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  padding: 40px 72px 4px;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+}
 
-/* 列表（类似「关于本机」） */
+/* 标题区在每一步都从同一高度开始，换步时插图与标题不跳动 */
+.sa-pane {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  align-items: center;
+  padding-bottom: 12px;
+  text-align: center;
+}
+
+/* 正在设置 / 欢迎：没有表单，整体在窗口里居中 */
+.sa-pane--center {
+  justify-content: center;
+  padding-bottom: 36px;
+}
+
+.sa-pane h2 {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  line-height: 1.2;
+}
+
+.sa-lead {
+  max-width: var(--sa-col);
+  margin: 0 0 24px;
+  color: var(--sa-text-2);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.sa-lead strong {
+  color: var(--sa-text);
+  font-weight: 600;
+}
+
+.sa-lead--small {
+  margin-top: 14px;
+  font-size: 12px;
+}
+
+/* 内联错误：放在内容下方，读屏通过 role="alert" 播报 */
+.sa-alert {
+  display: flex;
+  width: min(var(--sa-col), 100%);
+  align-items: flex-start;
+  gap: 8px;
+  margin: 4px auto 8px;
+  border: 0.5px solid rgb(255 105 97 / 0.32);
+  border-radius: 10px;
+  background: rgb(255 69 58 / 0.12);
+  padding: 9px 12px;
+  color: #ffa49e;
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-align: left;
+}
+
+.sa-alert svg {
+  flex: none;
+  margin-top: 2.5px;
+}
+
+/* ---------- 信息列表（类似「关于本机」） ---------- */
 .sa-list {
-  width: min(440px, 100%);
+  width: min(var(--sa-col), 100%);
   margin: 0;
   padding: 0;
-  border: 0.5px solid rgba(255, 255, 255, 0.08);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.045);
+  border: 0.5px solid var(--sa-hair);
+  border-radius: 12px;
+  background: var(--sa-fill);
   list-style: none;
   text-align: left;
 }
-.sa-list li { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 40px; padding: 0 14px; font-size: 13px; }
-.sa-list li + li { box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.08); }
-.sa-list span { color: rgba(245, 245, 247, 0.88); }
-.sa-list strong { display: inline-flex; align-items: center; gap: 6px; color: rgba(235, 235, 245, 0.6); font-weight: 400; }
-.sa-list strong.is-ok { color: #30d158; }
-.sa-list strong.is-bad { color: #ff6961; }
-.sa-list strong.is-mono { font-family: var(--font-mono); font-size: 11.5px; word-break: break-all; }
-.sa-list--compact li { min-height: 36px; }
-.sa-note { display: flex; width: min(440px, 100%); align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; font-size: 12px; text-align: left; }
-.sa-note--bad span { color: #ff8a82; line-height: 1.5; }
-.sa-note--warn span { color: #ffcc66; line-height: 1.5; }
-.sa-link { flex: none; border: 0; background: none; color: #409cff; font-size: 12px; cursor: pointer; }
 
-/* 表单 */
-.sa-form { display: flex; width: min(400px, 100%); flex-direction: column; gap: 16px; text-align: left; }
-.sa-form--grid { display: grid; width: min(430px, 100%); gap: 10px; }
-.sa-form--paths { margin-top: 16px; }
-.sa-row { display: grid; grid-template-columns: 76px 1fr; align-items: center; gap: 12px; font-size: 13px; }
-.sa-row > span:first-child { color: rgba(245, 245, 247, 0.85); text-align: right; }
-.sa-row--meta small { color: rgba(245, 245, 247, 0.48); font-size: 11px; }
+.sa-list li {
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 16px;
+  font-size: 13px;
+}
+
+.sa-list li + li {
+  box-shadow: inset 0 0.5px 0 var(--sa-hair);
+}
+
+.sa-list span {
+  color: rgb(245 245 247 / 0.9);
+}
+
+.sa-list strong {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  color: var(--sa-text-2);
+  font-weight: 400;
+  text-align: right;
+}
+
+.sa-list strong.is-ok {
+  color: var(--sa-ok);
+}
+
+.sa-list strong.is-bad {
+  color: var(--sa-bad);
+}
+
+.sa-list strong.is-mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.sa-list--compact li {
+  min-height: 38px;
+}
+
+.sa-note {
+  display: flex;
+  width: min(var(--sa-col), 100%);
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  font-size: 12.5px;
+  text-align: left;
+}
+
+.sa-note--bad span {
+  color: #ff9a93;
+  line-height: 1.5;
+}
+
+.sa-note--warn span {
+  color: #ffcc66;
+  line-height: 1.5;
+}
+
+.sa-link {
+  flex: none;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  padding: 2px 6px;
+  color: var(--sa-accent-text);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.sa-link:hover {
+  background: rgb(10 132 255 / 0.14);
+}
+
+.sa-link:focus-visible {
+  outline: 3px solid rgb(10 132 255 / 0.5);
+}
+
+/* ---------- 账户表单：右对齐标签 + 输入框，提示紧跟所属字段 ---------- */
+.sa-form {
+  display: grid;
+  width: min(var(--sa-col), 100%);
+  gap: 10px;
+  text-align: left;
+}
+
+.sa-row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.sa-row > span:first-child {
+  color: rgb(245 245 247 / 0.88);
+  text-align: right;
+}
+
+/* 字段下方的提示行：与输入框左缘对齐，收紧与上一行的间距 */
+.sa-row--hint {
+  min-height: 16px;
+  margin-top: -4px;
+  color: var(--sa-text-3);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.sa-row--hint:empty,
+.sa-row--hint > span:last-child:empty {
+  min-height: 0;
+}
+
+.sa-row--hint.is-bad > span:last-child {
+  color: var(--sa-bad);
+}
+
+.sa-row--hint.is-ok > span:last-child {
+  color: var(--sa-ok);
+}
+
 .sa-input {
   width: 100%;
-  height: 30px;
+  height: 32px;
   box-sizing: border-box;
-  border: 0.5px solid rgba(255, 255, 255, 0.18);
-  border-radius: 7px;
-  background: rgba(255, 255, 255, 0.07);
-  box-shadow: inset 0 0.5px 1px rgba(0, 0, 0, 0.25);
-  padding: 0 10px;
-  color: #f5f5f7;
+  border: 0.5px solid rgb(255 255 255 / 0.18);
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.07);
+  box-shadow: inset 0 0.5px 1px rgb(0 0 0 / 0.25);
+  padding: 0 11px;
+  color: var(--sa-text);
   font: inherit;
   font-size: 13px;
   outline: none;
   transition: box-shadow 0.15s ease, border-color 0.15s ease;
 }
-.sa-input::placeholder { color: rgba(245, 245, 247, 0.32); }
-.sa-input:focus { border-color: rgb(10 132 255 / 0.9); box-shadow: 0 0 0 3.5px rgb(10 132 255 / 0.42); }
-.sa-input--mono { font-family: var(--font-mono); font-size: 12px; }
-.sa-password { position: relative; display: block; }
-.sa-password .sa-input { padding-right: 32px; }
-.sa-eye { position: absolute; top: 3px; right: 3px; display: grid; width: 24px; height: 24px; place-items: center; border: 0; border-radius: 4px; background: none; color: rgba(245, 245, 247, 0.5); cursor: pointer; }
-.sa-eye:hover { color: #f5f5f7; }
-.sa-strength { display: flex; align-items: center; gap: 4px; }
-.sa-strength em { margin-left: 0; color: rgba(245, 245, 247, 0.5); font-size: 11px; font-style: normal; }
 
-/* 存储选项 */
-.sa-choices { display: flex; width: min(430px, 100%); flex-direction: column; gap: 8px; }
+.sa-input::placeholder {
+  color: rgb(245 245 247 / 0.36);
+}
+
+.sa-input:focus {
+  border-color: rgb(10 132 255 / 0.9);
+  box-shadow: 0 0 0 3.5px rgb(10 132 255 / 0.4);
+}
+
+.sa-input.is-invalid {
+  border-color: rgb(255 105 97 / 0.85);
+}
+
+.sa-input.is-invalid:focus {
+  box-shadow: 0 0 0 3.5px rgb(255 69 58 / 0.32);
+}
+
+.sa-password {
+  position: relative;
+  display: block;
+}
+
+.sa-password .sa-input {
+  padding-right: 36px;
+}
+
+.sa-eye {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: rgb(245 245 247 / 0.55);
+  cursor: pointer;
+}
+
+.sa-eye:hover {
+  background: rgb(255 255 255 / 0.08);
+  color: var(--sa-text);
+}
+
+.sa-eye:focus-visible {
+  outline: 2px solid rgb(10 132 255 / 0.7);
+}
+
+.sa-field-check {
+  position: absolute;
+  top: 50%;
+  right: 11px;
+  display: grid;
+  color: var(--sa-ok);
+  transform: translateY(-50%);
+  animation: sa-pop 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.4) both;
+}
+
+/* 密码强度：四格指示 + 文字（颜色不是唯一信息来源） */
+.sa-strength {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sa-strength__bars {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.sa-strength__bars i {
+  width: 22px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.12);
+  transition: background 0.25s ease;
+}
+
+.sa-strength em {
+  color: var(--sa-text-3);
+  font-style: normal;
+}
+
+.sa-strength.level-1 .sa-strength__bars i.on { background: #ff6961; }
+.sa-strength.level-2 .sa-strength__bars i.on { background: #ffb340; }
+.sa-strength.level-3 .sa-strength__bars i.on { background: #409cff; }
+.sa-strength.level-4 .sa-strength__bars i.on { background: #30d158; }
+.sa-strength.level-1 em { color: #ff8a82; }
+.sa-strength.level-2 em { color: #ffc266; }
+.sa-strength.level-3 em { color: #6cb4ff; }
+.sa-strength.level-4 em { color: #4cd964; }
+
+/* ---------- 存储位置：单选卡片 ---------- */
+.sa-choices {
+  display: flex;
+  width: min(var(--sa-col), 100%);
+  flex-direction: column;
+  gap: 8px;
+}
+
 .sa-choice {
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  border: 0.5px solid rgba(255, 255, 255, 0.1);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.045);
-  padding: 12px 14px;
+  border: 0.5px solid var(--sa-hair);
+  border-radius: 12px;
+  background: var(--sa-fill);
+  padding: 13px 16px;
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.2s ease;
 }
-.sa-choice { transition: background 0.15s ease, border-color 0.15s ease; }
-.sa-choice:hover { background: rgba(255, 255, 255, 0.07); }
-.sa-choice.is-on { border-color: rgb(10 132 255 / 0.85); background: rgb(10 132 255 / 0.14); box-shadow: 0 0 0 0.5px rgb(10 132 255 / 0.85); }
-.sa-choice:focus-visible { outline: 3px solid rgb(10 132 255 / 0.5); outline-offset: 1px; }
-.sa-choice span { display: flex; flex-direction: column; gap: 3px; }
-.sa-choice strong { font-size: 13px; font-weight: 600; }
-.sa-choice small { color: rgba(235, 235, 245, 0.55); font-size: 11.5px; line-height: 1.45; }
-.sa-radio { flex: none; width: 14px; height: 14px; margin-top: 2px; box-sizing: border-box; border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 50%; }
-.sa-choice.is-on .sa-radio { border: 4px solid #0a84ff; background: #fff; }
-.sa-choice:disabled { opacity: 0.55; cursor: not-allowed; }
-.sa-choice:disabled:hover { background: rgba(255, 255, 255, 0.045); }
-.sa-choice__main { flex: 1; min-width: 0; }
-.sa-choice .sa-choice__title { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; }
-.sa-choice .sa-choice__head { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
-.sa-choice small.sa-cap { flex: none; color: rgba(235, 235, 245, 0.5); font-size: 11px; font-variant-numeric: tabular-nums; }
-.sa-choice .is-mono { font-family: var(--font-mono); font-weight: 500; letter-spacing: 0; word-break: break-all; }
-.sa-choice small.is-mono { font-size: 11px; font-weight: 400; }
-.sa-choice small.is-warn { color: #ffb340; }
-.sa-badge, .sa-tag { border-radius: 4px; padding: 1px 6px; font-size: 10.5px; font-style: normal; font-weight: 600; line-height: 16px; }
-.sa-badge { background: rgb(10 132 255 / 0.9); color: #fff; }
-.sa-tag { background: rgba(255, 255, 255, 0.1); color: rgba(235, 235, 245, 0.7); font-weight: 500; }
-.sa-choice .sa-meter { display: block; width: 100%; height: 4px; margin: 4px 0 1px; border-radius: 2px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
-.sa-meter i { display: block; height: 100%; border-radius: 2px; background: linear-gradient(90deg, #64d2ff, #0a84ff); }
 
-/* 进度 */
-.sa-progress { width: 240px; height: 5px; margin-top: 20px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
-.sa-progress i { display: block; height: 100%; background: #f5f5f7; transform-origin: left; transition: transform 0.6s ease; }
-.sa-spin { animation: sa-spin 0.9s linear infinite; }
-@keyframes sa-spin { to { transform: rotate(360deg); } }
+.sa-choice:hover {
+  background: var(--sa-fill-2);
+}
 
-/* 底部按钮栏 */
-/* macOS 设置助理：「返回」在左下，「继续」在右下，错误提示居中 */
-.sa-window__bar { display: grid; grid-template-columns: 1fr minmax(0, 2fr) 1fr; align-items: center; gap: 16px; padding: 14px 22px 20px; }
-.sa-bar__side { display: flex; gap: 10px; }
-.sa-bar__side--end { justify-content: flex-end; }
-.sa-error { min-height: 16px; margin: 0; color: #ff8a82; font-size: 12px; line-height: 1.4; text-align: center; }
-.sa-btn {
-  min-width: 84px;
-  height: 28px;
+.sa-choice.is-on {
+  border-color: rgb(10 132 255 / 0.85);
+  background: rgb(10 132 255 / 0.13);
+  box-shadow: 0 0 0 0.5px rgb(10 132 255 / 0.85);
+}
+
+.sa-choice:focus-visible {
+  outline: 3px solid rgb(10 132 255 / 0.5);
+  outline-offset: 1px;
+}
+
+.sa-choice span {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sa-choice strong {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.sa-choice small {
+  color: var(--sa-text-3);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.sa-radio {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  box-sizing: border-box;
+  border: 1px solid rgb(255 255 255 / 0.38);
+  border-radius: 50%;
+  transition: border-width 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+
+.sa-choice.is-on .sa-radio {
+  border: 5px solid var(--sa-accent);
+  background: #fff;
+}
+
+.sa-choice:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.sa-choice:disabled:hover {
+  background: var(--sa-fill);
+}
+
+.sa-choice__main {
+  min-width: 0;
+  flex: 1;
+}
+
+.sa-choice .sa-choice__title {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.sa-choice .sa-choice__head {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sa-choice small.sa-cap {
+  flex: none;
+  color: var(--sa-text-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sa-choice .is-mono {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  letter-spacing: 0;
+  word-break: break-all;
+}
+
+.sa-choice small.is-mono {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.sa-choice small.is-warn {
+  color: var(--sa-warn);
+}
+
+.sa-badge,
+.sa-tag {
+  border-radius: 5px;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.sa-badge {
+  background: rgb(10 132 255 / 0.22);
+  color: #6cb4ff;
+}
+
+.sa-tag {
+  background: rgb(255 255 255 / 0.1);
+  color: var(--sa-text-2);
+  font-weight: 500;
+}
+
+.sa-choice .sa-meter {
+  display: block;
+  width: 100%;
+  height: 4px;
+  margin: 5px 0 2px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.12);
+  overflow: hidden;
+}
+
+.sa-meter i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #64d2ff, #0a84ff);
+}
+
+/* 剩余空间不足 10%：容量条改为橙色，提醒换一个位置 */
+.sa-meter.is-low i {
+  background: linear-gradient(90deg, #ffd060, #ff9f0a);
+}
+
+/* ---------- 确认目录与端口：系统设置式分组 ---------- */
+.sa-lead .is-mono,
+.sa-group-foot .is-mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.sa-group-wrap {
+  width: min(var(--sa-col), 100%);
+  text-align: left;
+  animation: sa-rise 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) 0.08s both;
+}
+
+.sa-group-head {
+  display: flex;
+  min-height: 22px;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin: 0 2px 6px 12px;
+}
+
+.sa-group-title {
+  margin: 0;
+  color: var(--sa-text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sa-group-action {
+  display: inline-flex;
+  height: 22px;
+  align-items: center;
+  gap: 4px;
   border: 0;
+  border-radius: 6px;
+  background: none;
+  padding: 0 7px;
+  color: var(--sa-accent-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.sa-group-action:hover {
+  background: rgb(10 132 255 / 0.14);
+}
+
+.sa-group-action:active {
+  background: rgb(10 132 255 / 0.22);
+}
+
+.sa-group-action:focus-visible {
+  outline: 3px solid rgb(10 132 255 / 0.5);
+  outline-offset: 1px;
+}
+
+.sa-group {
+  border: 0.5px solid var(--sa-hair);
+  border-radius: 12px;
+  background: var(--sa-fill);
+  overflow: hidden;
+}
+
+.sa-grow {
+  display: flex;
+  min-height: 46px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px 0 14px;
+}
+
+.sa-grow + .sa-grow {
+  box-shadow: inset 0 0.5px 0 var(--sa-hair);
+}
+
+.sa-grow__label {
+  flex: none;
+  min-width: 56px;
+  color: rgb(245 245 247 / 0.92);
+  font-size: 13px;
+}
+
+/* 路径框常显内嵌底色，一眼就能看出可以直接编辑 */
+.sa-grow__field {
+  min-width: 0;
+  height: 28px;
+  flex: 1;
+  box-sizing: border-box;
+  border: 0.5px solid rgb(255 255 255 / 0.1);
   border-radius: 7px;
-  background: rgba(255, 255, 255, 0.15);
-  padding: 0 18px;
-  color: #f5f5f7;
+  background: rgb(0 0 0 / 0.16);
+  padding: 0 9px;
+  color: var(--sa-text);
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+  text-overflow: ellipsis;
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.sa-grow__field.is-path {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.sa-grow__field:hover:not(:disabled) {
+  border-color: rgb(255 255 255 / 0.16);
+}
+
+.sa-grow__field:focus {
+  border-color: rgb(10 132 255 / 0.9);
+  background: rgb(0 0 0 / 0.26);
+  box-shadow: 0 0 0 3px rgb(10 132 255 / 0.4);
+}
+
+.sa-grow__field.is-port {
+  width: 80px;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.sa-grow__field:disabled {
+  border-color: transparent;
+  background: transparent;
+  color: var(--sa-text-3);
+  cursor: default;
+}
+
+.sa-grow.is-warn .sa-grow__field {
+  border-color: rgb(255 179 64 / 0.6);
+  color: var(--sa-warn);
+}
+
+.sa-grow__status {
+  margin-left: auto;
+  color: var(--sa-text-3);
+  font-size: 12px;
+}
+
+.sa-grow__status.is-ok {
+  color: var(--sa-ok);
+}
+
+.sa-grow__status.is-bad {
+  color: var(--sa-warn);
+}
+
+.sa-grow__status.is-checking {
+  display: inline-flex;
+}
+
+.sa-mbtn {
+  height: 28px;
+  flex: none;
+  border: 0.5px solid rgb(255 255 255 / 0.1);
+  border-radius: 7px;
+  background: rgb(255 255 255 / 0.13);
+  box-shadow: 0 0.5px 1px rgb(0 0 0 / 0.3), inset 0 0.5px 0 rgb(255 255 255 / 0.1);
+  padding: 0 11px;
+  color: var(--sa-text);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.sa-mbtn:hover {
+  background: rgb(255 255 255 / 0.19);
+}
+
+.sa-mbtn:active {
+  background: rgb(255 255 255 / 0.24);
+}
+
+.sa-mbtn:focus-visible {
+  outline: 3px solid rgb(10 132 255 / 0.5);
+  outline-offset: 1px;
+}
+
+.sa-group-foot {
+  margin: 7px 12px 18px;
+  color: var(--sa-text-3);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.sa-group-foot:last-child {
+  margin-bottom: 0;
+}
+
+.sa-group-foot.is-warn {
+  color: var(--sa-warn);
+}
+
+/* ---------- 进度 ---------- */
+.sa-progress {
+  width: 260px;
+  height: 6px;
+  margin-top: 22px;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 0.14);
+  overflow: hidden;
+}
+
+.sa-progress i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--sa-accent);
+  transform-origin: left;
+  transition: transform 0.6s ease;
+}
+
+.sa-spin {
+  animation: sa-spin 0.9s linear infinite;
+}
+
+@keyframes sa-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ---------- 底部按钮栏：返回（左）· 步骤指示（中）· 继续（右） ---------- */
+.sa-window__bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 24px 22px;
+}
+
+.sa-bar__side {
+  display: flex;
+  gap: 10px;
+}
+
+.sa-bar__side--end {
+  justify-content: flex-end;
+}
+
+.sa-dots {
+  display: inline-flex;
+  min-height: 6px;
+  align-items: center;
+  gap: 7px;
+}
+
+.sa-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 0.22);
+  transition: width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.3s ease;
+}
+
+.sa-dots i.is-done {
+  background: rgb(255 255 255 / 0.5);
+}
+
+.sa-dots i.is-on {
+  width: 18px;
+  background: var(--sa-text);
+}
+
+.sa-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.sa-btn {
+  position: relative;
+  min-width: 92px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.14);
+  padding: 0 20px;
+  color: var(--sa-text);
   font: inherit;
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), 0 0.5px 1.5px rgba(0, 0, 0, 0.3);
+  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.18), 0 0.5px 1.5px rgb(0 0 0 / 0.3);
   transition: background 0.15s ease, filter 0.15s ease;
 }
-.sa-btn:hover { background: rgba(255, 255, 255, 0.21); }
-.sa-btn:active { filter: brightness(0.9); }
-.sa-btn--primary { background: linear-gradient(180deg, #3a95ff, #0a7aff); color: #fff; box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.35), 0 1px 2px rgba(0, 0, 0, 0.35); }
-.sa-btn--primary:hover { background: linear-gradient(180deg, #4ea0ff, #1d85ff); }
-.sa-btn:disabled { opacity: 0.4; cursor: default; }
-.sa-btn:focus-visible { outline: 3px solid rgb(10 132 255 / 0.55); outline-offset: 1px; }
+
+.sa-btn:hover {
+  background: rgb(255 255 255 / 0.2);
+}
+
+.sa-btn:active {
+  filter: brightness(0.9);
+}
+
+.sa-btn--primary {
+  background: linear-gradient(180deg, #3a95ff, #0a7aff);
+  color: #fff;
+  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.35), 0 1px 2px rgb(0 0 0 / 0.35);
+}
+
+.sa-btn--primary:hover {
+  background: linear-gradient(180deg, #4ea0ff, #1d85ff);
+}
+
+.sa-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.sa-btn:focus-visible {
+  outline: 3px solid rgb(10 132 255 / 0.55);
+  outline-offset: 2px;
+}
 
 /* ---------- 过渡 ---------- */
-.sa-fade-enter-active, .sa-fade-leave-active { transition: opacity 0.6s ease; }
-.sa-fade-enter-from, .sa-fade-leave-to { opacity: 0; }
-.sa-greet-enter-active { transition: opacity 0.7s ease, filter 0.7s ease, transform 0.7s ease; }
-.sa-greet-leave-active { transition: opacity 0.45s ease, filter 0.45s ease; }
-.sa-greet-enter-from { opacity: 0; filter: blur(10px); transform: scale(0.96); }
-.sa-greet-leave-to { opacity: 0; filter: blur(8px); }
-.sa-window-enter-active { transition: opacity 0.5s ease 0.25s, transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) 0.25s; }
-.sa-window-enter-from { opacity: 0; transform: translateY(18px) scale(0.98); }
-.sa-forward-enter-active, .sa-forward-leave-active, .sa-back-enter-active, .sa-back-leave-active { transition: opacity 0.22s ease, transform 0.22s ease; }
-.sa-forward-enter-from, .sa-back-leave-to { opacity: 0; transform: translateX(28px); }
-.sa-forward-leave-to, .sa-back-enter-from { opacity: 0; transform: translateX(-28px); }
-
-/* 强度文字与头像圆环同色 */
-.sa-strength.level-1 em { color: #ff6961; }
-.sa-strength.level-2 em { color: #ffb340; }
-.sa-strength.level-3 em { color: #409cff; }
-.sa-strength.level-4 em { color: #30d158; }
-
-/* 列表与选项卡依次浮现 */
-.sa-list li, .sa-choice, .sa-form--grid > * { animation: sa-rise 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.sa-list li:nth-child(2), .sa-choice:nth-child(2), .sa-form--grid > :nth-child(2) { animation-delay: 0.05s; }
-.sa-list li:nth-child(3), .sa-choice:nth-child(3), .sa-form--grid > :nth-child(3) { animation-delay: 0.1s; }
-.sa-list li:nth-child(4), .sa-choice:nth-child(4), .sa-form--grid > :nth-child(4) { animation-delay: 0.15s; }
-.sa-choice:nth-child(n + 5) { animation-delay: 0.2s; }
-.sa-pane h2, .sa-pane .sa-lead { animation: sa-rise 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) 0.06s both; }
-.sa-note { animation: sa-rise 0.3s ease both; }
-@keyframes sa-rise { from { opacity: 0; transform: translateY(6px); } }
-.sa-list strong { transition: color 0.25s ease; }
-.sa-choice.is-on { transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease; }
-.sa-choice .sa-radio { transition: border-width 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.4); }
-
-
-
-
-
-/* 确认目录与端口：macOS 系统设置式分组表单 */
-.sa-lead .is-mono, .sa-group-foot .is-mono { font-family: var(--font-mono); font-size: 11px; }
-.sa-group-wrap { width: min(470px, 100%); text-align: left; animation: sa-rise 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) 0.08s both; }
-.sa-group-head { display: flex; align-items: flex-end; justify-content: space-between; min-height: 22px; margin: 0 2px 6px 10px; }
-.sa-group-head .sa-group-title { margin: 0; }
-.sa-group-action {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 20px;
-  border: 0;
-  border-radius: 5px;
-  background: none;
-  padding: 0 6px;
-  color: #409cff;
-  font: inherit;
-  font-size: 11.5px;
-  cursor: pointer;
-  transition: background 0.15s ease;
+.sa-fade-enter-active,
+.sa-fade-leave-active {
+  transition: opacity 0.6s ease;
 }
-.sa-group-action:hover { background: rgba(10, 132, 255, 0.14); }
-.sa-group-action:active { background: rgba(10, 132, 255, 0.22); }
-.sa-group-action:focus-visible { outline: 3px solid rgb(10 132 255 / 0.5); outline-offset: 1px; }
-.sa-fade-quick-enter-active, .sa-fade-quick-leave-active { transition: opacity 0.18s ease, transform 0.18s ease; }
-.sa-fade-quick-enter-from, .sa-fade-quick-leave-to { opacity: 0; transform: translateX(4px); }
-.sa-group-title { margin: 0 0 6px 10px; color: rgba(235, 235, 245, 0.6); font-size: 11px; font-weight: 600; }
-.sa-group {
-  border: 0.5px solid rgba(255, 255, 255, 0.08);
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.05);
-  overflow: hidden;
-}
-.sa-grow { display: flex; align-items: center; gap: 9px; min-height: 40px; padding: 0 10px; }
-.sa-grow + .sa-grow { box-shadow: inset 38px 0.5px 0 rgba(255, 255, 255, 0), inset 0 0.5px 0 rgba(255, 255, 255, 0.07); }
-.sa-grow__icon { display: grid; flex: none; width: 20px; height: 20px; place-items: center; border-radius: 5px; color: #fff; box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.3); }
-.sa-grow__icon--dataRoot { background: linear-gradient(180deg, #4aa8ff, #0a6dff); }
-.sa-grow__icon--backupDir { background: linear-gradient(180deg, #5fd68c, #28a745); }
-.sa-grow__icon--port { background: linear-gradient(180deg, #a0a0a6, #6e6e73); }
-.sa-grow__label { flex: none; color: rgba(245, 245, 247, 0.92); font-size: 13px; }
-.sa-grow__field {
-  flex: 1;
-  min-width: 0;
-  height: 22px;
-  box-sizing: border-box;
-  border: 0.5px solid transparent;
-  border-radius: 5px;
-  background: transparent;
-  padding: 0 6px;
-  color: rgba(235, 235, 245, 0.62);
-  font: inherit;
-  font-size: 12.5px;
-  text-align: right;
-  outline: none;
-  text-overflow: ellipsis;
-  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
-}
-.sa-grow__field.is-path { font-family: var(--font-mono); font-size: 11.5px; }
-.sa-grow__field:hover:not(:disabled) { background: rgba(255, 255, 255, 0.05); }
-.sa-grow__field:focus { border-color: rgba(255, 255, 255, 0.16); background: rgba(0, 0, 0, 0.25); color: #f5f5f7; text-align: left; box-shadow: 0 0 0 3px rgb(10 132 255 / 0.45); }
-.sa-grow__field.is-port { flex: none; width: 64px; border-color: rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.07); color: #f5f5f7; font-variant-numeric: tabular-nums; text-align: center; }
-.sa-grow__field.is-port:focus { text-align: center; }
-.sa-grow__field:disabled { border-color: transparent; background: transparent; color: rgba(235, 235, 245, 0.5); cursor: default; }
-.sa-grow.is-warn .sa-grow__field { color: #ffb340; }
-.sa-grow__status { margin-left: auto; color: rgba(235, 235, 245, 0.45); font-size: 11.5px; }
-.sa-grow__status.is-ok { color: #30d158; }
-.sa-grow__status.is-bad { color: #ffb340; }
-.sa-grow__status.is-checking { display: inline-flex; color: rgba(235, 235, 245, 0.45); }
-.sa-mbtn {
-  flex: none;
-  height: 22px;
-  border: 0.5px solid rgba(255, 255, 255, 0.1);
-  border-radius: 5px;
-  background: rgba(255, 255, 255, 0.14);
-  box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.3), inset 0 0.5px 0 rgba(255, 255, 255, 0.1);
-  padding: 0 9px;
-  color: #f5f5f7;
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-.sa-mbtn:hover { background: rgba(255, 255, 255, 0.19); }
-.sa-mbtn:active { background: rgba(255, 255, 255, 0.24); }
-.sa-mbtn:focus-visible { outline: 3px solid rgb(10 132 255 / 0.5); outline-offset: 1px; }
-.sa-group-foot { margin: 6px 10px 16px; color: rgba(235, 235, 245, 0.45); font-size: 11px; line-height: 1.5; }
-.sa-group-foot:last-child { margin-bottom: 0; }
-.sa-group-foot.is-warn { color: #ffb340; }
 
+.sa-fade-enter-from,
+.sa-fade-leave-to {
+  opacity: 0;
+}
+
+.sa-greet-enter-active {
+  transition: opacity 0.7s ease, filter 0.7s ease, transform 0.7s ease;
+}
+
+.sa-greet-leave-active {
+  transition: opacity 0.45s ease, filter 0.45s ease;
+}
+
+.sa-greet-enter-from {
+  opacity: 0;
+  filter: blur(10px);
+  transform: scale(0.96);
+}
+
+.sa-greet-leave-to {
+  opacity: 0;
+  filter: blur(8px);
+}
+
+.sa-window-enter-active {
+  transition: opacity 0.5s ease 0.25s, transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) 0.25s;
+}
+
+.sa-window-enter-from {
+  opacity: 0;
+  transform: translateY(18px) scale(0.98);
+}
+
+.sa-forward-enter-active,
+.sa-forward-leave-active,
+.sa-back-enter-active,
+.sa-back-leave-active {
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.sa-forward-enter-from,
+.sa-back-leave-to {
+  opacity: 0;
+  transform: translateX(28px);
+}
+
+.sa-forward-leave-to,
+.sa-back-enter-from {
+  opacity: 0;
+  transform: translateX(-28px);
+}
+
+.sa-fade-quick-enter-active,
+.sa-fade-quick-leave-active {
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.sa-fade-quick-enter-from,
+.sa-fade-quick-leave-to {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+/* 列表与选项依次浮现 */
+.sa-list li,
+.sa-choice,
+.sa-form > * {
+  animation: sa-rise 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.sa-list li:nth-child(2), .sa-choice:nth-child(2), .sa-form > :nth-child(2) { animation-delay: 0.04s; }
+.sa-list li:nth-child(3), .sa-choice:nth-child(3), .sa-form > :nth-child(3) { animation-delay: 0.08s; }
+.sa-list li:nth-child(4), .sa-choice:nth-child(4), .sa-form > :nth-child(4) { animation-delay: 0.12s; }
+.sa-choice:nth-child(n + 5), .sa-form > :nth-child(n + 5) { animation-delay: 0.16s; }
+
+.sa-pane h2,
+.sa-pane .sa-lead {
+  animation: sa-rise 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) 0.06s both;
+}
+
+.sa-note {
+  animation: sa-rise 0.3s ease both;
+}
+
+.sa-list strong {
+  transition: color 0.25s ease;
+}
+
+@keyframes sa-rise {
+  from { opacity: 0; transform: translateY(6px); }
+}
+
+@keyframes sa-pop {
+  from { opacity: 0; transform: translateY(-50%) scale(0.4); }
+}
+
+/* ---------- 无障碍：减弱动态 / 降低透明度 / 增强对比度 ---------- */
 @media (prefers-reduced-motion: reduce) {
-  .sa-screen *, .sa-screen *::before { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+  .sa-screen *,
+  .sa-screen *::before {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }
+
+@media (prefers-reduced-transparency: reduce) {
+  .sa-window {
+    background: #232428;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .sa-screen::before {
+    background: rgb(0 0 0 / 0.6);
+  }
+
+  .sa-hello__go {
+    background: #3a3a3e;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .sa-screen {
+    --sa-text-2: rgb(235 235 245 / 0.86);
+    --sa-text-3: rgb(235 235 245 / 0.78);
+    --sa-hair: rgb(255 255 255 / 0.32);
+  }
+
+  .sa-window {
+    border-color: rgb(255 255 255 / 0.45);
+  }
+
+  .sa-input,
+  .sa-grow__field {
+    border-color: rgb(255 255 255 / 0.45);
+  }
+}
+
+/* ---------- 手机：全屏 iOS 引导页 ---------- */
 @media (max-width: 640px) {
-  .sa-screen { padding: 0; place-items: stretch; }
-  .sa-window { min-height: 100vh; max-height: none; border: 0; border-radius: 0; }
-  .sa-window__body { padding: 36px 22px 8px; }
-  .sa-pane h2 { font-size: 24px; }
-  .sa-window__bar { grid-template-columns: auto minmax(0, 1fr) auto; padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); }
-  .sa-row { grid-template-columns: minmax(0, 1fr); gap: 5px; }
-  .sa-row > span:first-child { text-align: left; }
-  .sa-row--meta > span:first-child { display: none; }
+  .sa-screen {
+    padding: 0;
+    place-items: stretch;
+  }
+
+  .sa-window {
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+    background: rgb(24 25 29 / 0.86);
+  }
+
+  .sa-window__body {
+    padding: calc(28px + env(safe-area-inset-top)) 20px 4px;
+  }
+
+  .sa-pane h2 {
+    font-size: 26px;
+  }
+
+  .sa-lead {
+    margin-bottom: 22px;
+    font-size: 15px;
+  }
+
+  .sa-list li {
+    min-height: 46px;
+    font-size: 15px;
+  }
+
+  .sa-list strong.is-mono {
+    font-size: 13px;
+  }
+
+  /* 表单：标签在上，输入框 44pt 高、16px 字号（iOS 聚焦时不会自动放大页面） */
+  .sa-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    font-size: 15px;
+  }
+
+  .sa-row > span:first-child {
+    text-align: left;
+  }
+
+  .sa-row--hint {
+    margin-top: -2px;
+    font-size: 13px;
+  }
+
+  .sa-row--hint > span:first-child {
+    display: none;
+  }
+
+  .sa-input {
+    height: 44px;
+    border-radius: 10px;
+    padding: 0 14px;
+    font-size: 16px;
+  }
+
+  .sa-password .sa-input {
+    padding-right: 48px;
+  }
+
+  .sa-eye {
+    top: 2px;
+    right: 2px;
+    width: 40px;
+    height: 40px;
+  }
+
+  .sa-field-check {
+    right: 14px;
+  }
+
+  .sa-choice {
+    padding: 14px 16px;
+  }
+
+  .sa-choice strong {
+    font-size: 15px;
+  }
+
+  .sa-choice small,
+  .sa-choice small.sa-cap,
+  .sa-choice small.is-mono {
+    font-size: 13px;
+  }
+
+  .sa-radio {
+    width: 20px;
+    height: 20px;
+  }
+
+  .sa-choice.is-on .sa-radio {
+    border-width: 6px;
+  }
+
+  /* 路径行：标签一行，路径框 + 「选取…」一行 */
+  .sa-grow {
+    min-height: 50px;
+    padding: 0 10px 0 14px;
+    font-size: 15px;
+  }
+
+  .sa-grow--path {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    padding: 12px 12px 12px 14px;
+  }
+
+  .sa-grow--path .sa-grow__label {
+    grid-column: 1 / -1;
+  }
+
+  .sa-grow__label {
+    font-size: 15px;
+  }
+
+  .sa-grow__field,
+  .sa-grow__field.is-path {
+    height: 40px;
+    border-radius: 9px;
+    font-size: 16px;
+  }
+
+  .sa-grow__field.is-port {
+    width: 96px;
+  }
+
+  .sa-mbtn {
+    height: 40px;
+    border-radius: 9px;
+    padding: 0 14px;
+    font-size: 15px;
+  }
+
+  .sa-group-title,
+  .sa-group-action,
+  .sa-group-foot {
+    font-size: 13px;
+  }
+
+  .sa-alert {
+    font-size: 14px;
+  }
+
+  /* 底栏：步骤指示一行，下面「返回 | 继续」，继续占满剩余宽度 */
+  .sa-window__bar {
+    grid-template-areas:
+      "dots dots"
+      "back next";
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 12px 10px;
+    padding: 10px 20px calc(16px + env(safe-area-inset-bottom));
+  }
+
+  .sa-bar__side {
+    grid-area: back;
+  }
+
+  .sa-bar__side--end {
+    grid-area: next;
+  }
+
+  .sa-bar__side:empty {
+    display: none;
+  }
+
+  .sa-bar__side:empty ~ .sa-bar__side--end {
+    grid-column: 1 / -1;
+  }
+
+  .sa-dots {
+    grid-area: dots;
+    justify-self: center;
+  }
+
+  .sa-dots:empty {
+    display: none;
+  }
+
+  .sa-btn {
+    height: 50px;
+    border-radius: 12px;
+    font-size: 16px;
+  }
+
+  .sa-bar__side--end .sa-btn {
+    width: 100%;
+    font-weight: 600;
+  }
 }
 </style>
