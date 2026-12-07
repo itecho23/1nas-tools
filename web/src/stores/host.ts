@@ -29,6 +29,8 @@ export const hostState = reactive({
   instances: [] as InstanceDetail[],
   hiddenExternalCount: 0,
   doctor: null as DoctorReport | null,
+  doctorLoading: false,
+  doctorError: "",
   recentTasks: [] as Task[],
   tasksLoaded: false,
   tasksError: "",
@@ -56,6 +58,26 @@ function pushNetworkSample(host: HostCapabilities | null) {
 
 let metricsInFlight = false;
 let tasksInFlight = false;
+let doctorInFlight = false;
+
+/** 按需重新执行后端系统体检（/doctor/checks）。 */
+export async function refreshDoctorReport(): Promise<DoctorReport | null> {
+  if (doctorInFlight) return hostState.doctor;
+  doctorInFlight = true;
+  hostState.doctorLoading = true;
+  hostState.doctorError = "";
+  try {
+    const report = await apiRequest<DoctorReport>("/doctor/checks");
+    hostState.doctor = report;
+    return report;
+  } catch (error) {
+    hostState.doctorError = apiErrorMessage(error);
+    return null;
+  } finally {
+    hostState.doctorLoading = false;
+    doctorInFlight = false;
+  }
+}
 
 /** 按需拉取最近任务列表（仅在任务小组件开启或手动刷新时调用）。 */
 export async function refreshRecentTasks(limit = 6): Promise<void> {
@@ -163,6 +185,9 @@ export async function refreshHostData(): Promise<void> {
   }
   if (doctorResult.status === "fulfilled") {
     hostState.doctor = doctorResult.value;
+    hostState.doctorError = "";
+  } else {
+    hostState.doctorError = apiErrorMessage(doctorResult.reason);
   }
   hostState.lastUpdated = new Date().toISOString();
   hostState.loading = false;
@@ -173,6 +198,8 @@ export function resetHostState(): void {
   hostState.instances = [];
   hostState.hiddenExternalCount = 0;
   hostState.doctor = null;
+  hostState.doctorLoading = false;
+  hostState.doctorError = "";
   hostState.recentTasks = [];
   hostState.tasksLoaded = false;
   hostState.tasksError = "";

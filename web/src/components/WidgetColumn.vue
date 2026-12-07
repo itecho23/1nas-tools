@@ -18,6 +18,7 @@ import {
   Wifi,
 } from "lucide-vue-next";
 import type { Task } from "@/api/client";
+import DoctorChecksModal from "@/components/DoctorChecksModal.vue";
 import TaskProgressPanel from "@/components/TaskProgressPanel.vue";
 import WidgetEditorModal from "@/components/WidgetEditorModal.vue";
 import { SPARK_DOT_R, SPARK_HALO_R, SPARK_PAD_L, buildNetworkSpark } from "@/lib/sparkline";
@@ -41,6 +42,7 @@ const gid = useId();
 const router = useRouter();
 
 const editorOpen = ref(false);
+const doctorModalOpen = ref(false);
 const selectedTaskId = ref("");
 const selectedTaskTitle = ref("");
 const selectedTaskTargetId = ref("");
@@ -761,15 +763,15 @@ const networkSpark = computed(() =>
           </div>
 
           <button
-            v-if="doctorText"
             type="button"
             class="health-doctor widget-reveal"
             :class="`is-${doctorLevel}`"
-            @click="router.push('/settings')"
+            title="点击查看系统体检明细"
+            @click="doctorModalOpen = true"
           >
             <span class="health-doctor__left">
               <i class="health-doctor__dot" aria-hidden="true" />
-              <span>{{ doctorText }}</span>
+              <span>{{ doctorText || "系统体检 · 点击检测" }}</span>
             </span>
             <ChevronRight :size="13" class="health-doctor__arrow" />
           </button>
@@ -846,6 +848,7 @@ const networkSpark = computed(() =>
     </div>
 
     <WidgetEditorModal v-model:show="editorOpen" />
+    <DoctorChecksModal v-model:show="doctorModalOpen" />
 
     <NModal v-model:show="taskModalOpen" :mask-closable="true" :auto-focus="false" transform-origin="center">
       <div class="widget-task-modal">

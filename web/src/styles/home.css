@@ -1798,6 +1798,271 @@ html[data-theme="white"] .health-temp.is-ok {
   padding-top: 12px;
 }
 
+/* ---------- 系统体检明细弹窗 ---------- */
+
+.doctor-modal {
+  width: min(460px, calc(100vw - 28px));
+  overflow: hidden;
+  border: 1px solid var(--hairline);
+  border-radius: 20px;
+  background: var(--modal-bg);
+  box-shadow: var(--bevel-top), var(--shadow-strong);
+  color: var(--on-glass);
+  backdrop-filter: var(--material-blur);
+  -webkit-backdrop-filter: var(--material-blur);
+}
+
+.doctor-modal__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--hairline-soft);
+  padding: 16px 18px 14px;
+}
+
+.doctor-modal__title-wrap {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 11px;
+}
+
+.doctor-modal__icon {
+  display: inline-flex;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgb(var(--green-rgb) / 0.3);
+  border-radius: 10px;
+  background: linear-gradient(150deg, rgb(var(--green-rgb) / 0.24) 0%, rgb(var(--green-rgb) / 0.08) 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18);
+  color: var(--green);
+}
+
+.doctor-modal__icon.is-warn {
+  border-color: rgb(var(--amber-rgb) / 0.32);
+  background: linear-gradient(150deg, rgb(var(--amber-rgb) / 0.24) 0%, rgb(var(--amber-rgb) / 0.08) 100%);
+  color: var(--amber);
+}
+
+.doctor-modal__icon.is-danger {
+  border-color: rgb(var(--red-rgb) / 0.32);
+  background: linear-gradient(150deg, rgb(var(--red-rgb) / 0.24) 0%, rgb(var(--red-rgb) / 0.08) 100%);
+  color: var(--red);
+}
+
+.doctor-modal__heading {
+  min-width: 0;
+}
+
+.doctor-modal__heading h3 {
+  margin: 0;
+  color: var(--on-glass);
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.doctor-modal__heading p {
+  margin: 2px 0 0;
+  color: var(--on-glass-3);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.doctor-modal__body {
+  max-height: min(60vh, 430px);
+  overflow-y: auto;
+  padding: 14px 16px;
+}
+
+.doctor-modal__error {
+  margin-bottom: 10px;
+  border: 1px solid rgb(var(--red-rgb) / 0.28);
+  border-radius: 11px;
+  background: rgb(var(--red-rgb) / 0.12);
+  padding: 8px 11px;
+  color: var(--danger-text);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.doctor-check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.doctor-check-item {
+  border: 1px solid rgb(var(--overlay-rgb) / 0.09);
+  border-radius: 13px;
+  background: rgb(var(--overlay-rgb) / 0.05);
+  padding: 11px 12px;
+}
+
+.doctor-check-item.is-warn {
+  border-color: rgb(var(--amber-rgb) / 0.26);
+  background: rgb(var(--amber-rgb) / 0.08);
+}
+
+.doctor-check-item.is-danger {
+  border-color: rgb(var(--red-rgb) / 0.28);
+  background: rgb(var(--red-rgb) / 0.09);
+}
+
+.doctor-check-item--skel {
+  padding: 14px 12px;
+}
+
+.doctor-check-item__top {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+}
+
+.doctor-check-item__icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  color: var(--green);
+}
+
+.doctor-check-item.is-warn .doctor-check-item__icon {
+  color: var(--amber);
+}
+
+.doctor-check-item.is-danger .doctor-check-item__icon {
+  color: var(--red);
+}
+
+.doctor-check-item__title {
+  min-width: 0;
+  flex: 1 1 auto;
+  color: var(--on-glass);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.doctor-check-item__ms {
+  flex: 0 0 auto;
+  color: var(--on-glass-3);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.doctor-check-item__badge {
+  display: inline-flex;
+  height: 19px;
+  flex: 0 0 auto;
+  align-items: center;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 0 7px;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.doctor-check-item__badge.is-ok {
+  border-color: rgb(var(--green-rgb) / 0.24);
+  background: rgb(var(--green-rgb) / 0.14);
+  color: var(--green);
+}
+
+.doctor-check-item__badge.is-warn {
+  border-color: rgb(var(--amber-rgb) / 0.28);
+  background: rgb(var(--amber-rgb) / 0.16);
+  color: var(--amber);
+}
+
+.doctor-check-item__badge.is-danger {
+  border-color: rgb(var(--red-rgb) / 0.3);
+  background: rgb(var(--red-rgb) / 0.18);
+  color: var(--red);
+}
+
+.doctor-check-item__msg {
+  margin: 5px 0 0 22px;
+  color: var(--on-glass-2);
+  font-size: 12px;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.doctor-check-item__fix {
+  margin: 7px 0 0 22px;
+  border: 1px solid rgb(var(--amber-rgb) / 0.22);
+  border-radius: 8px;
+  background: rgb(var(--amber-rgb) / 0.08);
+  padding: 6px 8px;
+  color: var(--warning-text);
+  font-size: 11.5px;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.doctor-check-item.is-danger .doctor-check-item__fix {
+  border-color: rgb(var(--red-rgb) / 0.24);
+  background: rgb(var(--red-rgb) / 0.08);
+  color: var(--danger-text);
+}
+
+.doctor-check-item__fix > span {
+  font-weight: 600;
+}
+
+.doctor-modal__empty {
+  padding: 26px 12px;
+  color: var(--on-glass-3);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.doctor-modal__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--hairline-soft);
+  padding: 12px 18px 14px;
+}
+
+.doctor-rerun-btn {
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--hairline-soft);
+  border-radius: 8px;
+  background: rgb(var(--overlay-rgb) / 0.06);
+  padding: 0 10px;
+  color: var(--on-glass-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: var(--transition-color);
+}
+
+.doctor-rerun-btn:hover:not(:disabled) {
+  border-color: var(--hairline);
+  background: rgb(var(--overlay-rgb) / 0.12);
+  color: var(--on-glass);
+}
+
+.doctor-rerun-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* ---------- 右侧：Spotlight 搜索 / 图标网格 / Dock ---------- */
 
 .desktop-main {
