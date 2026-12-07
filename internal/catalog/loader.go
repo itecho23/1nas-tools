@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -136,6 +138,131 @@ func LoadDir(dir string) (*Catalog, error) {
 	return catalog, nil
 }
 
+// LoadFS loads and validates every application package under apps/ directly
+// from an fs.FS (such as the embedded catalogfs.FS) without extracting files to
+// disk.
+func LoadFS(fsys fs.FS) (*Catalog, error) {
+	if fsys == nil {
+		return nil, errors.New("catalog: 文件系统不能为空")
+	}
+	catalog := &Catalog{
+		Version:   DefaultVersion,
+		Signature: BuiltinSignature(),
+		LoadedAt:  time.Now().UTC(),
+		Apps:      []App{},
+		byID:      map[string]int{},
+	}
+	if data, err := fs.ReadFile(fsys, "index.yaml"); err == nil {
+		index, err := parseIndexBytes(data, "index.yaml")
+		if err != nil {
+			return nil, err
+		}
+		catalog.Version = index.Version
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("catalog: 读取 index.yaml 失败: %w", err)
+	}
+
+	entries, err := fs.ReadDir(fsys, "apps")
+	if err != nil {
+		return nil, fmt.Errorf("catalog: 无法读取内嵌应用目录 apps: %w", err)
+	}
+	var problems []error
+	apps := make([]App, 0, len(entries))
+	seen := map[string]bool{}
+	for _, entry := range entries {
+		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
+			continue
+		}
+		app, err := loadAppFS(fsys, entry.Name())
+		if err != nil {
+			problems = append(problems, err)
+			continue
+		}
+		app.Origin = SourceBuiltin
+		if seen[app.ID] {
+			problems = append(problems, fmt.Errorf("catalog: 应用 ID %q 重复", app.ID))
+			continue
+		}
+		seen[app.ID] = true
+		apps = append(apps, *app)
+	}
+	if len(problems) > 0 {
+		return nil, errors.Join(problems...)
+	}
+	catalog.Apps = apps
+	sort.SliceStable(catalog.Apps, func(i, j int) bool { return catalog.Apps[i].ID < catalog.Apps[j].ID })
+	catalog.reindexLocked()
+	return catalog, nil
+}
+
+// ReadComposeTemplateFS reads app.Compose relative to apps/<app.ID>/ from fsys.
+func ReadComposeTemplateFS(fsys fs.FS, app *App) ([]byte, error) {
+	if fsys == nil || app == nil {
+		return nil, errors.New("catalog: 文件系统或应用不能为空")
+	}
+	ref := strings.TrimSpace(app.Compose)
+	if ref == "" {
+		return nil, errors.New("catalog: 应用未声明 compose 模板")
+	}
+	if strings.HasPrefix(ref, "/") || strings.Contains(ref, "\\") {
+		return nil, fmt.Errorf("catalog: compose 模板路径不合法: %q", ref)
+	}
+	cleaned := path.Clean(ref)
+	if cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, "../") {
+		return nil, fmt.Errorf("catalog: compose 模板不能跳出应用目录: %q", ref)
+	}
+	full := path.Join("apps", app.ID, cleaned)
+	data, err := fs.ReadFile(fsys, full)
+	if err != nil {
+		return nil, fmt.Errorf("catalog: 读取模板 %s 失败: %w", full, err)
+	}
+	return data, nil
+}
+
+func loadAppFS(fsys fs.FS, dirName string) (*App, error) {
+	yamlPath := path.Join("apps", dirName, "app.yaml")
+	data, err := fs.ReadFile(fsys, yamlPath)
+	if err != nil {
+		return nil, fmt.Errorf("catalog: 读取 %s 失败: %w", yamlPath, err)
+	}
+	app, err := ParseAppYAML(data)
+	if err != nil {
+		return nil, fmt.Errorf("catalog: %s 校验失败: %w", yamlPath, err)
+	}
+	if app.ID != dirName {
+		return nil, fmt.Errorf("catalog: %s 的 id %q 与目录名 %q 不一致", yamlPath, app.ID, dirName)
+	}
+	if err := checkAppFileFS(fsys, path.Join("apps", dirName), app.Compose, "compose"); err != nil {
+		return nil, fmt.Errorf("catalog: %s: %w", yamlPath, err)
+	}
+	if err := checkAppFileFS(fsys, path.Join("apps", dirName), app.Icon, "icon"); err != nil {
+		return nil, fmt.Errorf("catalog: %s: %w", yamlPath, err)
+	}
+	return app, nil
+}
+
+func checkAppFileFS(fsys fs.FS, appDir, reference, field string) error {
+	reference = strings.TrimSpace(reference)
+	if reference == "" {
+		return fmt.Errorf("%s 不能为空", field)
+	}
+	if strings.HasPrefix(reference, "/") || strings.Contains(reference, "\\") {
+		return fmt.Errorf("%s 必须是相对路径: %q", field, reference)
+	}
+	cleaned := path.Clean(reference)
+	if cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, "../") {
+		return fmt.Errorf("%s 不能跳出应用目录: %q", field, reference)
+	}
+	info, err := fs.Stat(fsys, path.Join(appDir, cleaned))
+	if err != nil {
+		return fmt.Errorf("%s 文件 %q 不存在", field, reference)
+	}
+	if info.IsDir() {
+		return fmt.Errorf("%s 指向了目录而非文件: %q", field, reference)
+	}
+	return nil
+}
+
 // loadAppsDir loads every package directory below appsDir, marking them with
 // the given origin and rejecting ids that clash inside the same directory.
 func loadAppsDir(appsDir, origin string) ([]App, error) {
@@ -175,6 +302,10 @@ func loadIndex(dir string) (indexFile, error) {
 	if err != nil {
 		return indexFile{}, err
 	}
+	return parseIndexBytes(data, path)
+}
+
+func parseIndexBytes(data []byte, path string) (indexFile, error) {
 	var index indexFile
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	decoder.KnownFields(true)

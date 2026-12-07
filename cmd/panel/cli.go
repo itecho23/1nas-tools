@@ -27,6 +27,8 @@ const usage = `1NAS-TOOLS — 家庭 NAS 的 Docker 应用面板
 
 用法:
   1nas-tools [serve]    启动面板（默认）
+  1nas-tools app <子命令> [参数]
+                        无面板独立运行目录中的 Docker 应用（list / info / render / up / down）
   1nas-tools verify-release --sums <SHA256SUMS> --sig <SHA256SUMS.sig> [--file <压缩包>]...
                         校验发布签名与文件摘要（使用内置公钥）
   1nas-tools self-update --mode native|docker --target <版本> --state <文件>
@@ -57,6 +59,7 @@ type commandFunc func(args []string, stdout, stderr io.Writer) int
 // commands is the subcommand table.
 var commands = map[string]commandFunc{
 	"serve":          serveCommand,
+	"app":            appCommand,
 	"verify-release": verifyReleaseCommand,
 	"self-update":    selfUpdateCommand,
 	"data-info":      dataInfoCommand,

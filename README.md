@@ -14,8 +14,8 @@
 
 ## 功能
 
-- **应用商城**：内置 25 个精选应用（Jellyfin、qBittorrent、Home Assistant、Vaultwarden 等），部署前检查主机兼容性、端口冲突和权限风险。
-  商城目录独立于面板发布，经 Ed25519 签名后由面板自动拉取更新。
+- **应用商城**：内置 198 个精选应用（Jellyfin、qBittorrent、Home Assistant、Vaultwarden、Immich、Nextcloud 等），部署前检查主机兼容性、端口冲突和权限风险。
+  商城目录独立于面板发布，经 Ed25519 签名后由面板自动拉取更新；也支持**不部署面板直接运行单个 Docker 应用**。
 - **自定义应用**：用表单或 Compose 描述自己的容器，走与内置应用相同的校验和部署流程。
 - **我的应用**：启动、停止、重启、卸载，修改端口、挂载目录和环境变量。
 - **文件**：浏览挂载目录，上传、下载、重命名、移动和废纸篓。
@@ -143,6 +143,38 @@
    docker compose pull && docker compose up -d   # 或在「设置 › 软件更新」中更新
    docker compose down                            # 卸载；数据目录 DATA_DIR 需手动删除
    ```
+
+### 不部署面板，直接安装单个 Docker 应用
+
+如果你只想快速安装目录里的某一个 Docker 应用、**不想安装或常驻运行 1NAS-TOOLS 面板**，可以直接使用内置的无守护 CLI 模式或一键脚本：
+
+- **一键脚本（自动校验 Ed25519 签名与摘要，不建数据库、不装 systemd、运行完自动清理）**：
+
+  ```bash
+  # 搜索应用目录
+  curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- list --search jellyfin
+
+  # 查看应用端口、挂载与环境变量说明
+  curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- info jellyfin
+
+  # 仅导出标准 compose.yaml 与 .env（不启动容器）
+  curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- render jellyfin --dir ./jellyfin
+
+  # 直接独立安装并启动单个应用（支持端口自动顺延、强密钥自动生成与国内镜像加速）
+  curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- up jellyfin --dir /srv/jellyfin --port web=8096
+  ```
+
+  加上 `--cache` 可将校验通过的组件缓存到 `~/.cache/1nas-tools/bin` 方便下次秒启；后续直接用原生 `docker compose -f <目录>/compose.yaml ps / logs / down` 即可日常管理，完全不依赖 1NAS-TOOLS。
+
+- **直接使用已有二进制**：
+
+  ```bash
+  1nas-tools app list [--category media] [--search jellyfin]
+  1nas-tools app info <应用ID>
+  1nas-tools app render <应用ID> [--dir ./app] [--port web=8096] [--mount media=/mnt/media] [--env TZ=Asia/Shanghai]
+  1nas-tools app up <应用ID> [--dir ./app] [-y]
+  1nas-tools app down ./app [--remove-files]
+  ```
 
 ### 检查更新与自动更新
 

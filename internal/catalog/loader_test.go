@@ -164,3 +164,25 @@ func TestLoadDirRejectsUnknownFieldAndIDMismatch(t *testing.T) {
 		t.Fatalf("未知字段应被拒绝，err = %v", err)
 	}
 }
+
+func TestLoadFSAndReadComposeTemplateFS(t *testing.T) {
+	fsys := os.DirFS(filepath.Join("..", "..", "catalog"))
+	cat, err := LoadFS(fsys)
+	if err != nil {
+		t.Fatalf("LoadFS: %v", err)
+	}
+	if cat.Count() < 198 {
+		t.Fatalf("count = %d, want >= 198", cat.Count())
+	}
+	app, ok := cat.App("jellyfin")
+	if !ok {
+		t.Fatal("jellyfin not found in LoadFS catalog")
+	}
+	tmpl, err := ReadComposeTemplateFS(fsys, &app)
+	if err != nil {
+		t.Fatalf("ReadComposeTemplateFS: %v", err)
+	}
+	if !strings.Contains(string(tmpl), "services:") {
+		t.Fatalf("unexpected template content: %q", string(tmpl))
+	}
+}
