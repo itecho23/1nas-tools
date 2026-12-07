@@ -53,7 +53,7 @@ export const WIDGET_DEFINITIONS: readonly WidgetDefinition[] = [
   {
     id: "health",
     name: "主机健康",
-    description: "连续运行时长、1/5/15 分钟系统负载与 CPU 温度",
+    description: "连续运行时长、CPU 温度与系统体检状态",
     accent: "amber",
     defaultEnabled: false,
   },
@@ -265,29 +265,6 @@ export function formatUptimeParts(seconds: number | undefined): { value: string;
     return { value: String(hours), unit: "小时", sub: minutes > 0 ? `${minutes} 分钟` : "持续运行" };
   }
   return { value: String(Math.max(1, minutes)), unit: "分钟", sub: "刚刚启动" };
-}
-
-export function loadSeverity(load1: number, cores: number): "ok" | "warn" | "danger" {
-  const denom = cores > 0 ? cores : 1;
-  const ratio = load1 / denom;
-  if (ratio >= 1.2) return "danger";
-  if (ratio >= 0.75) return "warn";
-  return "ok";
-}
-
-/** 将 Linux load average 按 CPU 核数换算为直观的繁忙度百分比（100% 表示恰好满核，超过表示开始排队）。 */
-export function loadPercent(loadValue: number, cores: number): number {
-  if (!Number.isFinite(loadValue) || loadValue <= 0) return 0;
-  const denom = cores > 0 ? cores : 1;
-  return Math.round((loadValue / denom) * 100);
-}
-
-export function loadSummaryLabel(load1: number, cores: number): string {
-  const pct = loadPercent(load1, cores);
-  if (pct >= 120) return "负载过载";
-  if (pct >= 75) return "系统较忙";
-  if (pct >= 35) return "运行流畅";
-  return "很空闲";
 }
 
 export function thermalSeverity(tempC: number): "ok" | "warn" | "danger" {

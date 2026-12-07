@@ -28,7 +28,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
-  padding-bottom: 2px;
+  padding-bottom: 6px;
 }
 
 .widget-column::-webkit-scrollbar {
@@ -465,6 +465,7 @@ html[data-theme="white"] .widget-pill--temp.is-ok {
   font-size: 11.5px;
   font-weight: 600;
   line-height: 16px;
+  white-space: nowrap;
 }
 
 .activity__dot {
@@ -497,6 +498,8 @@ html[data-theme="white"] .widget-pill--temp.is-ok {
 }
 
 .activity__sub {
+  min-width: 0;
+  flex: 0 1 auto;
   margin-left: auto;
   overflow: hidden;
   color: var(--on-glass-3);
@@ -596,11 +599,13 @@ html[data-theme="white"] .widget-pill--temp.is-ok {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 5px;
+  justify-content: center;
+  gap: 4px;
+  overflow: hidden;
   border: 1px solid rgb(var(--overlay-rgb) / 0.07);
   border-radius: 10px;
   background: rgb(var(--overlay-rgb) / 0.055);
-  padding: 6px 8px;
+  padding: 6px 5px;
   color: var(--on-glass-3);
   font-size: 11px;
   white-space: nowrap;
@@ -801,7 +806,7 @@ html[data-theme="white"] .storage-widget__pct.is-ok {
   min-width: 0;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   margin-top: 9px;
   color: var(--on-glass-3);
   font-size: 11.5px;
@@ -817,12 +822,14 @@ html[data-theme="white"] .storage-widget__pct.is-ok {
 
 .storage-widget__meta-right {
   display: inline-flex;
-  flex: 0 0 auto;
+  min-width: 0;
+  flex: 0 1 auto;
   align-items: center;
   gap: 4px;
 }
 
 .storage-widget__fs {
+  flex: 0 0 auto;
   color: var(--on-glass-3);
   font-family: var(--font-mono);
   font-size: 10px;
@@ -831,8 +838,9 @@ html[data-theme="white"] .storage-widget__pct.is-ok {
 }
 
 .storage-widget__mount {
-  flex: 0 0 auto;
-  max-width: 84px;
+  min-width: 0;
+  flex: 0 1 auto;
+  max-width: 72px;
   overflow: hidden;
   border: 1px solid rgb(var(--overlay-rgb) / 0.08);
   border-radius: 6px;
@@ -952,6 +960,7 @@ html[data-theme="white"] .storage-widget__pct.is-ok {
   min-width: 0;
   flex-direction: column;
   gap: 2px;
+  overflow: hidden;
   border-radius: 12px;
   padding: 7px 10px;
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07);
@@ -1017,9 +1026,11 @@ html[data-theme="white"] .storage-widget__pct.is-ok {
 
 .network-chart svg {
   display: block;
+  width: 100%;
+  height: 100%;
 }
 
-/* 顶部悬浮玻璃胶囊：底部落在 20px（与 WidgetColumn.vue 的 SPARK_TOP 对齐） */
+/* 顶部悬浮玻璃胶囊：底部落在 ~22px，由 sparkline.ts 预留顶部空间避免重叠 */
 .network-chart__peak {
   position: absolute;
   top: 5px;
@@ -1109,7 +1120,7 @@ html[data-theme="white"] .storage-widget__pct.is-ok {
   filter: drop-shadow(0 0 3px rgb(var(--green-rgb) / 0.75));
 }
 
-/* ---------- 主机健康：连续运行时长 + 温度 + 1/5/15m 系统负载 ---------- */
+/* ---------- 主机健康：连续运行时长 + 温度 + 系统体检 ---------- */
 
 .health-hero {
   display: flex;
@@ -1121,6 +1132,7 @@ html[data-theme="white"] .storage-widget__pct.is-ok {
 
 .health-uptime {
   min-width: 0;
+  flex: 1 1 auto;
 }
 
 .health-uptime__label {
@@ -1132,14 +1144,17 @@ html[data-theme="white"] .storage-widget__pct.is-ok {
 
 .health-uptime__val {
   display: flex;
+  min-width: 0;
   align-items: baseline;
   gap: 3px;
   margin-top: 1px;
+  overflow: hidden;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .health-uptime__val strong {
+  flex: 0 0 auto;
   color: var(--on-glass);
   font-family: var(--font-display);
   font-size: 24px;
@@ -1149,17 +1164,21 @@ html[data-theme="white"] .storage-widget__pct.is-ok {
 }
 
 .health-uptime__val span {
+  flex: 0 0 auto;
   color: var(--on-glass-2);
   font-size: 12.5px;
   font-weight: 600;
 }
 
 .health-uptime__val em {
+  min-width: 0;
   margin-left: 2px;
+  overflow: hidden;
   color: var(--on-glass-3);
   font-size: 11px;
   font-style: normal;
   font-weight: 500;
+  text-overflow: ellipsis;
 }
 
 .health-uptime__val.is-empty {
@@ -1240,102 +1259,88 @@ html[data-theme="white"] .health-temp.is-ok {
   background: linear-gradient(90deg, var(--amber) 0%, var(--red) 100%);
 }
 
-.health-loads-wrap {
-  margin-top: 11px;
-  border-top: 1px solid var(--hairline-soft);
-  padding-top: 9px;
-}
-
-.health-loads__head {
+.health-doctor {
   display: flex;
+  width: 100%;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11px;
-  line-height: 15px;
-}
-
-.health-loads__head span {
-  color: var(--on-glass-2);
-  font-weight: 600;
-}
-
-.health-loads__head em {
-  color: var(--on-glass-3);
-  font-style: normal;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-
-.health-loads__head em.is-ok {
-  color: var(--green);
-}
-
-.health-loads__head em.is-warn {
-  color: var(--amber);
-}
-
-.health-loads__head em.is-danger {
-  color: var(--red);
-}
-
-.health-loads {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  margin-top: 7px;
-}
-
-.health-load {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 1px;
-  border: 1px solid rgb(var(--overlay-rgb) / 0.07);
+  margin-top: 11px;
+  border: 1px solid rgb(var(--overlay-rgb) / 0.08);
   border-radius: 10px;
   background: rgb(var(--overlay-rgb) / 0.055);
-  padding: 6px 8px;
-  font-variant-numeric: tabular-nums;
-}
-
-.health-load span {
-  color: var(--on-glass-3);
-  font-size: 10px;
+  padding: 7px 9px;
+  color: var(--on-glass-2);
+  font: inherit;
+  font-size: 11.5px;
   font-weight: 500;
+  cursor: pointer;
+  transition: var(--transition-color), transform var(--dur-fast) var(--ease-apple);
 }
 
-.health-load strong {
+.health-doctor:hover {
+  border-color: var(--hairline);
+  background: rgb(var(--overlay-rgb) / 0.1);
   color: var(--on-glass);
-  font-family: var(--font-display);
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.15;
 }
 
-.health-load small {
-  color: var(--on-glass-3);
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  line-height: 1.2;
-  opacity: 0.78;
+.health-doctor:active {
+  transform: scale(0.985);
 }
 
-.health-load.is-warn {
-  border-color: rgb(var(--amber-rgb) / 0.25);
+.health-doctor__left {
+  display: inline-flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.health-doctor__left > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.health-doctor__dot {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 6px rgb(var(--green-rgb) / 0.65);
+}
+
+.health-doctor.is-warn {
+  border-color: rgb(var(--amber-rgb) / 0.26);
   background: rgb(var(--amber-rgb) / 0.11);
+  color: var(--warning-text);
 }
 
-.health-load.is-warn strong {
-  color: var(--amber);
+.health-doctor.is-warn .health-doctor__dot {
+  background: var(--amber);
+  box-shadow: 0 0 6px rgb(var(--amber-rgb) / 0.65);
 }
 
-.health-load.is-danger {
+.health-doctor.is-danger {
   border-color: rgb(var(--red-rgb) / 0.28);
-  background: rgb(var(--red-rgb) / 0.14);
+  background: rgb(var(--red-rgb) / 0.13);
+  color: var(--danger-text);
 }
 
-.health-load.is-danger strong {
-  color: var(--red);
+.health-doctor.is-danger .health-doctor__dot {
+  background: var(--red);
+  box-shadow: 0 0 6px rgb(var(--red-rgb) / 0.7);
+}
+
+.health-doctor__arrow {
+  flex: 0 0 auto;
+  opacity: 0.6;
+}
+
+.health-doctor-skel {
+  margin-top: 11px;
 }
 
 /* ---------- 最近任务：实时进度与日志直达 ---------- */
@@ -2570,6 +2575,28 @@ html[data-theme="white"] .health-temp.is-ok {
     margin-top: 7px;
   }
 
+  .health-hero {
+    margin-top: 7px;
+  }
+
+  .health-uptime__val strong {
+    font-size: 21px;
+  }
+
+  .health-doctor {
+    margin-top: 8px;
+    padding: 6px 8px;
+  }
+
+  .tasks-list {
+    margin-top: 7px;
+    gap: 5px;
+  }
+
+  .task-mini {
+    padding: 6px 8px;
+  }
+
   .widget-edit-btn {
     height: 26px;
     font-size: 11px;
@@ -2588,7 +2615,8 @@ html[data-theme="white"] .health-temp.is-ok {
   }
 
   .network-widget__totals {
-    display: none;
+    font-size: 10.5px;
+    line-height: 15px;
   }
 
   .network-widget__readouts {
@@ -2626,6 +2654,14 @@ html[data-theme="white"] .health-temp.is-ok {
   .casa-page--overview {
     grid-template-columns: 256px minmax(0, 1fr);
     gap: 22px;
+  }
+
+  .net-readout {
+    padding: 6px 8px;
+  }
+
+  .net-readout__value strong {
+    font-size: 17.5px;
   }
 }
 

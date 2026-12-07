@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch, type ComponentPublicInstance } from "vue";
 import { useRouter } from "vue-router";
 import { NButton, NModal } from "naive-ui";
 import {
@@ -20,6 +20,7 @@ import {
 import type { Task } from "@/api/client";
 import TaskProgressPanel from "@/components/TaskProgressPanel.vue";
 import WidgetEditorModal from "@/components/WidgetEditorModal.vue";
+import { SPARK_DOT_R, SPARK_HALO_R, SPARK_PAD_L, buildNetworkSpark } from "@/lib/sparkline";
 import {
   WIDGET_DEFINITIONS,
   formatRelativeTime,
@@ -27,9 +28,6 @@ import {
   formatUptimeShort,
   getVisibleWidgets,
   isActiveTaskStatus,
-  loadPercent,
-  loadSeverity,
-  loadSummaryLabel,
   setSelectedDiskPath,
   taskStatusLabel,
   taskTypeLabel,
@@ -61,23 +59,29 @@ let tasksTimer: ReturnType<typeof setTimeout> | undefined;
 const gaugesReady = ref(false);
 let gaugeRaf1 = 0;
 let gaugeRaf2 = 0;
-/** 网络图表按实际像素宽度绘制，圆点与线宽不会被拉伸变形。 */
-const chartRef = ref<HTMLElement | null>(null);
+/** 网络图表按实际像素宽高绘制；因为卡片在 v-for 内部渲染，必须用函数 ref 获取单个 DOM 节点，避免 Vue 3 收集成数组导致 ResizeObserver 失效。 */
+const chartEl = ref<HTMLElement | null>(null);
 const sparkW = ref(238);
-const sparkH = ref(92);
+const sparkH = ref(90);
 let chartObserver: ResizeObserver | undefined;
+let chartRaf = 0;
+
+function setChartRef(el: Element | ComponentPublicInstance | null) {
+  chartEl.value = el instanceof HTMLElement ? el : null;
+}
 
 function measureChart(el: HTMLElement | null) {
-  const width = el?.clientWidth ?? 0;
-  const height = el?.clientHeight ?? 0;
+  if (!(el instanceof HTMLElement)) return;
+  const width = el.clientWidth;
+  const height = el.clientHeight;
   if (width > 40) sparkW.value = Math.round(width);
   if (height > 30) sparkH.value = Math.round(height);
 }
 
-watch(chartRef, (el, prev) => {
-  if (prev && chartObserver) chartObserver.unobserve(prev);
-  if (el && chartObserver) {
-    chartObserver.observe(el);
+watch(chartEl, (el, prev) => {
+  if (prev instanceof HTMLElement && chartObserver) chartObserver.unobserve(prev);
+  if (el instanceof HTMLElement) {
+    if (chartObserver) chartObserver.observe(el);
     measureChart(el);
   }
 });
@@ -121,11 +125,14 @@ onMounted(() => {
       gaugesReady.value = true;
     });
   });
-  chartObserver = new ResizeObserver(() => measureChart(chartRef.value));
-  if (chartRef.value) {
-    chartObserver.observe(chartRef.value);
-    measureChart(chartRef.value);
+  if (typeof ResizeObserver !== "undefined") {
+    chartObserver = new ResizeObserver(() => measureChart(chartEl.value));
+    if (chartEl.value instanceof HTMLElement) {
+      chartObserver.observe(chartEl.value);
+      measureChart(chartEl.value);
+    }
   }
+  chartRaf = requestAnimationFrame(() => measureChart(chartEl.value));
 });
 
 onBeforeUnmount(() => {
@@ -133,6 +140,7 @@ onBeforeUnmount(() => {
   clearTasksTimer();
   if (gaugeRaf1) cancelAnimationFrame(gaugeRaf1);
   if (gaugeRaf2) cancelAnimationFrame(gaugeRaf2);
+  if (chartRaf) cancelAnimationFrame(chartRaf);
   chartObserver?.disconnect();
 });
 
@@ -153,33 +161,38 @@ const hostLine = computed(() => {
   return `${os} · Tier ${info.tier} · ${info.arch}`;
 });
 
-// 主机健康指标：真实 /proc/uptime、/proc/loadavg 与 Linux 温度传感器
+// 主机健康指标：真实 /proc/uptime、Linux 温度传感器与系统体检摘要
 const uptimeSeconds = computed(() => hostState.host?.uptimeSeconds ?? 0);
 const uptimeShort = computed(() => formatUptimeShort(uptimeSeconds.value));
 const uptimeParts = computed(() => formatUptimeParts(uptimeSeconds.value));
 
-const loadInfo = computed(() => (hostState.host?.load?.available ? hostState.host.load : null));
 const thermalInfo = computed(() => (hostState.host?.thermal?.available ? hostState.host.thermal : null));
+const doctorSummary = computed(() => hostState.doctor?.summary ?? null);
 
 const cpuCores = computed(() => {
   const cores = hostState.host?.cpu?.cores;
   return typeof cores === "number" && cores > 0 ? cores : 0;
 });
 
-const hostLoadLevel = computed<"ok" | "warn" | "danger">(() => {
-  if (!loadInfo.value) return "ok";
-  return loadSeverity(loadInfo.value.load1, cpuCores.value);
-});
-
-const hostLoad1Pct = computed(() => (loadInfo.value ? loadPercent(loadInfo.value.load1, cpuCores.value) : 0));
-const hostLoad5Pct = computed(() => (loadInfo.value ? loadPercent(loadInfo.value.load5, cpuCores.value) : 0));
-const hostLoad15Pct = computed(() => (loadInfo.value ? loadPercent(loadInfo.value.load15, cpuCores.value) : 0));
-
-const hostLoadSummary = computed(() => (loadInfo.value ? loadSummaryLabel(loadInfo.value.load1, cpuCores.value) : ""));
-
 const hostThermalLevel = computed<"ok" | "warn" | "danger">(() => {
   if (!thermalInfo.value) return "ok";
   return thermalSeverity(thermalInfo.value.temperatureC);
+});
+
+const doctorLevel = computed<"ok" | "warn" | "danger">(() => {
+  const s = doctorSummary.value;
+  if (!s) return "ok";
+  if (s.failed > 0 || s.status === "fail") return "danger";
+  if (s.warnings > 0 || s.status === "warn") return "warn";
+  return "ok";
+});
+
+const doctorText = computed(() => {
+  const s = doctorSummary.value;
+  if (!s) return "";
+  const issues = s.failed + s.warnings;
+  if (issues > 0) return `系统体检 · ${issues} 项需关注`;
+  return `系统体检 · ${s.passed} 项正常`;
 });
 
 const thermalBarPercent = computed(() => {
@@ -190,17 +203,17 @@ const thermalBarPercent = computed(() => {
 });
 
 const healthLevel = computed<"ok" | "warn" | "danger">(() => {
-  if (hostLoadLevel.value === "danger" || hostThermalLevel.value === "danger") return "danger";
-  if (hostLoadLevel.value === "warn" || hostThermalLevel.value === "warn") return "warn";
+  if (hostThermalLevel.value === "danger" || doctorLevel.value === "danger") return "danger";
+  if (hostThermalLevel.value === "warn" || doctorLevel.value === "warn") return "warn";
   return "ok";
 });
 
 const healthStatusText = computed(() => {
   if (hostThermalLevel.value === "danger") return "温度过高";
-  if (hostLoadLevel.value === "danger") return "负载过载";
+  if (doctorLevel.value === "danger") return "体检异常";
   if (hostThermalLevel.value === "warn") return "温度偏高";
-  if (hostLoadLevel.value === "warn") return "系统较忙";
-  return hostLoadSummary.value || "运行流畅";
+  if (doctorLevel.value === "warn") return "有待关注";
+  return "运行正常";
 });
 
 // Activity 风格同心圆环：外圈 CPU（绿 / 高负载转橙红），内圈内存（蓝 / 高占用转橙）。
@@ -392,131 +405,15 @@ function formatCompactBytes(bytes: number): string {
 }
 
 // 单调三次样条实时流量图（Fritsch-Carlson Monotone Cubic Hermite）
-const SPARK_DOT_R = { rx: 3.1, tx: 2.6 };
-const SPARK_HALO_R = { rx: 6.5, tx: 5.4 };
-const SPARK_PAD_L = 8;
-const SPARK_PAD_R = SPARK_HALO_R.rx + 4;
-const SPARK_TOP = 20;
-const SPARK_BOTTOM = SPARK_HALO_R.rx + 2;
-let SPARK_BASE = sparkH.value - SPARK_BOTTOM;
-const SPARK_MIN_SPAN = 1024;
-const SPARK_HEADROOM = 1.18;
-const SPARK_DOT_MERGE = SPARK_HALO_R.rx - 0.5;
-
-type SparkPoint = { x: number; y: number };
-type SparkShape = { line: string; area: string; dot: SparkPoint | null; active: boolean };
-
-function clampY(y: number): number {
-  return Math.min(SPARK_BASE, Math.max(SPARK_TOP, y));
-}
-
-function sparkY(value: number, peak: number): number {
-  const ratio = Math.min(1, Math.max(0, value / peak));
-  return clampY(SPARK_BASE - ratio * (SPARK_BASE - SPARK_TOP));
-}
-
-function monotoneCubicPath(points: SparkPoint[]): string {
-  const n = points.length;
-  if (n < 2) return "";
-  const dx = new Array<number>(n - 1);
-  const dy = new Array<number>(n - 1);
-  const slopes = new Array<number>(n - 1);
-  for (let i = 0; i < n - 1; i += 1) {
-    dx[i] = Math.max(0.001, points[i + 1].x - points[i].x);
-    dy[i] = points[i + 1].y - points[i].y;
-    slopes[i] = dy[i] / dx[i];
-  }
-  const tangents = new Array<number>(n);
-  tangents[0] = slopes[0];
-  tangents[n - 1] = slopes[n - 2];
-  for (let i = 1; i < n - 1; i += 1) {
-    if (slopes[i - 1] * slopes[i] <= 0) {
-      tangents[i] = 0;
-    } else {
-      const w1 = 2 * dx[i] + dx[i - 1];
-      const w2 = dx[i] + 2 * dx[i - 1];
-      tangents[i] = (w1 + w2) / (w1 / slopes[i - 1] + w2 / slopes[i]);
-    }
-  }
-  for (let i = 0; i < n - 1; i += 1) {
-    if (Math.abs(slopes[i]) < 1e-6) {
-      tangents[i] = 0;
-      tangents[i + 1] = 0;
-      continue;
-    }
-    const a = tangents[i] / slopes[i];
-    const b = tangents[i + 1] / slopes[i];
-    const h = Math.hypot(a, b);
-    if (h > 3) {
-      const scale = 3 / h;
-      tangents[i] = scale * a * slopes[i];
-      tangents[i + 1] = scale * b * slopes[i];
-    }
-  }
-  let d = `M ${points[0].x.toFixed(2)} ${points[0].y.toFixed(2)}`;
-  for (let i = 0; i < n - 1; i += 1) {
-    const p0 = points[i];
-    const p1 = points[i + 1];
-    const seg = dx[i] / 3;
-    const cp1x = p0.x + seg;
-    const cp1y = clampY(p0.y + tangents[i] * seg);
-    const cp2x = p1.x - seg;
-    const cp2y = clampY(p1.y - tangents[i + 1] * seg);
-    d += ` C ${cp1x.toFixed(2)} ${cp1y.toFixed(2)}, ${cp2x.toFixed(2)} ${cp2y.toFixed(2)}, ${p1.x.toFixed(2)} ${p1.y.toFixed(2)}`;
-  }
-  return d;
-}
-
-function buildSparkShape(values: number[], peak: number, maxSlots: number, width: number): SparkShape {
-  const rightX = width - SPARK_PAD_R;
-  const flatLine = `M ${SPARK_PAD_L} ${SPARK_BASE} L ${rightX} ${SPARK_BASE}`;
-  const count = values.length;
-  if (count === 0) {
-    return { line: flatLine, area: "", dot: null, active: false };
-  }
-  if (count === 1) {
-    const y = sparkY(values[0], peak);
-    return { line: "", area: "", dot: { x: rightX, y }, active: values[0] > 0 };
-  }
-  const slots = Math.max(2, maxSlots);
-  const stepX = (rightX - SPARK_PAD_L) / (slots - 1);
-  const points: SparkPoint[] = values.map((value, idx) => ({
-    x: Number((rightX - (count - 1 - idx) * stepX).toFixed(2)),
-    y: Number(sparkY(value, peak).toFixed(2)),
-  }));
-  const line = monotoneCubicPath(points);
-  const firstX = points[0].x.toFixed(2);
-  const last = points[points.length - 1];
-  const area = `${line} L ${last.x.toFixed(2)} ${SPARK_BASE} L ${firstX} ${SPARK_BASE} Z`;
-  const hasSignal = values.some((v) => v > 0);
-  return { line, area, dot: { x: last.x, y: last.y }, active: hasSignal };
-}
-
-const networkSpark = computed(() => {
-  const history = hostState.networkHistory;
-  const rxVals = history.map((item) => item.rx);
-  const txVals = history.map((item) => item.tx);
-  const maxVal = Math.max(0, ...rxVals, ...txVals);
-  const peak = Math.max(SPARK_MIN_SPAN, maxVal * SPARK_HEADROOM);
-  const slots = hostState.networkHistoryLimit;
-  const width = sparkW.value;
-  SPARK_BASE = sparkH.value - SPARK_BOTTOM;
-  const mid = Number(((SPARK_BASE + SPARK_TOP) / 2).toFixed(1));
-  return {
-    rx: buildSparkShape(rxVals, peak, slots, width),
-    tx: buildSparkShape(txVals, peak, slots, width),
-    base: SPARK_BASE,
-    mid,
-    right: width - SPARK_PAD_R,
-  };
-});
-
-const networkTxDot = computed(() => {
-  const { rx, tx } = networkSpark.value;
-  if (!tx.dot || !tx.active) return false;
-  if (!rx.dot || !rx.active) return true;
-  return Math.abs(rx.dot.y - tx.dot.y) >= SPARK_DOT_MERGE;
-});
+const networkSpark = computed(() =>
+  buildNetworkSpark({
+    rx: hostState.networkHistory.map((item) => item.rx),
+    tx: hostState.networkHistory.map((item) => item.tx),
+    maxSlots: hostState.networkHistoryLimit,
+    width: sparkW.value,
+    height: sparkH.value,
+  }),
+);
 </script>
 
 <template>
@@ -550,7 +447,7 @@ const networkTxDot = computed(() => {
             </span>
             系统状态
           </span>
-          <div v-if="!isInitialLoading" class="widget-head__badges widget-reveal">
+          <div v-if="!isInitialLoading && (thermalInfo || cpuCores)" class="widget-head__badges widget-reveal">
             <span
               v-if="thermalInfo"
               class="widget-pill widget-pill--temp"
@@ -558,14 +455,6 @@ const networkTxDot = computed(() => {
               :title="`温度来源：${thermalInfo.source || '系统传感器'}`"
             >
               {{ thermalInfo.temperatureC.toFixed(0) }}°C
-            </span>
-            <span
-              v-else-if="loadInfo"
-              class="widget-pill"
-              :class="`is-${hostLoadLevel}`"
-              :title="`系统繁忙度：${hostLoadSummary}（近 1/5/15 分钟平均负载 ${loadInfo.load1.toFixed(2)} / ${loadInfo.load5.toFixed(2)} / ${loadInfo.load15.toFixed(2)}，按 ${cpuCores || 1} 核换算）`"
-            >
-              负载 {{ hostLoad1Pct }}%
             </span>
             <span v-if="cpuCores" class="widget-pill">{{ cpuCores }} 核</span>
           </div>
@@ -751,7 +640,7 @@ const networkTxDot = computed(() => {
             <i /><b>{{ networkBadgeText }}</b>
           </span>
         </div>
-        <div v-if="isInitialLoading" class="network-widget__caption" aria-hidden="true">
+        <div v-if="isInitialLoading" class="network-widget__meta" aria-hidden="true">
           <span class="widget-skel widget-skel--caption" />
         </div>
         <div v-else-if="networkCaption || networkTotals" class="network-widget__meta widget-reveal">
@@ -772,10 +661,10 @@ const networkTxDot = computed(() => {
           </div>
         </div>
 
-        <div ref="chartRef" class="sparkline network-chart" :class="{ 'is-idle': !networkSpark.rx.active && !networkSpark.tx.active }">
+        <div :ref="setChartRef" class="sparkline network-chart" :class="{ 'is-idle': !networkSpark.rx.active && !networkSpark.tx.active }">
           <template v-if="networkCollected">
             <span v-if="networkPeakText" class="network-chart__peak">{{ networkPeakText }}</span>
-            <svg :viewBox="`0 0 ${sparkW} ${sparkH}`" :width="sparkW" :height="sparkH" aria-hidden="true">
+            <svg :viewBox="`0 0 ${sparkW} ${sparkH}`" aria-hidden="true">
               <defs>
                 <linearGradient :id="`${gid}-net-rx`" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stop-color="var(--blue)" stop-opacity="0.34" />
@@ -793,11 +682,11 @@ const networkTxDot = computed(() => {
               <path v-if="networkSpark.tx.area && networkSpark.tx.active" class="spark-area spark-area--tx" :fill="`url(#${gid}-net-tx)`" :d="networkSpark.tx.area" />
               <path v-if="networkSpark.rx.line" class="spark-line spark-line--rx" :d="networkSpark.rx.line" />
               <path v-if="networkSpark.tx.line" class="spark-line spark-line--tx" :d="networkSpark.tx.line" />
-              <g v-if="networkSpark.tx.dot && networkTxDot">
+              <g v-if="networkSpark.tx.dot && networkSpark.showTxDot">
                 <circle class="spark-dot__halo spark-dot__halo--tx" :cx="networkSpark.tx.dot.x" :cy="networkSpark.tx.dot.y" :r="SPARK_HALO_R.tx" />
                 <circle class="spark-dot spark-dot--tx" :cx="networkSpark.tx.dot.x" :cy="networkSpark.tx.dot.y" :r="SPARK_DOT_R.tx" />
               </g>
-              <g v-if="networkSpark.rx.dot && networkSpark.rx.active">
+              <g v-if="networkSpark.rx.dot && networkSpark.showRxDot">
                 <circle class="spark-dot__halo" :cx="networkSpark.rx.dot.x" :cy="networkSpark.rx.dot.y" :r="SPARK_HALO_R.rx" />
                 <circle class="spark-dot" :cx="networkSpark.rx.dot.x" :cy="networkSpark.rx.dot.y" :r="SPARK_DOT_R.rx" />
               </g>
@@ -812,7 +701,7 @@ const networkTxDot = computed(() => {
         </div>
       </section>
 
-      <!-- 主机健康（扩展卡片：运行时长、系统负载、CPU 温度） -->
+      <!-- 主机健康（扩展卡片：运行时长、CPU 温度与系统体检） -->
       <section v-else-if="widgetId === 'health'" class="widget-card health-widget" :class="`health-widget--${healthLevel}`">
         <div class="widget-head">
           <span class="widget-head__title">
@@ -836,10 +725,8 @@ const networkTxDot = computed(() => {
             <span class="widget-skel widget-skel--headline" />
             <span class="widget-skel widget-skel--pct" />
           </div>
-          <div class="health-loads" aria-hidden="true">
-            <span class="health-load"><span class="widget-skel widget-skel--stat" /></span>
-            <span class="health-load"><span class="widget-skel widget-skel--stat" /></span>
-            <span class="health-load"><span class="widget-skel widget-skel--stat" /></span>
+          <div class="health-doctor-skel" aria-hidden="true">
+            <span class="widget-skel widget-skel--caption" />
           </div>
         </template>
         <template v-else>
@@ -873,40 +760,19 @@ const networkTxDot = computed(() => {
             <i :style="{ width: `${thermalBarPercent}%` }" />
           </div>
 
-          <div v-if="loadInfo" class="health-loads-wrap widget-reveal">
-            <div class="health-loads__head">
-              <span>系统繁忙度</span>
-              <em :class="`is-${hostLoadLevel}`">{{ hostLoadSummary }}{{ cpuCores ? ` · ${cpuCores}核` : "" }}</em>
-            </div>
-            <div class="health-loads">
-              <div
-                class="health-load"
-                :class="`is-${hostLoadLevel}`"
-                :title="`近 1 分钟平均负载 ${loadInfo.load1.toFixed(2)}（按 ${cpuCores || 1} 核换算约 ${hostLoad1Pct}%，低于 75% 表示运行流畅）`"
-              >
-                <span>近 1 分</span>
-                <strong>{{ hostLoad1Pct }}%</strong>
-                <small>{{ loadInfo.load1.toFixed(2) }}</small>
-              </div>
-              <div
-                class="health-load"
-                :title="`近 5 分钟平均负载 ${loadInfo.load5.toFixed(2)}（按 ${cpuCores || 1} 核换算约 ${hostLoad5Pct}%）`"
-              >
-                <span>近 5 分</span>
-                <strong>{{ hostLoad5Pct }}%</strong>
-                <small>{{ loadInfo.load5.toFixed(2) }}</small>
-              </div>
-              <div
-                class="health-load"
-                :title="`近 15 分钟平均负载 ${loadInfo.load15.toFixed(2)}（按 ${cpuCores || 1} 核换算约 ${hostLoad15Pct}%）`"
-              >
-                <span>近 15 分</span>
-                <strong>{{ hostLoad15Pct }}%</strong>
-                <small>{{ loadInfo.load15.toFixed(2) }}</small>
-              </div>
-            </div>
-          </div>
-          <div v-else class="widget-empty widget-reveal">当前平台暂不支持负载读取</div>
+          <button
+            v-if="doctorText"
+            type="button"
+            class="health-doctor widget-reveal"
+            :class="`is-${doctorLevel}`"
+            @click="router.push('/settings')"
+          >
+            <span class="health-doctor__left">
+              <i class="health-doctor__dot" aria-hidden="true" />
+              <span>{{ doctorText }}</span>
+            </span>
+            <ChevronRight :size="13" class="health-doctor__arrow" />
+          </button>
         </template>
       </section>
 
