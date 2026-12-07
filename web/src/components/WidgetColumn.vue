@@ -27,7 +27,9 @@ import {
   formatUptimeShort,
   getVisibleWidgets,
   isActiveTaskStatus,
+  loadPercent,
   loadSeverity,
+  loadSummaryLabel,
   setSelectedDiskPath,
   taskStatusLabel,
   taskTypeLabel,
@@ -169,6 +171,12 @@ const hostLoadLevel = computed<"ok" | "warn" | "danger">(() => {
   return loadSeverity(loadInfo.value.load1, cpuCores.value);
 });
 
+const hostLoad1Pct = computed(() => (loadInfo.value ? loadPercent(loadInfo.value.load1, cpuCores.value) : 0));
+const hostLoad5Pct = computed(() => (loadInfo.value ? loadPercent(loadInfo.value.load5, cpuCores.value) : 0));
+const hostLoad15Pct = computed(() => (loadInfo.value ? loadPercent(loadInfo.value.load15, cpuCores.value) : 0));
+
+const hostLoadSummary = computed(() => (loadInfo.value ? loadSummaryLabel(loadInfo.value.load1, cpuCores.value) : ""));
+
 const hostThermalLevel = computed<"ok" | "warn" | "danger">(() => {
   if (!thermalInfo.value) return "ok";
   return thermalSeverity(thermalInfo.value.temperatureC);
@@ -189,10 +197,10 @@ const healthLevel = computed<"ok" | "warn" | "danger">(() => {
 
 const healthStatusText = computed(() => {
   if (hostThermalLevel.value === "danger") return "温度过高";
-  if (hostLoadLevel.value === "danger") return "高负载";
+  if (hostLoadLevel.value === "danger") return "负载过载";
   if (hostThermalLevel.value === "warn") return "温度偏高";
-  if (hostLoadLevel.value === "warn") return "负载偏高";
-  return "运行平稳";
+  if (hostLoadLevel.value === "warn") return "系统较忙";
+  return hostLoadSummary.value || "运行流畅";
 });
 
 // Activity 风格同心圆环：外圈 CPU（绿 / 高负载转橙红），内圈内存（蓝 / 高占用转橙）。
@@ -555,9 +563,9 @@ const networkTxDot = computed(() => {
               v-else-if="loadInfo"
               class="widget-pill"
               :class="`is-${hostLoadLevel}`"
-              :title="`系统负载：${loadInfo.load1.toFixed(2)} / ${loadInfo.load5.toFixed(2)} / ${loadInfo.load15.toFixed(2)}`"
+              :title="`系统繁忙度：${hostLoadSummary}（近 1/5/15 分钟平均负载 ${loadInfo.load1.toFixed(2)} / ${loadInfo.load5.toFixed(2)} / ${loadInfo.load15.toFixed(2)}，按 ${cpuCores || 1} 核换算）`"
             >
-              负载 {{ loadInfo.load1.toFixed(2) }}
+              负载 {{ hostLoad1Pct }}%
             </span>
             <span v-if="cpuCores" class="widget-pill">{{ cpuCores }} 核</span>
           </div>
@@ -855,9 +863,9 @@ const networkTxDot = computed(() => {
               <Thermometer :size="12.5" :stroke-width="2.2" />
               <strong>{{ thermalInfo.temperatureC.toFixed(1) }}°C</strong>
             </div>
-            <div v-else class="health-temp is-na" title="宿主机未暴露硬件温度传感器（云服务器常见）">
+            <div v-else class="health-temp is-na" title="当前设备未提供硬件温度传感器（云服务器常见）">
               <Thermometer :size="12" :stroke-width="2" />
-              <span>无温感</span>
+              <span>暂无温度</span>
             </div>
           </div>
 
@@ -865,18 +873,37 @@ const networkTxDot = computed(() => {
             <i :style="{ width: `${thermalBarPercent}%` }" />
           </div>
 
-          <div v-if="loadInfo" class="health-loads widget-reveal">
-            <div class="health-load" :class="`is-${hostLoadLevel}`">
-              <span>1 分钟</span>
-              <strong>{{ loadInfo.load1.toFixed(2) }}</strong>
+          <div v-if="loadInfo" class="health-loads-wrap widget-reveal">
+            <div class="health-loads__head">
+              <span>系统繁忙度</span>
+              <em :class="`is-${hostLoadLevel}`">{{ hostLoadSummary }}{{ cpuCores ? ` · ${cpuCores}核` : "" }}</em>
             </div>
-            <div class="health-load">
-              <span>5 分钟</span>
-              <strong>{{ loadInfo.load5.toFixed(2) }}</strong>
-            </div>
-            <div class="health-load">
-              <span>15 分钟</span>
-              <strong>{{ loadInfo.load15.toFixed(2) }}</strong>
+            <div class="health-loads">
+              <div
+                class="health-load"
+                :class="`is-${hostLoadLevel}`"
+                :title="`近 1 分钟平均负载 ${loadInfo.load1.toFixed(2)}（按 ${cpuCores || 1} 核换算约 ${hostLoad1Pct}%，低于 75% 表示运行流畅）`"
+              >
+                <span>近 1 分</span>
+                <strong>{{ hostLoad1Pct }}%</strong>
+                <small>{{ loadInfo.load1.toFixed(2) }}</small>
+              </div>
+              <div
+                class="health-load"
+                :title="`近 5 分钟平均负载 ${loadInfo.load5.toFixed(2)}（按 ${cpuCores || 1} 核换算约 ${hostLoad5Pct}%）`"
+              >
+                <span>近 5 分</span>
+                <strong>{{ hostLoad5Pct }}%</strong>
+                <small>{{ loadInfo.load5.toFixed(2) }}</small>
+              </div>
+              <div
+                class="health-load"
+                :title="`近 15 分钟平均负载 ${loadInfo.load15.toFixed(2)}（按 ${cpuCores || 1} 核换算约 ${hostLoad15Pct}%）`"
+              >
+                <span>近 15 分</span>
+                <strong>{{ hostLoad15Pct }}%</strong>
+                <small>{{ loadInfo.load15.toFixed(2) }}</small>
+              </div>
             </div>
           </div>
           <div v-else class="widget-empty widget-reveal">当前平台暂不支持负载读取</div>

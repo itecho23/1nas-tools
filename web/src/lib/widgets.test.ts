@@ -6,7 +6,9 @@ import {
   formatUptimeParts,
   formatUptimeShort,
   getVisibleWidgets,
+  loadPercent,
   loadSeverity,
+  loadSummaryLabel,
   loadWidgetPrefs,
   moveWidget,
   normalizeWidgetPrefs,
@@ -84,6 +86,13 @@ describe("host health & task formatters", () => {
     expect(loadSeverity(0.4, 2)).toBe("ok");
     expect(loadSeverity(1.6, 2)).toBe("warn");
     expect(loadSeverity(2.8, 2)).toBe("danger");
+
+    expect(loadPercent(0.18, 2)).toBe(9);
+    expect(loadPercent(2.0, 2)).toBe(100);
+    expect(loadSummaryLabel(0.18, 2)).toBe("很空闲");
+    expect(loadSummaryLabel(1.0, 2)).toBe("运行流畅");
+    expect(loadSummaryLabel(1.6, 2)).toBe("系统较忙");
+    expect(loadSummaryLabel(2.6, 2)).toBe("负载过载");
 
     expect(thermalSeverity(45)).toBe("ok");
     expect(thermalSeverity(70)).toBe("warn");
