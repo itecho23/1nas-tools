@@ -254,37 +254,37 @@ func appInfoCommand(args []string, stdout, stderr io.Writer) int {
 }
 
 type commonAppFlags struct {
-	dir           string
-	name          string
-	dataRoot      string
-	storageRoot   string
-	bind          string
-	tz            string
-	puid          int
-	pgid          int
-	ports         stringList
-	mounts        stringList
-	envs          stringList
-	autoPort      bool
-	noPortCheck   bool
-	noPull        bool
-	noMirror      bool
-	overwrite     bool
-	acceptRisks   bool
-	catalogDir    string
-	asJSON        bool
+	dir         string
+	name        string
+	dataRoot    string
+	storageRoot string
+	bind        string
+	tz          string
+	puid        int
+	pgid        int
+	ports       stringList
+	mounts      stringList
+	envs        stringList
+	autoPort    bool
+	noPortCheck bool
+	noPull      bool
+	noMirror    bool
+	overwrite   bool
+	acceptRisks bool
+	catalogDir  string
+	asJSON      bool
 }
 
 var valueTakingFlags = map[string]bool{
 	"--dir": true, "-d": true,
 	"--name": true, "-n": true,
-	"--data-root": true,
+	"--data-root":    true,
 	"--storage-root": true,
-	"--bind": true,
-	"--tz": true,
-	"--puid": true,
-	"--pgid": true,
-	"--port": true, "-p": true,
+	"--bind":         true,
+	"--tz":           true,
+	"--puid":         true,
+	"--pgid":         true,
+	"--port":         true, "-p": true,
 	"--mount": true, "-m": true,
 	"--env": true, "-e": true,
 	"--catalog-dir": true,
