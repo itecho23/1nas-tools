@@ -13,7 +13,7 @@
 <p align="center">
   <a href="https://github.com/itecho23/1nas-tools/releases"><img src="https://img.shields.io/github/v/release/itecho23/1nas-tools?style=flat-square&label=Release&color=0a84ff" alt="Latest Release"></a>
   <a href="https://github.com/itecho23/1nas-tools/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/itecho23/1nas-tools/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status"></a>
-  <a href="catalog/README.md"><img src="https://img.shields.io/badge/%E5%86%85%E7%BD%AE%E5%BA%94%E7%94%A8-198%20%E6%AC%BE-30d158?style=flat-square" alt="198 Built-in Apps"></a>
+  <a href="catalog/APPS.md"><img src="https://img.shields.io/badge/%E5%86%85%E7%BD%AE%E5%BA%94%E7%94%A8-198%20%E6%AC%BE-30d158?style=flat-square" alt="198 Built-in Apps"></a>
   <img src="https://img.shields.io/badge/Linux-amd64%20%7C%20arm64-636366?style=flat-square&logo=linux&logoColor=white" alt="Linux amd64 | arm64">
   <a href="#%E6%96%B9%E5%BC%8F%E4%BA%8Cdocker-compose-%E9%83%A8%E7%BD%B2%E8%B7%A8%E7%B3%BB%E7%BB%9F%E9%80%9A%E7%94%A8"><img src="https://img.shields.io/badge/Docker-Hub%20%7C%20GHCR-2496ed?style=flat-square&logo=docker&logoColor=white" alt="Docker Hub | GHCR"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-ff9f0a?style=flat-square" alt="License"></a>
@@ -242,7 +242,30 @@
 | **监控运维** | `monitoring` | 14 | Uptime Kuma、Grafana、Prometheus、Dozzle、Beszel、Glances、Pi.Alert、Lunalytics、SiteWatcher 等 |
 | **安全与密钥** | `security` | 7 | Vaultwarden、PrivateBin、Enclosed、fCaptcha 等 |
 
-> 完整应用目录、模板规范与图标版权来源见 [**catalog/README.md**](catalog/README.md)。欢迎通过 Pull Request 提交新应用或更新版本，详见 [**应用商城投稿指南**](docs/dev/catalog-contributing.md)。
+<!-- CATALOG_INDEX:START -->
+<details>
+<summary><b>展开查看全部 198 款内置应用与无面板 CLI 安装 ID（支持页面 Ctrl+F 搜索）</b></summary>
+
+> 复制括号内的 `CLI ID` 即可无面板一键部署：`curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- up <CLI ID>`  
+> 查看含图标、端口、支持架构、内存要求与中文简介的完整清单：[**catalog/APPS.md**](catalog/APPS.md) · [**在线应用目录（支持筛选与复制命令）**](https://itecho23.github.io/1nas-tools/)
+
+| 分类 | 应用名称（`CLI ID`） |
+| --- | --- |
+| **影音娱乐**<br><sub>`media` · 25 款</sub> | 8mb.local (`8mb-local`) · Audiobookshelf (`audiobookshelf`) · Bazarr (`bazarr`) · Calibre-Web (`calibre-web`) · Emby (`emby`) · Fireshare (`fireshare`) · Foldergram (`foldergram`) · Immich (`immich`) · Jellyfin (`jellyfin`) · Jellyseerr (`jellyseerr`) · Komga (`komga`) · MoviePilot (`moviepilot`) · Navidrome (`navidrome`) · Overseerr (`overseerr`) · PhotoPrism (`photoprism`) · PiGallery2 (`pigallery2`) · Plex (`plex`) · Questarr (`questarr`) · ROMarr (`romarr`) · Shelfmark (`shelfmark`) · Slink (`slink`) · Stremio (`stremio`) · Swing Music (`swingmusic`) · Tautulli (`tautulli`) · Wizarr (`wizarr`) |
+| **下载工具**<br><sub>`downloads` · 14 款</sub> | autobrr (`autobrr`) · Bitmagnet (`bitmagnet`) · Cloud Torrent (`cloud-torrent`) · Deluge (`deluge`) · Downtify (`downtify`) · Jackett (`jackett`) · MeTube (`metube`) · Pinchflat (`pinchflat`) · pyLoad (`pyload-ng`) · qBittorrent (`qbittorrent`) · qbitwebui (`qbitwebui`) · SABnzbd (`sabnzbd`) · Transmission (`transmission`) · Transmission + Dufs (`transmission-dufs`) |
+| **网络与代理**<br><sub>`network` · 20 款</sub> | AdGuard Home (`adguard-home`) · c0mpute (`c0mpute`) · Cloudflared (`cloudflared`) · Databag (`databag`) · DDNS-Go (`ddns-go`) · Element (`element`) · GUPT (`gupt`) · LibreSpeed (`librespeed`) · Networking Toolbox (`networking-toolbox`) · Nginx Proxy Manager (`nginx-proxy-manager`) · noStrudel (`nostrudel`) · ntfy (`ntfy`) · NuviraHub (`nuvirahub`) · Remmina (`remmina`) · Snapdrop (`snapdrop`) · Snort (`snort`) · The Lounge (`thelounge`) · Web-Check (`web-check`) · WireGuard (`wireguard`) · Zoraxy (`zoraxy`) |
+| **存储网盘**<br><sub>`storage` · 23 款</sub> | ArchiveBox (`archivebox`) · DrivePanel (`drivepanel`) · Dropgate Server (`dropgate-server`) · Dufs (`dufs`) · Duplicati (`duplicati`) · FileBrowser (`filebrowser`) · filex (`filex`) · Gitea Mirror (`gitea-mirror`) · InfluxDB (`influxdb`) · MariaDB (`mariadb`) · MinIO (`minio`) · MongoDB (`mongodb`) · Nextcloud (`nextcloud`) · OpenList (`openlist`) · Originless (`originless`) · ownCloud (`owncloud`) · Pingvin Share (`pingvin-share`) · PocketBase (`pocketbase`) · Rabta (`rabta`) · Samba (`samba`) · Seafile (`seafile`) · Syncthing (`syncthing`) · Void (`void`) |
+| **效率办公**<br><sub>`productivity` · 30 款</sub> | Baikal (`baikal`) · BentoPDF (`bentopdf`) · DumbPad (`dumbpad`) · Excalidraw (`excalidraw`) · Flatnotes (`flatnotes`) · Folio Wiki (`foliowiki`) · Forgejo (`forgejo`) · FreshRSS (`freshrss`) · GatherGate (`gathergate`) · Ghost (`ghost`) · Gitea (`gitea`) · Jotty (`jotty`) · LeafWiki (`leafwiki`) · Memos (`memos`) · NoteDiscovery (`notediscovery`) · Obsidian (`obsidian`) · ONLYOFFICE Docs (`onlyoffice`) · Opengist (`opengist`) · Paperless-ngx (`paperless-ngx`) · Papra (`papra`) · Pastefy (`pastefy`) · Pinned (`pinned`) · Readeck (`readeck`) · Stash (`stash`) · Stirling PDF (`stirling-pdf`) · Super Productivity (`super-productivity`) · ThinkDashboard (`thinkdashboard`) · Trilium Notes (`trilium-notes`) · Wiki.js (`wikijs`) · Zen (`zen`) |
+| **监控运维**<br><sub>`monitoring` · 14 款</sub> | Beszel (`beszel`) · Bitwatch (`bitwatch`) · changedetection.io (`changedetection-io`) · Dozzle (`dozzle`) · Gibson's Broadband Monitor (`gibsons-broadband-monitor`) · Glances (`glances`) · Grafana (`grafana`) · Lunalytics (`lunalytics`) · MySpeed (`myspeed`) · Pi.Alert (`pi-alert`) · Prometheus (`prometheus`) · SiteWatcher (`sitewatcher`) · SolidPing (`solidping`) · Uptime Kuma (`uptime-kuma`) |
+| **AI 与自动化**<br><sub>`automation` · 19 款</sub> | Agent Zero (`agent-zero`) · AnythingLLM (`anything-llm`) · Appsmith (`appsmith`) · Bifrost (`bifrost`) · Budibase (`budibase`) · DeepSeek Harness (`deepseek-harness`) · Kaeso (`kaeso`) · kwant (`kwant`) · n8n (`n8n`) · Node-RED (`node-red`) · Ollama (`ollama`) · OmniRoute (`omniroute`) · Open WebUI (`open-webui`) · OpenChamber (`openchamber`) · OpenCode (`opencode`) · OpenHands (`openhands`) · 青龙面板 (`qinglong`) · Semaphore UI (`semaphore`) · Valeria One (`valeria-one`) |
+| **智能家居与生活**<br><sub>`home` · 22 款</sub> | Actual Budget (`actual-budget`) · BitBoard (`bitboard`) · Delta (`delta`) · Donetick (`donetick`) · Fedimint Card 4.0 Till (`fedimintcard-till`) · GlassHome (`glasshome`) · Grocy (`grocy`) · Home Assistant (`home-assistant`) · HomeBox (`homebox`) · Inkvoice (`inkvoice`) · LubeLogger (`lubelogger`) · Mealie (`mealie`) · Monido (`monido`) · OpenFamily (`openfamily`) · Rotki (`rotki`) · Securo (`securo`) · TRIP (`trip`) · ValorGrid (`valorgrid`) · Wallos (`wallos`) · Wealthfolio (`wealthfolio`) · WingFit (`wingfit`) · Yuvomi (`yuvomi`) |
+| **安全与密钥**<br><sub>`security` · 7 款</sub> | Enclosed (`enclosed`) · FCaptcha (`fcaptcha`) · HermitStash (`hermitstash`) · PrivateBin (`privatebin`) · Specter Desktop (`specter-desktop`) · Standby (`standby`) · Vaultwarden (`vaultwarden`) |
+| **实用工具**<br><sub>`tools` · 24 款</sub> | Blisspoint (`blisspoint`) · Brave (`brave`) · Christian Pure Bible Search (`christianpure-bible-search`) · ConvertX (`convertx`) · HashForge (`hashforge`) · Homarr (`homarr`) · Homepage (`homepage`) · Horn Signal Studio (`horn-signal-studio`) · IT Tools (`it-tools`) · JupyterLab (`jupyterlab`) · LibreTranslate (`libretranslate`) · LinkStack (`linkstack`) · Mazanoke (`mazanoke`) · Morphos (`morphos`) · MQTTX Web (`mqttx-web`) · OctoPrint (`octoprint`) · Portainer (`portainer`) · SearXNG (`searxng`) · Telegrapho (`telegrapho`) · Transmute (`transmute`) · VERT (`vert`) · code-server (`vscode`) · Whoami (`whoami`) · Whoogle (`whoogle`) |
+
+</details>
+<!-- CATALOG_INDEX:END -->
+
+> 完整 198 款应用清单（含图标、CLI ID、默认端口、支持架构与中文简介）见 [**catalog/APPS.md**](catalog/APPS.md) 或交互式 [**在线应用目录（支持搜索与一键复制部署命令）**](https://itecho23.github.io/1nas-tools/)；模板规范与图标许可来源见 [**catalog/README.md**](catalog/README.md)。欢迎通过 Pull Request 提交新应用或更新版本，详见 [**应用商城投稿指南**](docs/dev/catalog-contributing.md)。
 
 ---
 
@@ -372,30 +395,38 @@ curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/ins
 
 ## 无面板单应用 CLI
 
-如果你只想快速部署商城中的某一款 Docker 应用、**不想安装或常驻运行 1NAS-TOOLS 面板**，可以直接使用内置的无守护 CLI 模式：
+如果你只想快速部署商城中的某一款 Docker 应用、**不想安装或常驻运行 1NAS-TOOLS 面板**，可以直接使用内置的无守护 CLI 模式。
+
+### 如何查看哪些应用可以安装？
+
+1. **网页在线挑选（推荐）**：访问 [**在线应用目录**](https://itecho23.github.io/1nas-tools/)，按分类、CPU 架构（`amd64` / `arm64`）或关键词搜索，点击任意应用即可自定义端口并**一键复制部署命令**。
+2. **GitHub 完整清单**：直接浏览 [**catalog/APPS.md**](catalog/APPS.md) 或展开上方 **198 款应用速查表** 获取每款应用的 `CLI ID`。
+3. **终端直接查询**：使用下方 `list` 命令可查看全部分类、按本机架构自动过滤（`--arch auto`）或搜索关键词；输错 ID 时 CLI 也会自动推荐最接近的应用 ID（例如误输 `code-server` 会提示 `vscode`）。
 
 ### 零安装一键脚本（自动验签、无数据库、即用即走）
 
 ```bash
-# 1. 搜索内置应用目录
-curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- list --search jellyfin
+# 1. 浏览可安装应用（全量 / 分类统计 / 按本机架构筛选 / 关键词搜索）
+curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- --cache list --categories
+curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- --cache list --arch auto --category media
+curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- --cache list --search 相册
 
-# 2. 查看应用的端口、挂载目录、环境变量与权限说明
-curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- info jellyfin
+# 2. 查看应用的架构、端口、挂载目录、环境变量与权限说明
+curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- --cache info jellyfin
 
 # 3. 仅渲染并导出标准 compose.yaml 与 .env（不启动容器）
-curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- render jellyfin --dir ./jellyfin
+curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- --cache render jellyfin --dir ./jellyfin
 
 # 4. 直接独立部署并启动应用（支持端口冲突顺延、随机强密钥生成与国内镜像源探测加速）
-curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- up jellyfin --dir /srv/jellyfin --port web=8096
+curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- --cache up jellyfin --dir /srv/jellyfin --port web=8096
 ```
 
-> 追加 `--cache` 可将校验通过的二进制缓存到 `~/.cache/1nas-tools/bin` 以便下次秒启；部署完成后生成的目录即标准 Docker Compose 项目，后续直接用原生 `docker compose -f /srv/jellyfin/compose.yaml ps / logs / down` 管理即可。
+> 传入 `--cache` 会将校验通过的二进制缓存到 `~/.cache/1nas-tools/bin`，后续查询或部署秒级启动（去掉 `--cache` 则用完即删不留任何文件）；部署完成后生成的目录即标准 Docker Compose 项目，后续直接用原生 `docker compose -f /srv/jellyfin/compose.yaml ps / logs / down` 管理即可。
 
 ### 使用本地二进制子命令
 
 ```bash
-1nas-tools app list [--category media] [--search jellyfin]
+1nas-tools app list [--categories] [--category media] [--arch auto|amd64|arm64] [--search jellyfin]
 1nas-tools app info <应用ID>
 1nas-tools app render <应用ID> [--dir ./app] [--port web=8096] [--mount media=/mnt/media] [--env TZ=Asia/Shanghai]
 1nas-tools app up <应用ID> [--dir ./app] [-y]
@@ -474,13 +505,16 @@ make test                            # 运行全部 Go 单元测试
 make web-build                       # 安装前端依赖并执行 TypeScript 类型检查 + Vite 生产构建
 make build                           # 编译当前宿主架构二进制到 bin/1nas-tools
 go run ./cmd/catalogctl validate     # 校验全部 198 款内置应用元数据、Compose 渲染与 SVG 图标规范
+go run ./cmd/catalogctl docs         # 根据 catalog/ 自动同步 catalog/APPS.md 与 README 速查表
+go run ./cmd/catalogctl site         # 构建 GitHub Pages 静态在线应用目录（输出至 dist/site）
 ```
 
 ### 仓库文档导航
 
 | 文档 | 内容说明 |
 | --- | --- |
-| [catalog/README.md](catalog/README.md) | 198 款内置应用分类清单、`app.yaml` 字段约束与第三方图标许可明细 |
+| [catalog/APPS.md](catalog/APPS.md) | 全部 198 款内置应用完整清单（含图标、CLI ID、默认端口、架构与内存要求） |
+| [catalog/README.md](catalog/README.md) | 应用目录结构、`app.yaml` 字段约束与第三方图标许可明细 |
 | [docs/dev/catalog-contributing.md](docs/dev/catalog-contributing.md) | 应用商城投稿指南：新增/更新应用包规范、本地 `catalogctl` 校验与自动发布流程 |
 | [docs/dev/architecture.md](docs/dev/architecture.md) | 系统架构说明：Go 包分层职责、启动链路、任务引擎与安全边界 |
 | [docs/dev/api.md](docs/dev/api.md) | HTTP REST API 与 SSE 实时事件流接口契约 |

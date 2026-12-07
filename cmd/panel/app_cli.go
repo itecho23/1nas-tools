@@ -27,8 +27,8 @@ import (
 const appUsage = `1nas-tools app — 无需部署 1NAS-TOOLS 面板，直接运行目录中的 Docker 应用
 
 用法:
-  1nas-tools app list [--category <分类>] [--search <关键词>] [--json]
-                        列出或搜索内置应用目录（共 198 个应用）
+  1nas-tools app list [--category <分类>] [--search <关键词>] [--arch <auto|amd64|arm64>] [--categories] [--json]
+                        列出、按分类/架构筛选或搜索内置应用目录（共 198 个应用）
   1nas-tools app info <应用ID> [--json]
                         查看应用的端口、挂载、环境变量与风险说明
   1nas-tools app render <应用ID> [选项]
@@ -60,6 +60,8 @@ const appUsage = `1nas-tools app — 无需部署 1NAS-TOOLS 面板，直接运�
   --json                 以 JSON 格式输出结果
 
 示例:
+  1nas-tools app list --categories
+  1nas-tools app list --arch auto --category media
   1nas-tools app list --search jellyfin
   1nas-tools app info gitea
   1nas-tools app render jellyfin --dir ./jellyfin --port web=8096
@@ -125,14 +127,18 @@ func appListCommand(args []string, stdout, stderr io.Writer) int {
 	norm := reorderFlags(args, map[string]bool{
 		"--category": true, "-c": true,
 		"--search": true, "-s": true,
+		"--arch": true, "-a": true,
 		"--catalog-dir": true,
 	})
 	flags := flag.NewFlagSet("app list", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	category := flags.String("category", "", "按分类筛选")
-	flags.StringVar(category, "c", "", "按分类筛选")
+	category := flags.String("category", "", "按分类筛选（ID 或中文名）")
+	flags.StringVar(category, "c", "", "按分类筛选（ID 或中文名）")
 	search := flags.String("search", "", "按名称/ID/标签关键词搜索")
 	flags.StringVar(search, "s", "", "按名称/ID/标签关键词搜索")
+	arch := flags.String("arch", "", "按 CPU 架构筛选（auto / amd64 / arm64 / arm）")
+	flags.StringVar(arch, "a", "", "按 CPU 架构筛选（auto / amd64 / arm64 / arm）")
+	showCategories := flags.Bool("categories", false, "列出所有应用分类及数量")
 	catalogDir := flags.String("catalog-dir", "", "自定义应用目录")
 	asJSON := flags.Bool("json", false, "输出 JSON")
 	if err := flags.Parse(norm); err != nil {
@@ -148,26 +154,66 @@ func appListCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "app list: %v\n", err)
 		return 1
 	}
-	apps := standalone.FilterApps(cat, *category, *search)
+
+	resolvedArch := standalone.NormalizeArch(*arch)
+	if *showCategories {
+		summaries := standalone.SummarizeCategories(cat, resolvedArch)
+		if *asJSON {
+			return writeJSONOutput(stdout, stderr, map[string]any{
+				"catalogVersion": cat.Version,
+				"arch":           resolvedArch,
+				"categories":     summaries,
+			})
+		}
+		tw := tabwriter.NewWriter(stdout, 0, 2, 2, ' ', 0)
+		fmt.Fprintln(tw, "分类ID\t名称\t数量\t代表应用ID")
+		total := 0
+		for _, item := range summaries {
+			total += item.Count
+			fmt.Fprintf(tw, "%s\t%s\t%d\t%s\n", item.ID, item.Name, item.Count, strings.Join(item.Samples, ", "))
+		}
+		_ = tw.Flush()
+		archNote := ""
+		if resolvedArch != "" {
+			archNote = fmt.Sprintf("，已按架构 %s 过滤", resolvedArch)
+		}
+		fmt.Fprintf(stdout, "\n共 %d 个分类、%d 个应用（目录版本 %s%s）。使用 `1nas-tools app list --category <分类ID>` 查看该分类应用。\n", len(summaries), total, cat.Version, archNote)
+		return 0
+	}
+
+	apps := standalone.FilterAppsWithOptions(cat, standalone.FilterOptions{
+		Category: *category,
+		Search:   *search,
+		Arch:     resolvedArch,
+	})
 	if *asJSON {
 		return writeJSONOutput(stdout, stderr, map[string]any{
 			"catalogVersion": cat.Version,
+			"arch":           resolvedArch,
 			"count":          len(apps),
 			"apps":           apps,
 		})
 	}
 	if len(apps) == 0 {
-		fmt.Fprintln(stdout, "未找到匹配的应用。")
+		fmt.Fprintln(stdout, "未找到匹配的应用。可运行 `1nas-tools app list --categories` 查看全部分类。")
 		return 0
 	}
 	tw := tabwriter.NewWriter(stdout, 0, 2, 2, ' ', 0)
-	fmt.Fprintln(tw, "ID\t名称\t分类\t版本\t默认端口\t简介")
+	fmt.Fprintln(tw, "ID\t名称\t分类\t架构\t默认端口\t简介")
 	for _, app := range apps {
+		archBrief := "通用"
+		if len(app.Arch) > 0 {
+			archBrief = strings.Join(app.Arch, "/")
+		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n",
-			app.ID, app.Name, app.Category, app.Version, formatPortBrief(app.Ports), truncateRunes(app.Description, 42))
+			app.ID, app.Name, app.Category, archBrief, formatPortBrief(app.Ports), truncateRunes(app.Description, 40))
 	}
 	_ = tw.Flush()
-	fmt.Fprintf(stdout, "\n共 %d 个应用（目录版本 %s）。使用 `1nas-tools app info <ID>` 查看详情，`1nas-tools app up <ID>` 直接部署。\n", len(apps), cat.Version)
+	archNote := ""
+	if resolvedArch != "" {
+		archNote = fmt.Sprintf("，已按架构 %s 过滤", resolvedArch)
+	}
+	fmt.Fprintf(stdout, "\n共 %d 个应用（目录版本 %s%s）。使用 `1nas-tools app info <ID>` 查看详情，`1nas-tools app up <ID>` 直接部署。\n", len(apps), cat.Version, archNote)
 	return 0
 }
 
@@ -192,7 +238,7 @@ func appInfoCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	app, ok := cat.App(flags.Arg(0))
 	if !ok {
-		fmt.Fprintf(stderr, "app info: 未找到应用 %q（运行 `1nas-tools app list --search %s` 搜索）\n", flags.Arg(0), flags.Arg(0))
+		fmt.Fprintf(stderr, "app info: %v\n", standalone.FormatNotFoundError(cat, flags.Arg(0)))
 		return 1
 	}
 	if *asJSON {
@@ -248,8 +294,10 @@ func appInfoCommand(args []string, stdout, stderr io.Writer) int {
 		for _, r := range app.Risks {
 			fmt.Fprintf(stdout, "  ! [%s] %s\n", r.ID, r.Message)
 		}
+		fmt.Fprintf(stdout, "\n直接部署示例:\n  1nas-tools app up %s --dir ./%s -y\n  1nas-tools app render %s --dir ./%s\n", app.ID, app.ID, app.ID, app.ID)
+	} else {
+		fmt.Fprintf(stdout, "\n直接部署示例:\n  1nas-tools app up %s --dir ./%s\n  1nas-tools app render %s --dir ./%s\n", app.ID, app.ID, app.ID, app.ID)
 	}
-	fmt.Fprintf(stdout, "\n直接部署示例:\n  1nas-tools app up %s --dir ./%s\n", app.ID, app.ID)
 	return 0
 }
 

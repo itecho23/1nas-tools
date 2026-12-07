@@ -53,6 +53,28 @@ func TestFilterAppsAndPrepareSingleAndMultiService(t *testing.T) {
 	if got := len(FilterApps(cat, "media", "")); got < 10 {
 		t.Fatalf("media count = %d, want >= 10", got)
 	}
+	if got := len(FilterAppsWithOptions(cat, FilterOptions{Category: "影音"})); got < 10 {
+		t.Fatalf("Chinese category filter count = %d, want >= 10", got)
+	}
+	armApps := FilterAppsWithOptions(cat, FilterOptions{Arch: "aarch64"})
+	if len(armApps) == 0 || len(armApps) >= cat.Count() {
+		t.Fatalf("expected arm64 filter to return a strict subset of %d apps, got %d", cat.Count(), len(armApps))
+	}
+	for _, app := range armApps {
+		if app.ID == "8mb-local" {
+			t.Fatalf("8mb-local is amd64-only and should be filtered out for arm64")
+		}
+	}
+	cats := SummarizeCategories(cat, "")
+	if len(cats) < 10 {
+		t.Fatalf("expected >= 10 categories, got %d", len(cats))
+	}
+	if got := SuggestApps(cat, "code-server", 3); len(got) == 0 || got[0].ID != "vscode" {
+		t.Fatalf("SuggestApps(code-server) = %+v, want vscode first", got)
+	}
+	if got := SuggestApps(cat, "jelyfin", 3); len(got) == 0 || got[0].ID != "jellyfin" {
+		t.Fatalf("SuggestApps(jelyfin) = %+v, want jellyfin first", got)
+	}
 
 	dir := filepath.Join(t.TempDir(), "tx-dufs")
 	res, err := Prepare(context.Background(), src, Options{

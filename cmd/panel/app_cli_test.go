@@ -115,4 +115,31 @@ func TestAppCLIListInfoRenderAndUpDown(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "compose.yaml")); !os.IsNotExist(err) {
 		t.Fatalf("compose.yaml should have been removed")
 	}
+
+	// 5) app list --categories and --arch filtering
+	out.Reset()
+	errOut.Reset()
+	code = runCLI([]string{"app", "list", "--categories"}, &out, &errOut)
+	if code != 0 || !strings.Contains(out.String(), "media") || !strings.Contains(out.String(), "影音") {
+		t.Fatalf("app list --categories code=%d out=%s err=%s", code, out.String(), errOut.String())
+	}
+
+	out.Reset()
+	errOut.Reset()
+	code = runCLI([]string{"app", "list", "--arch", "arm64", "--search", "8mb-local", "--json"}, &out, &errOut)
+	if code != 0 {
+		t.Fatalf("app list --arch arm64 code=%d err=%s", code, errOut.String())
+	}
+	listResp.Count = -1
+	if err := json.Unmarshal(out.Bytes(), &listResp); err != nil || listResp.Count != 0 {
+		t.Fatalf("expected 0 results for amd64-only app on arm64, got %s", out.String())
+	}
+
+	// 6) app info suggests closest ID on mismatch
+	out.Reset()
+	errOut.Reset()
+	code = runCLI([]string{"app", "info", "code-server"}, &out, &errOut)
+	if code != 1 || !strings.Contains(errOut.String(), "vscode") {
+		t.Fatalf("expected vscode suggestion for code-server, got code=%d err=%s", code, errOut.String())
+	}
 }

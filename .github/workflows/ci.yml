@@ -230,3 +230,7 @@ jobs:
             args+=(--base "$CATALOG_BASE" --check-images --changed-only)
           fi
           go run ./cmd/catalogctl "${args[@]}"
+      - name: Verify generated catalog docs & site build
+        run: |
+          go run ./cmd/catalogctl docs --check
+          go run ./cmd/catalogctl site --dir catalog --out "$RUNNER_TEMP/catalog-site"

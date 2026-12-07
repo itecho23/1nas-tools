@@ -3,6 +3,8 @@
 // index.json, signs and verifies them, and generates signing keys.
 //
 //	catalogctl validate [--dir catalog] [--base DIR] [--check-images] [--changed-only]
+//	catalogctl docs [--dir catalog] [--out catalog/APPS.md] [--readme README.md] [--repo owner/repo] [--check]
+//	catalogctl site [--dir catalog] [--out dist/site] [--repo owner/repo]
 //	catalogctl next-version [--previous VERSION] [--date YYYY-MM]
 //	catalogctl bundle --version VERSION [--dir catalog] [--min-panel X.Y.Z] [--out DIR]
 //	catalogctl sign --index DIR/index.json            (key from $CATALOG_SIGNING_KEY or --key-file)
@@ -41,11 +43,15 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("缺少子命令：validate | next-version | bundle | sign | verify | keygen")
+		return errors.New("缺少子命令：validate | docs | site | next-version | bundle | sign | verify | keygen")
 	}
 	switch args[0] {
 	case "validate":
 		return cmdValidate(args[1:], stdout)
+	case "docs":
+		return cmdDocs(args[1:], stdout)
+	case "site":
+		return cmdSite(args[1:], stdout)
 	case "next-version":
 		return cmdNextVersion(args[1:], stdout)
 	case "bundle":
@@ -112,6 +118,84 @@ func cmdValidate(args []string, stdout io.Writer) error {
 		return fmt.Errorf("校验失败：%d 个问题", len(problems))
 	}
 	fmt.Fprintln(stdout, "✓ 校验通过")
+	return nil
+}
+
+func cmdDocs(args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("docs", flag.ContinueOnError)
+	dir := fs.String("dir", "catalog", "目录路径")
+	out := fs.String("out", "catalog/APPS.md", "完整应用清单 Markdown 输出路径")
+	readme := fs.String("readme", "README.md", "同步折叠速查表的 README 路径（传空则跳过）")
+	repo := fs.String("repo", catalogtool.DefaultRepo, "GitHub 仓库标识（owner/repo）")
+	check := fs.Bool("check", false, "仅校验文档是否与 catalog/ 一致，不写入文件")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	cat, err := catalog.LoadDir(*dir)
+	if err != nil {
+		return err
+	}
+
+	wantAppsMD := catalogtool.RenderAppsMarkdown(cat, *repo)
+	if *check {
+		gotBytes, err := os.ReadFile(*out)
+		if err != nil {
+			return fmt.Errorf("缺少 %s（请运行 `go run ./cmd/catalogctl docs` 生成）: %w", *out, err)
+		}
+		if string(gotBytes) != wantAppsMD {
+			return fmt.Errorf("%s 已过时，请运行 `go run ./cmd/catalogctl docs` 重新生成", *out)
+		}
+	} else {
+		if err := os.MkdirAll(filepath.Dir(*out), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(*out, []byte(wantAppsMD), 0o644); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "已生成 %s（%d 款应用，目录版本 %s）\n", *out, cat.Count(), cat.Version)
+	}
+
+	if strings.TrimSpace(*readme) != "" {
+		rawReadme, err := os.ReadFile(*readme)
+		if err != nil {
+			return fmt.Errorf("读取 %s 失败: %w", *readme, err)
+		}
+		block := catalogtool.RenderReadmeIndexBlock(cat, *repo)
+		updated, err := catalogtool.UpdateMarkedBlock(string(rawReadme), catalogtool.ReadmeIndexStartMarker, catalogtool.ReadmeIndexEndMarker, block)
+		if err != nil {
+			return fmt.Errorf("更新 %s 失败: %w", *readme, err)
+		}
+		if *check {
+			if string(rawReadme) != updated {
+				return fmt.Errorf("%s 中的应用速查块已过时，请运行 `go run ./cmd/catalogctl docs` 同步", *readme)
+			}
+		} else {
+			if err := os.WriteFile(*readme, []byte(updated), 0o644); err != nil {
+				return err
+			}
+			fmt.Fprintf(stdout, "已同步 %s 应用速查块（%d 款应用）\n", *readme, cat.Count())
+		}
+	}
+
+	if *check {
+		fmt.Fprintf(stdout, "✓ 目录文档与 catalog/ 一致（%d 款应用）\n", cat.Count())
+	}
+	return nil
+}
+
+func cmdSite(args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("site", flag.ContinueOnError)
+	dir := fs.String("dir", "catalog", "目录路径")
+	out := fs.String("out", "dist/site", "静态站点输出目录")
+	repo := fs.String("repo", catalogtool.DefaultRepo, "GitHub 仓库标识（owner/repo）")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	data, err := catalogtool.BuildSite(*dir, *out, *repo)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "已生成静态应用目录站点 %s（%d 款应用，目录版本 %s）\n", *out, data.Total, data.Version)
 	return nil
 }
 

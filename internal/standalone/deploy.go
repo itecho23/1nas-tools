@@ -94,7 +94,7 @@ func Prepare(ctx context.Context, src Source, opts Options) (*Result, error) {
 	}
 	app, ok := cat.App(appID)
 	if !ok {
-		return nil, fmt.Errorf("未找到应用 %q（运行 `1nas-tools app list --search %s` 搜索）", appID, appID)
+		return nil, FormatNotFoundError(cat, appID)
 	}
 	if opts.RequireRiskAcceptance && len(app.Risks) > 0 && !opts.AcceptRisks {
 		return nil, &RisksRequiredError{AppID: app.ID, Risks: append([]catalog.Risk(nil), app.Risks...)}

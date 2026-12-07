@@ -96,3 +96,41 @@ func TestSignFileIsIndexAlias(t *testing.T) {
 		t.Fatalf("signature not written: %v", err)
 	}
 }
+
+func TestDocsAndSiteCommands(t *testing.T) {
+	catalogDir := filepath.Join("..", "..", "catalog")
+	tmp := t.TempDir()
+	appsMD := filepath.Join(tmp, "APPS.md")
+	readmePath := filepath.Join(tmp, "README.md")
+	if err := os.WriteFile(readmePath, []byte("# Demo\n\n<!-- CATALOG_INDEX:START -->\n<!-- CATALOG_INDEX:END -->\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	if err := run([]string{"docs", "--dir", catalogDir, "--out", appsMD, "--readme", readmePath}, &stdout, &stderr); err != nil {
+		t.Fatalf("docs generate: %v", err)
+	}
+	stdout.Reset()
+	if err := run([]string{"docs", "--dir", catalogDir, "--out", appsMD, "--readme", readmePath, "--check"}, &stdout, &stderr); err != nil {
+		t.Fatalf("docs --check: %v", err)
+	}
+
+	// Mutating APPS.md must make --check fail.
+	if err := os.WriteFile(appsMD, []byte("stale\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"docs", "--dir", catalogDir, "--out", appsMD, "--readme", readmePath, "--check"}, &stdout, &stderr); err == nil {
+		t.Fatal("docs --check accepted stale APPS.md")
+	}
+
+	siteOut := filepath.Join(tmp, "site")
+	stdout.Reset()
+	if err := run([]string{"site", "--dir", catalogDir, "--out", siteOut}, &stdout, &stderr); err != nil {
+		t.Fatalf("site build: %v", err)
+	}
+	for _, rel := range []string{"index.html", "apps.json", "apps-data.js", filepath.Join("icons", "jellyfin.svg")} {
+		if _, err := os.Stat(filepath.Join(siteOut, rel)); err != nil {
+			t.Fatalf("missing generated site asset %s: %v", rel, err)
+		}
+	}
+}

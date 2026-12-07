@@ -85,6 +85,9 @@ jobs:
         # Fails when the secret does not match any internal/catalog/signing/keys/*.pub.
         run: go run ./cmd/catalogctl verify --index dist/catalog/index.json
 
+      - name: Build online catalog site (GitHub Pages)
+        run: go run ./cmd/catalogctl site --dir catalog --out dist/site --repo "${{ github.repository }}"
+
       - name: Publish to gh-pages
         run: |
           version="${{ steps.version.outputs.version }}"
@@ -99,6 +102,10 @@ jobs:
           mv "$stable/index.json.new" "$stable/index.json"
           # Keep the newest bundles in stable/ for clients that fetched an older index.
           find "$stable" -maxdepth 1 -name 'catalog-*.tar.gz' -print | sort -V | head -n -"$KEEP_BUNDLES" | xargs -r rm -f
+          # Update the static online catalog directory at gh-pages root without touching catalog/.
+          rm -rf pages/icons
+          cp -r dist/site/icons pages/icons
+          cp dist/site/index.html dist/site/apps.json dist/site/apps-data.js pages/
           cd pages
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -118,6 +125,7 @@ jobs:
           {
             echo "### 已发布目录 ${{ steps.version.outputs.version }}"
             echo
+            echo "- 在线应用目录: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
             echo "- GitHub Pages: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/catalog/stable/index.json"
             echo "- jsDelivr: https://cdn.jsdelivr.net/gh/${{ github.repository }}@gh-pages/catalog/stable/index.json"
           } >> "$GITHUB_STEP_SUMMARY"
