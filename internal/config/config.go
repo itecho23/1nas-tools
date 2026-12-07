@@ -15,6 +15,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/itecho23/1nas-tools/internal/host"
 	"github.com/itecho23/1nas-tools/internal/installmode"
 )
 
@@ -176,6 +177,12 @@ func Load(path string, options ...LoadOptions) (*Config, error) {
 	}
 	if err := applyEnv(cfg); err != nil {
 		return nil, err
+	}
+	// When neither config.yaml nor PANEL_DOCKER_HOST changed the built-in
+	// Linux default, auto-detect DOCKER_HOST / Docker CLI context / macOS
+	// runtimes (Docker Desktop, OrbStack, Colima, Rancher Desktop).
+	if os.Getenv("PANEL_DOCKER_HOST") == "" && cfg.DockerHost == "unix://"+host.DefaultDockerSocket {
+		cfg.DockerHost = host.ResolveDockerHost("")
 	}
 	if err := cfg.Validate(); err != nil {
 		return nil, err

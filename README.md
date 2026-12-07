@@ -14,7 +14,7 @@
   <a href="https://github.com/itecho23/1nas-tools/releases"><img src="https://img.shields.io/github/v/release/itecho23/1nas-tools?style=flat-square&label=Release&color=0a84ff" alt="Latest Release"></a>
   <a href="https://github.com/itecho23/1nas-tools/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/itecho23/1nas-tools/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status"></a>
   <a href="catalog/APPS.md"><img src="https://img.shields.io/badge/%E5%86%85%E7%BD%AE%E5%BA%94%E7%94%A8-198%20%E6%AC%BE-30d158?style=flat-square" alt="198 Built-in Apps"></a>
-  <img src="https://img.shields.io/badge/Linux-amd64%20%7C%20arm64-636366?style=flat-square&logo=linux&logoColor=white" alt="Linux amd64 | arm64">
+  <img src="https://img.shields.io/badge/Linux%20%7C%20macOS-amd64%20%7C%20arm64-636366?style=flat-square&logo=linux&logoColor=white" alt="Linux & macOS amd64 | arm64">
   <a href="#%E6%96%B9%E5%BC%8F%E4%BA%8Cdocker-compose-%E9%83%A8%E7%BD%B2%E8%B7%A8%E7%B3%BB%E7%BB%9F%E9%80%9A%E7%94%A8"><img src="https://img.shields.io/badge/Docker-Hub%20%7C%20GHCR-2496ed?style=flat-square&logo=docker&logoColor=white" alt="Docker Hub | GHCR"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-ff9f0a?style=flat-square" alt="License"></a>
 </p>
@@ -275,10 +275,10 @@
 
 | 项目 | 要求说明 |
 | --- | --- |
-| **操作系统** | Linux（Debian / Ubuntu / CentOS / Rocky / Arch / 群晖 DSM / 飞牛 fnOS / iStoreOS / OpenWrt 等） |
-| **CPU 架构** | `x86_64`（`amd64`）或 `ARM64`（`aarch64`） |
-| **容器引擎** | Docker Engine `20.10+` 与 Docker Compose `v2` |
-| **部署模式建议** | 具备 `systemd` 的常规 Linux 发行版推荐**方式一（一键脚本）**；iStoreOS、OpenWrt、NAS 系统或容器化环境推荐**方式二（Docker Compose）** |
+| **操作系统** | **Linux**（Debian / Ubuntu / CentOS / Rocky / Arch / 群晖 DSM / 飞牛 fnOS / iStoreOS / OpenWrt 等）与 **macOS**（Apple Silicon / Intel） |
+| **CPU 架构** | `x86_64`（`amd64`）或 `ARM64`（`aarch64` / Apple Silicon） |
+| **容器引擎** | Linux：Docker Engine `20.10+` 与 Docker Compose `v2`；macOS：**Docker Desktop** / **OrbStack** / **Colima** / **Rancher Desktop**（自动识别当前 `docker context` 与 Socket 路径） |
+| **部署模式建议** | 具备 `systemd` 的 Linux 推荐**方式一（一键脚本）**；NAS / OpenWrt / **macOS Docker** 推荐**方式二（Docker Compose）**；macOS 也可直接运行原生 `darwin` 二进制或使用**无面板单应用 CLI** |
 
 > **首次访问说明**：以下任一方式启动后，在浏览器打开 `http://<主机IP>:9080/`，跟随**设置助理**完成管理员账户与存储位置初始化。面板**没有默认用户名或密码**。
 
@@ -337,7 +337,20 @@ curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/ins
          - no-new-privileges:true
    ```
 
-3. 更新与卸载：
+3. **macOS（Docker Desktop / OrbStack / Colima）专用部署**：
+
+   Docker Desktop for Mac 默认不允许挂载宿主机根目录（`/:/host:ro`），请使用专用的 [`deploy/docker-compose.macos.yml`](deploy/docker-compose.macos.yml)，并将 `DATA_DIR` 设为共享目录下的绝对路径（如 `/Users/<用户名>/1nas-tools-data` 或外接硬盘 `/Volumes/...`）：
+
+   ```bash
+   mkdir -p ~/1nas-tools && cd ~/1nas-tools
+   curl -fsSLO https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/docker-compose.macos.yml
+   printf 'DATA_DIR=%s/1nas-tools-data\n' "$HOME" > .env
+   docker compose -f docker-compose.macos.yml up -d
+   ```
+
+   > 若 Colima / OrbStack 未创建 `/var/run/docker.sock` 软链，可在 `.env` 中补充一行 `DOCKER_SOCK=/Users/<用户名>/.orbstack/run/docker.sock`（或对应 Socket 路径）。
+
+4. 更新与卸载：
 
    ```bash
    docker compose pull && docker compose up -d   # 更新镜像（或在面板「设置 › 软件更新」操作）
@@ -345,14 +358,16 @@ curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/ins
    ```
 
 <details>
-<summary><b>方式三：手动下载 Release 压缩包运行 / 手动配置 systemd</b></summary>
+<summary><b>方式三：手动下载 Release 压缩包运行（支持 Linux 与 macOS 原生运行）</b></summary>
 
-1. 前往 [Releases](https://github.com/itecho23/1nas-tools/releases) 下载对应架构压缩包：`1nas-tools_<版本>_linux_amd64.tar.gz` 或 `1nas-tools_<版本>_linux_arm64.tar.gz`。
-2. 解压并直接运行（需具备 `/var/run/docker.sock` 访问权限，如 `root` 或 `docker` 组成员）：
+1. 前往 [Releases](https://github.com/itecho23/1nas-tools/releases) 下载对应系统与架构的压缩包：
+   - Linux：`1nas-tools_<版本>_linux_amd64.tar.gz` / `1nas-tools_<版本>_linux_arm64.tar.gz`
+   - macOS：`1nas-tools_<版本>_darwin_arm64.tar.gz`（Apple Silicon）/ `1nas-tools_<版本>_darwin_amd64.tar.gz`（Intel）
+2. 解压并直接运行（Linux 需具备 `/var/run/docker.sock` 访问权限；macOS 会自动探测 Docker Desktop / OrbStack / Colima Socket 及当前 `docker context`，并直接采集本机 CPU、内存、网络与外接磁盘数据）：
 
    ```bash
-   tar -xzf 1nas-tools_<版本>_linux_amd64.tar.gz
-   cd 1nas-tools_<版本>_linux_amd64
+   tar -xzf 1nas-tools_<版本>_darwin_arm64.tar.gz   # Linux 请替换为对应 linux 包名
+   cd 1nas-tools_<版本>_darwin_arm64
    ./1nas-tools
    ```
 
@@ -384,6 +399,7 @@ curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/ins
    ```
 
    产物输出至 `release/`（`1nas-tools_linux_amd64`、`1nas-tools_linux_arm64` 及 `SHA256SUMS`）。常用构建参数：
+   - `--os <linux|darwin>`：目标操作系统（可重复指定，默认 `linux`）
    - `--arch <amd64|arm64>`：仅构建指定架构
    - `--skip-web`：复用已有 `web/dist` 跳过前端编译
    - `--archive`：额外打包 Release `.tar.gz`（macOS 需 `brew install gnu-tar`）
@@ -395,7 +411,7 @@ curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/ins
 
 ## 无面板单应用 CLI
 
-如果你只想快速部署商城中的某一款 Docker 应用、**不想安装或常驻运行 1NAS-TOOLS 面板**，可以直接使用内置的无守护 CLI 模式。
+如果你只想快速部署商城中的某一款 Docker 应用、**不想安装或常驻运行 1NAS-TOOLS 面板**，可以直接使用内置的无守护 CLI 模式（**原生支持 Linux 与 macOS（Apple Silicon / Intel）**，自动识别 Docker Desktop / OrbStack / Colima Socket，并在 macOS 上自动探测避让 AirPlay `5000/7000` 等本机占用端口）。
 
 ### 如何查看哪些应用可以安装？
 

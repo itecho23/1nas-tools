@@ -1,0 +1,32 @@
+# 1NAS-TOOLS 的 macOS Docker 部署文件（适配 Docker Desktop / OrbStack / Colima）。
+#
+# 与 Linux 版 docker-compose.yml 的区别：
+#   1) Docker Desktop for Mac 默认禁止挂载宿主机根目录（/:/host:ro），这里改用容器自身
+#      Linux VM 的根目录（PANEL_HOST_ROOT=/），避免 "Mounts denied: The path / is not shared" 报错。
+#   2) DATA_DIR 需设为 Docker 已共享的宿主机绝对路径（如 /Users/<用户名>/1nas-tools-data 或
+#      /Volumes/...），并同样以相同路径挂载进容器（Same_Path_Mount）。
+#   3) 默认通过 /var/run/docker.sock 访问守护进程；若使用自定义 Socket（如 Colima / OrbStack
+#      未建立 /var/run/docker.sock 软链），可在 .env 中设置 DOCKER_SOCK 指向实际路径。
+#
+# 使用方式：
+#   mkdir -p ~/1nas-tools && cd ~/1nas-tools
+#   curl -fsSLO https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/docker-compose.macos.yml
+#   printf 'DATA_DIR=%s/1nas-tools-data\n' "$HOME" > .env
+#   docker compose -f docker-compose.macos.yml up -d
+services:
+  panel:
+    image: "${PANEL_IMAGE:-echo2341/1nas-tools:latest}"
+    container_name: 1nas-tools
+    restart: unless-stopped
+    ports:
+      # 默认 0.0.0.0 允许局域网访问；改为 127.0.0.1 则仅本机访问。
+      - "${PANEL_BIND_IP:-0.0.0.0}:${PANEL_PORT:-9080}:9080"
+    volumes:
+      - "${DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock"
+      - "${DATA_DIR:?请在 .env 中设置 macOS 绝对路径 DATA_DIR（如 /Users/用户名/1nas-tools-data）}:${DATA_DIR}"
+    environment:
+      PANEL_DATA_DIR: "${DATA_DIR}"
+      PANEL_HOST_ROOT: "/"
+      TZ: "${TZ:-Asia/Shanghai}"
+    security_opt:
+      - no-new-privileges:true

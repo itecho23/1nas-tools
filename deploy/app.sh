@@ -1,18 +1,18 @@
 #!/bin/sh
-# 1NAS-TOOLS 独立应用安装脚本（零面板模式）。
+# 1NAS-TOOLS 独立应用安装脚本（零面板模式，支持 Linux 与 macOS）。
 #
 # 无需部署 1NAS-TOOLS 面板、不建 systemd、不初始化数据库，直接从应用目录导出或启动
-# 单个 Docker Compose 应用。只使用 POSIX sh 语法（兼容 dash / bash / BusyBox ash）。
+# 单个 Docker Compose 应用。只使用 POSIX sh 语法（兼容 dash / bash / zsh / BusyBox ash）。
 #
 # 用法示例：
 #   curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- list
 #   curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- info jellyfin
 #   curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- render jellyfin --dir ./jellyfin
-#   curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- up jellyfin --dir /srv/jellyfin -y
+#   curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- up jellyfin --dir ./jellyfin -y
 #   curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- jellyfin --dir ./jellyfin -y
 #
 # 安全校验：
-#   如本机未找到支持 `app` 子命令的 1nas-tools 二进制，脚本会下载对应架构的
+#   如本机未找到支持 `app` 子命令的 1nas-tools 二进制，脚本会下载对应系统与架构的
 #   Release 压缩包、SHA256SUMS 与 SHA256SUMS.sig，使用内嵌公钥完成 Ed25519 签名与
 #   SHA-256 摘要校验后再执行；默认运行在临时目录并在退出时自动清理（传 --cache 可缓存复用）。
 set -eu
@@ -26,12 +26,14 @@ INSTALLER_KEY_1_ID='1nas-2026'
 INSTALLER_KEY_1_PEM='-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAs3Vjb2UrrUJg8DuGG7M990lCPpT+WKf63rxwCkkOxyY=
 -----END PUBLIC KEY-----'
+# shellcheck disable=SC2034
 INSTALLER_KEY_1_RAW='s3Vjb2UrrUJg8DuGG7M990lCPpT+WKf63rxwCkkOxyY='
 
 BASE_URL_DEFAULT='https://github.com/itecho23/1nas-tools/releases'
 GITHUB_PROXY_FALLBACKS_DEFAULT='https://ghfast.top/ https://hk.gh-proxy.com/ https://cdn.gh-proxy.com/ https://gh-proxy.org/ https://gh-proxy.com/'
 
 TMP=
+OS=
 ARCH=
 DOWNLOADER=
 SHA_TOOL=
@@ -74,10 +76,10 @@ trap cleanup EXIT INT TERM
 
 usage() {
 	cat <<'EOF'
-1NAS-TOOLS 独立 Docker 应用安装器（无需部署 1NAS-TOOLS 面板）
+1NAS-TOOLS 独立 Docker 应用安装器（无需部署面板，支持 Linux / macOS）
 
 用法:
-  app.sh [脚本选项] list [--category <分类>] [--search <关键词>]
+  app.sh [脚本选项] list [--categories] [--category <分类>] [--arch auto|amd64|arm64] [--search <关键词>]
   app.sh [脚本选项] info <应用ID>
   app.sh [脚本选项] render <应用ID> [部署选项]
   app.sh [脚本选项] up <应用ID> [部署选项]      (别名: install / run，也可直接省略 up)
@@ -101,9 +103,9 @@ usage() {
   -y, --accept-risks     确认高权限风险
 
 示例:
-  curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- list --search jellyfin
-  curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- jellyfin --dir ./jellyfin
-  curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- render gitea --dir ./gitea
+  curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- --cache list --categories
+  curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- --cache jellyfin --dir ./jellyfin
+  curl -fsSL https://raw.githubusercontent.com/itecho23/1nas-tools/main/deploy/app.sh | sh -s -- --cache render gitea --dir ./gitea
 EOF
 }
 
@@ -115,11 +117,15 @@ validate_version_arg() {
 	esac
 }
 
-detect_arch() {
+detect_platform() {
 	_os=$(uname -s 2>/dev/null || true)
-	if [ "$_os" != Linux ]; then
-		die "远程下载仅支持 Linux 主机（当前系统：$_os）；如需在 macOS/其他系统使用，请通过 APP_CLI_BIN 指定本机编译的 1nas-tools 二进制"
-	fi
+	case $_os in
+	Linux) OS=linux ;;
+	Darwin) OS=darwin ;;
+	*)
+		die "远程下载仅支持 Linux 与 macOS（当前系统：$_os）；如需在其他系统使用，请通过 APP_CLI_BIN 指定本机编译的 1nas-tools 二进制"
+		;;
+	esac
 	_m=$(uname -m 2>/dev/null || true)
 	case $_m in
 	x86_64 | amd64) ARCH=amd64 ;;
@@ -138,10 +144,12 @@ check_tools() {
 	fi
 	if command -v sha256sum >/dev/null 2>&1; then
 		SHA_TOOL=sha256sum
+	elif command -v shasum >/dev/null 2>&1; then
+		SHA_TOOL=shasum
 	elif command -v openssl >/dev/null 2>&1; then
 		SHA_TOOL=openssl
 	else
-		die "缺少 sha256sum 或 openssl，无法校验文件摘要"
+		die "缺少 sha256sum、shasum 或 openssl，无法校验文件摘要"
 	fi
 	if ! command -v tar >/dev/null 2>&1; then
 		die "缺少 tar，无法解压发布包"
@@ -168,6 +176,7 @@ find_reusable_binary() {
 	for _cand in \
 		"$_from_path" \
 		"/opt/1nas-tools/bin/1nas-tools" \
+		"/opt/homebrew/bin/1nas-tools" \
 		"/usr/local/bin/1nas-tools" \
 		"${XDG_CACHE_HOME:-${HOME:-/tmp}/.cache}/1nas-tools/bin/latest/1nas-tools"
 	do
@@ -206,7 +215,7 @@ download_once() {
 }
 
 looks_like_html() {
-	_head=$(head -c 64 "$1" 2>/dev/null | tr 'A-Z' 'a-z' || true)
+	_head=$(head -c 64 "$1" 2>/dev/null | tr '[:upper:]' '[:lower:]' || true)
 	case $_head in
 	*'<!doctype html'* | *'<html'*) return 0 ;;
 	*) return 1 ;;
@@ -274,6 +283,9 @@ sha256_of() {
 	if [ "$SHA_TOOL" = sha256sum ]; then
 		_digest=$(sha256sum "$1")
 		_digest=${_digest%% *}
+	elif [ "$SHA_TOOL" = shasum ]; then
+		_digest=$(shasum -a 256 "$1")
+		_digest=${_digest%% *}
 	else
 		_digest=$(openssl dgst -sha256 "$1")
 		_digest=${_digest##* }
@@ -281,12 +293,137 @@ sha256_of() {
 	printf '%s' "$_digest" | tr 'A-F' 'a-f'
 }
 
+# 查找支持 Ed25519 -rawin 验签的 OpenSSL 3+（macOS 自带 LibreSSL 不支持 -rawin）。
+find_openssl_ed25519() {
+	if [ "${APP_TEST_FORCE_PY_VERIFY:-0}" = "1" ]; then
+		return 1
+	fi
+	_path_ssl=$(command -v openssl 2>/dev/null || true)
+	for _cand in \
+		"$_path_ssl" \
+		"/opt/homebrew/opt/openssl@3/bin/openssl" \
+		"/opt/homebrew/bin/openssl" \
+		"/usr/local/opt/openssl@3/bin/openssl" \
+		"/usr/local/bin/openssl"
+	do
+		[ -n "$_cand" ] && [ -x "$_cand" ] || continue
+		_ver=$("$_cand" version 2>/dev/null || true)
+		case $_ver in
+		LibreSSL*) continue ;;
+		esac
+		if "$_cand" pkeyutl -help 2>&1 | grep -q -- '-rawin'; then
+			printf '%s' "$_cand"
+			return 0
+		fi
+	done
+	return 1
+}
+
+# 纯 Python 3 标准库实现 RFC 8032 Ed25519 验签，用于在未安装 Homebrew OpenSSL 3 的
+# macOS 主机上零第三方依赖完成签名校验。
+verify_ed25519_python3() {
+	_py_key_pem=$1
+	_py_msg_file=$2
+	_py_sig_b64=$3
+	python3 - "$_py_key_pem" "$_py_msg_file" "$_py_sig_b64" <<'PYEOF'
+import base64
+import hashlib
+import sys
+
+pem_path, msg_path, sig_b64 = sys.argv[1], sys.argv[2], sys.argv[3]
+
+with open(pem_path, "r", encoding="utf-8") as f:
+    pem_lines = [l.strip() for l in f if l.strip() and not l.startswith("-----")]
+der = base64.b64decode("".join(pem_lines))
+# SubjectPublicKeyInfo for Ed25519 is 12-byte ASN.1 header + 32-byte raw key.
+if len(der) < 32:
+    sys.exit(1)
+pub = der[-32:]
+
+sig = base64.b64decode(sig_b64, validate=True)
+if len(sig) != 64:
+    sys.exit(1)
+
+with open(msg_path, "rb") as f:
+    msg = f.read()
+
+p = (1 << 255) - 19
+L = (1 << 252) + 27742317777372353535851937790883648493
+d = (-121665 * pow(121666, p - 2, p)) % p
+I = pow(2, (p - 1) // 4, p)
+
+def xrecover(y):
+    xx = (y * y - 1) * pow(d * y * y + 1, p - 2, p) % p
+    x = pow(xx, (p + 3) // 8, p)
+    if (x * x - xx) % p != 0:
+        x = (x * I) % p
+    if (x * x - xx) % p != 0:
+        return None
+    if x % 2 != 0:
+        x = p - x
+    return x
+
+By = 4 * pow(5, p - 2, p) % p
+Bx = xrecover(By)
+B = (Bx % p, By % p, 1, (Bx * By) % p)
+
+def ed_add(P, Q):
+    X1, Y1, Z1, T1 = P
+    X2, Y2, Z2, T2 = Q
+    A = ((Y1 - X1) * (Y2 - X2)) % p
+    B_ = ((Y1 + X1) * (Y2 + X2)) % p
+    C = (2 * d * T1 * T2) % p
+    D = (2 * Z1 * Z2) % p
+    E = (B_ - A) % p
+    F = (D - C) % p
+    G = (D + C) % p
+    H = (B_ + A) % p
+    return ((E * F) % p, (G * H) % p, (F * G) % p, (E * H) % p)
+
+def ed_mul(P, e):
+    Q = (0, 1, 1, 0)
+    while e > 0:
+        if e & 1:
+            Q = ed_add(Q, P)
+        P = ed_add(P, P)
+        e >>= 1
+    return Q
+
+def decode_point(s):
+    y = int.from_bytes(s, "little")
+    sign = (y >> 255) & 1
+    y &= (1 << 255) - 1
+    if y >= p:
+        return None
+    x = xrecover(y)
+    if x is None:
+        return None
+    if x == 0 and sign:
+        return None
+    if (x & 1) != sign:
+        x = p - x
+    return (x, y, 1, (x * y) % p)
+
+def point_eq(P, Q):
+    X1, Y1, Z1, _ = P
+    X2, Y2, Z2, _ = Q
+    return (X1 * Z2 - X2 * Z1) % p == 0 and (Y1 * Z2 - Y2 * Z1) % p == 0
+
+A_pt = decode_point(pub)
+R_pt = decode_point(sig[:32])
+S = int.from_bytes(sig[32:], "little")
+if A_pt is None or R_pt is None or S >= L:
+    sys.exit(1)
+
+h = int.from_bytes(hashlib.sha512(sig[:32] + pub + msg).digest(), "little") % L
+if not point_eq(ed_mul(B, S), ed_add(R_pt, ed_mul(A_pt, h))):
+    sys.exit(1)
+PYEOF
+}
+
 verify_signature() {
 	_sig_sums=$1
 	_sig_file=$2
-	if ! command -v openssl >/dev/null 2>&1; then
-		die "缺少 openssl，无法校验发布包 Ed25519 签名"
-	fi
 	_sig_keyid=$(sed -n 's/.*"keyId"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$_sig_file" | head -n 1)
 	_sig_value=$(sed -n 's/.*"signature"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$_sig_file" | head -n 1)
 	case $_sig_keyid in
@@ -299,16 +436,33 @@ verify_signature() {
 	if [ ! -f "$_key_file" ]; then
 		die "SHA256SUMS.sig 使用了未内置的公钥（$_sig_keyid），请更新脚本"
 	fi
-	if ! printf '%s' "$_sig_value" | openssl base64 -d -A >"$TMP/sig.bin" 2>/dev/null; then
-		die "无法解码 SHA256SUMS.sig 签名"
+
+	_ssl=$(find_openssl_ed25519 || true)
+	if [ -n "$_ssl" ]; then
+		if ! printf '%s' "$_sig_value" | "$_ssl" base64 -d -A >"$TMP/sig.bin" 2>/dev/null; then
+			die "无法解码 SHA256SUMS.sig 签名"
+		fi
+		if ! "$_ssl" pkeyutl -verify -pubin -inkey "$_key_file" -rawin -in "$_sig_sums" -sigfile "$TMP/sig.bin" >/dev/null 2>&1; then
+			die "SHA256SUMS 签名校验失败，发布包可能被篡改"
+		fi
+		return 0
 	fi
-	if ! openssl pkeyutl -verify -pubin -inkey "$_key_file" -rawin -in "$_sig_sums" -sigfile "$TMP/sig.bin" >/dev/null 2>&1; then
-		die "SHA256SUMS 签名校验失败，发布包可能被篡改"
+
+	if command -v python3 >/dev/null 2>&1; then
+		if ! verify_ed25519_python3 "$_key_file" "$_sig_sums" "$_sig_value" >/dev/null 2>&1; then
+			die "SHA256SUMS 签名校验失败，发布包可能被篡改"
+		fi
+		return 0
 	fi
+
+	if [ "$OS" = darwin ]; then
+		die "缺少支持 Ed25519 的验签工具（macOS 请安装 openssl@3：brew install openssl@3，或安装 python3）"
+	fi
+	die "缺少支持 Ed25519 的 openssl（3.0+）或 python3，无法校验发布包签名"
 }
 
 download_verified_binary() {
-	detect_arch
+	detect_platform
 	check_tools
 	TMP=$(mktemp -d "${TMPDIR:-/tmp}/1nas-app-cli.XXXXXX")
 	write_embedded_keys
@@ -320,20 +474,20 @@ download_verified_binary() {
 		_base="$BASE_URL/latest/download"
 	fi
 
-	info "获取独立运行组件（不安装 1NAS-TOOLS 面板）"
+	info "获取独立运行组件（${OS}/${ARCH}，不安装 1NAS-TOOLS 面板）"
 	download_or_die "$_base/SHA256SUMS" "$TMP/SHA256SUMS"
 	download_or_die "$_base/SHA256SUMS.sig" "$TMP/SHA256SUMS.sig"
 	verify_signature "$TMP/SHA256SUMS" "$TMP/SHA256SUMS.sig"
 
-	_pattern="^[0-9a-f]{64}  1nas-tools_[0-9A-Za-z.+-]+_linux_${ARCH}\.tar\.gz$"
+	_pattern="^[0-9a-f]{64}  1nas-tools_[0-9A-Za-z.+-]+_${OS}_${ARCH}\.tar\.gz$"
 	_line=$(grep -E "$_pattern" "$TMP/SHA256SUMS" | head -n 1 || true)
 	if [ -z "$_line" ]; then
-		die "SHA256SUMS 中未找到 linux/$ARCH 的发布包"
+		die "SHA256SUMS 中未找到 ${OS}/${ARCH} 的发布包（如该版本尚未发布 macOS 包，请升级到最新 Release 或通过 APP_CLI_BIN 指定本地构建的二进制）"
 	fi
 	RELEASE_DIGEST=${_line%% *}
 	RELEASE_FILE=${_line##*  }
 	RELEASE_VERSION=${RELEASE_FILE#1nas-tools_}
-	RELEASE_VERSION=${RELEASE_VERSION%_linux_"$ARCH".tar.gz}
+	RELEASE_VERSION=${RELEASE_VERSION%_"$OS"_"$ARCH".tar.gz}
 	validate_version_arg "$RELEASE_VERSION"
 
 	ARCHIVE_PATH="$TMP/$RELEASE_FILE"
@@ -355,11 +509,17 @@ download_verified_binary() {
 		die "发布包中缺少合法的 1nas-tools 可执行文件"
 	fi
 	chmod 0755 "$_bin"
+	if [ "$OS" = darwin ] && command -v xattr >/dev/null 2>&1; then
+		xattr -d com.apple.quarantine "$_bin" 2>/dev/null || true
+	fi
 
 	if [ "$CACHE_BIN" -eq 1 ]; then
 		_cache_dir="${XDG_CACHE_HOME:-${HOME:-/tmp}/.cache}/1nas-tools/bin/latest"
 		if mkdir -p "$_cache_dir" 2>/dev/null; then
 			cp "$_bin" "$_cache_dir/1nas-tools.new" && chmod 0755 "$_cache_dir/1nas-tools.new" && mv -f "$_cache_dir/1nas-tools.new" "$_cache_dir/1nas-tools"
+			if [ "$OS" = darwin ] && command -v xattr >/dev/null 2>&1; then
+				xattr -d com.apple.quarantine "$_cache_dir/1nas-tools" 2>/dev/null || true
+			fi
 			BIN_PATH="$_cache_dir/1nas-tools"
 			info "已缓存组件到 $BIN_PATH"
 			return 0

@@ -24,6 +24,9 @@ func DetectPlatform(hostRoot string) Platform {
 		platform.DetectedBy = "none"
 		return platform
 	}
+	if isNativeDarwinRoot(hostRoot) {
+		return detectDarwinPlatform()
+	}
 	release := readOSRelease(filepath.Join(hostRoot, "etc/os-release"))
 	platform.OSName = release["NAME"]
 	platform.OSVersion = release["VERSION_ID"]

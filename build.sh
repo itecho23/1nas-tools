@@ -1,7 +1,7 @@
 #!/bin/sh
 # 1NAS-TOOLS 的唯一编译入口。
 #
-# 用法：./build.sh [--arch amd64|arm64]... [--skip-web] [--archive] [--out 目录]
+# 用法：./build.sh [--os linux|darwin]... [--arch amd64|arm64]... [--skip-web] [--archive] [--out 目录]
 #
 # 环境变量：
 #   VERSION       版本号（未设置时取 git describe --tags --always --dirty，去掉前缀 v；
@@ -21,6 +21,7 @@ UPDATE_REPO=${UPDATE_REPO:-itecho23/1nas-tools}
 OUT=release
 SKIP_WEB=0
 ARCHIVE=0
+OSES=
 ARCHES=
 CURRENT_STEP=
 WORK_DIR=
@@ -31,9 +32,10 @@ usage() {
 用法：./build.sh [选项]
 
 选项：
+  --os <linux|darwin>    目标系统，可重复；默认 linux
   --arch <amd64|arm64>   目标架构，可重复；默认 amd64 与 arm64
   --skip-web             跳过 pnpm install/build，使用已有 web/dist
-  --archive              额外生成 1nas-tools_<版本>_linux_<架构>.tar.gz（需要 GNU tar）
+  --archive              额外生成 1nas-tools_<版本>_<系统>_<架构>.tar.gz（需要 GNU tar）
   --out <目录>           输出目录，默认 release/
   -h, --help             显示本帮助
 EOF
@@ -73,6 +75,15 @@ trap 'exit 143' TERM
 
 while [ $# -gt 0 ]; do
 	case $1 in
+	--os)
+		[ $# -ge 2 ] || die '--os 需要一个参数（linux 或 darwin）'
+		case $2 in
+		linux | darwin) ;;
+		*) die "不支持的系统 $2（允许 linux、darwin）" ;;
+		esac
+		OSES="$OSES $2"
+		shift 2
+		;;
 	--arch)
 		[ $# -ge 2 ] || die '--arch 需要一个参数（amd64 或 arm64）'
 		case $2 in
@@ -107,6 +118,9 @@ while [ $# -gt 0 ]; do
 	esac
 done
 
+if [ -z "$OSES" ]; then
+	OSES=' linux'
+fi
 if [ -z "$ARCHES" ]; then
 	ARCHES=' amd64 arm64'
 fi
@@ -159,36 +173,42 @@ cp -R web/dist/. internal/webassets/dist/
 
 step '编译面板'
 mkdir -p "$OUT"
-for arch in $ARCHES; do
-	printf '    linux/%s -> %s/1nas-tools_linux_%s\n' "$arch" "$OUT" "$arch"
-	CGO_ENABLED=0 GOOS=linux GOARCH="$arch" "$GO" build -trimpath \
-		-ldflags "-s -w -X main.version=$VERSION -X main.updateRepo=$UPDATE_REPO" \
-		-o "$OUT/1nas-tools_linux_$arch" ./cmd/panel
+for os in $OSES; do
+	for arch in $ARCHES; do
+		printf '    %s/%s -> %s/1nas-tools_%s_%s\n' "$os" "$arch" "$OUT" "$os" "$arch"
+		CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" "$GO" build -trimpath \
+			-ldflags "-s -w -X main.version=$VERSION -X main.updateRepo=$UPDATE_REPO" \
+			-o "$OUT/1nas-tools_${os}_${arch}" ./cmd/panel
+	done
 done
 
 if [ "$ARCHIVE" -eq 1 ]; then
 	step '打包 Release_Archive'
 	WORK_DIR=$(mktemp -d)
 	OUT_ABS=$(CDPATH='' cd -- "$OUT" && pwd)
-	for arch in $ARCHES; do
-		name="1nas-tools_${VERSION}_linux_$arch"
-		dir="$WORK_DIR/$name"
-		mkdir -p "$dir"
-		cp "$OUT/1nas-tools_linux_$arch" "$dir/1nas-tools"
-		chmod 0755 "$dir/1nas-tools"
-		sed -e 's|@INSTALL_DIR@|/opt/1nas-tools|g' \
-			-e 's|@DATA_DIR@|/var/lib/1nas-tools|g' \
-			deploy/systemd/1nas-tools.service >"$dir/1nas-tools.service"
-		if [ -f deploy/install.sh ]; then
-			cp deploy/install.sh "$dir/install.sh"
-			chmod 0755 "$dir/install.sh"
-		fi
-		cp LICENSE NOTICE README.md "$dir/"
-		printf '    %s.tar.gz\n' "$name"
-		(cd "$WORK_DIR" && "$TAR_CMD" -cf - \
-			--sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner "$name" \
-			| gzip -n >"$OUT_ABS/$name.tar.gz")
-		rm -rf "$dir"
+	for os in $OSES; do
+		for arch in $ARCHES; do
+			name="1nas-tools_${VERSION}_${os}_${arch}"
+			dir="$WORK_DIR/$name"
+			mkdir -p "$dir"
+			cp "$OUT/1nas-tools_${os}_${arch}" "$dir/1nas-tools"
+			chmod 0755 "$dir/1nas-tools"
+			if [ "$os" = linux ]; then
+				sed -e 's|@INSTALL_DIR@|/opt/1nas-tools|g' \
+					-e 's|@DATA_DIR@|/var/lib/1nas-tools|g' \
+					deploy/systemd/1nas-tools.service >"$dir/1nas-tools.service"
+				if [ -f deploy/install.sh ]; then
+					cp deploy/install.sh "$dir/install.sh"
+					chmod 0755 "$dir/install.sh"
+				fi
+			fi
+			cp LICENSE NOTICE README.md "$dir/"
+			printf '    %s.tar.gz\n' "$name"
+			(cd "$WORK_DIR" && "$TAR_CMD" -cf - \
+				--sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner "$name" \
+				| gzip -n >"$OUT_ABS/$name.tar.gz")
+			rm -rf "$dir"
+		done
 	done
 	rm -rf "$WORK_DIR"
 	WORK_DIR=
@@ -197,12 +217,16 @@ fi
 step '生成 SHA256SUMS'
 LIST_FILE=$(mktemp)
 {
-	for arch in $ARCHES; do
-		printf '1nas-tools_linux_%s\n' "$arch"
+	for os in $OSES; do
+		for arch in $ARCHES; do
+			printf '1nas-tools_%s_%s\n' "$os" "$arch"
+		done
 	done
 	if [ "$ARCHIVE" -eq 1 ]; then
-		for arch in $ARCHES; do
-			printf '1nas-tools_%s_linux_%s.tar.gz\n' "$VERSION" "$arch"
+		for os in $OSES; do
+			for arch in $ARCHES; do
+				printf '1nas-tools_%s_%s_%s.tar.gz\n' "$VERSION" "$os" "$arch"
+			done
 		done
 	fi
 } | LC_ALL=C sort >"$LIST_FILE"

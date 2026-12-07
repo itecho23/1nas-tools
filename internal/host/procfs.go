@@ -20,6 +20,9 @@ func readMemory(hostRoot string) MemoryInfo {
 	if hostRoot == "" {
 		return info
 	}
+	if isNativeDarwinRoot(hostRoot) {
+		return readDarwinMemory()
+	}
 	data, err := os.ReadFile(filepath.Join(hostRoot, "proc/meminfo"))
 	if err != nil {
 		return info
@@ -47,6 +50,9 @@ func readMemory(hostRoot string) MemoryInfo {
 func readMounts(hostRoot string) ([]Mount, error) {
 	if hostRoot == "" {
 		return nil, fmt.Errorf("host root is empty")
+	}
+	if isNativeDarwinRoot(hostRoot) {
+		return readDarwinMounts()
 	}
 	return readMountsFile(filepath.Join(hostRoot, "proc/mounts"))
 }

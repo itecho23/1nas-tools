@@ -35,10 +35,11 @@ const minVolumeBytes = 1 << 30
 var skippedVolumePrefixes = []string{
 	"/boot", "/etc", "/proc", "/sys", "/dev", "/run", "/var/run", "/var/lib/docker",
 	"/var/lib/containerd", "/snap", "/tmp", "/usr", "/opt", "/lib", "/bin", "/sbin", "/efi",
+	"/System/Volumes",
 }
 
-// preferredVolume matches common NAS storage pool mount points.
-var preferredVolume = regexp.MustCompile(`^/(volume\d+|vol\d+|mnt/user|mnt/[A-Za-z0-9_.-]+|share/[A-Za-z0-9_.-]+|srv/dev-disk-[^/]+)$`)
+// preferredVolume matches common NAS storage pool and macOS external volume mount points.
+var preferredVolume = regexp.MustCompile(`^/(volume\d+|vol\d+|Volumes/[^/]+|mnt/user|mnt/[A-Za-z0-9_.-]+|share/[A-Za-z0-9_.-]+|srv/dev-disk-[^/]+)$`)
 
 // StorageVolumes lists host filesystems suitable for application data, NAS
 // pools first and then by free space. It is best effort and returns an empty

@@ -104,6 +104,8 @@ func sampleTelemetry(ctx context.Context, hostRoot string) (CPUInfo, NetworkInfo
 		if usePrev && prev.cpu != nil {
 			cpuInfo.UsedPercent = calcCPUPercent(*prev.cpu, *curCPU)
 		}
+	} else if isNativeDarwinRoot(hostRoot) {
+		cpuInfo = sampleDarwinCPU(ctx)
 	}
 
 	return cpuInfo, netInfo
@@ -200,6 +202,9 @@ type netDevEntry struct {
 }
 
 func readNetRaw(hostRoot string) *netRaw {
+	if isNativeDarwinRoot(hostRoot) {
+		return readDarwinNetRaw()
+	}
 	var data []byte
 	var err error
 	trimmed := strings.TrimSpace(hostRoot)
@@ -423,6 +428,9 @@ func readProcMetricFile(hostRoot, rel string) ([]byte, error) {
 
 // readUptimeSeconds reads host uptime in whole seconds from /proc/uptime.
 func readUptimeSeconds(hostRoot string) uint64 {
+	if isNativeDarwinRoot(hostRoot) {
+		return readDarwinUptimeSeconds()
+	}
 	data, err := readProcMetricFile(hostRoot, "proc/uptime")
 	if err != nil {
 		return 0
@@ -444,6 +452,9 @@ func parseUptimeSeconds(content string) uint64 {
 
 // readLoadAvg reads Linux 1/5/15 minute load averages from /proc/loadavg.
 func readLoadAvg(hostRoot string) *LoadAvg {
+	if isNativeDarwinRoot(hostRoot) {
+		return readDarwinLoadAvg()
+	}
 	data, err := readProcMetricFile(hostRoot, "proc/loadavg")
 	if err != nil {
 		return nil

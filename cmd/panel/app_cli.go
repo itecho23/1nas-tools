@@ -20,6 +20,7 @@ import (
 	catalogfs "github.com/itecho23/1nas-tools/catalog"
 	"github.com/itecho23/1nas-tools/internal/catalog"
 	"github.com/itecho23/1nas-tools/internal/compose"
+	"github.com/itecho23/1nas-tools/internal/host"
 	"github.com/itecho23/1nas-tools/internal/mirror"
 	"github.com/itecho23/1nas-tools/internal/standalone"
 )
@@ -77,7 +78,14 @@ var newStandaloneExecutor = defaultStandaloneExecutor
 var appStdin io.Reader = os.Stdin
 
 func defaultStandaloneExecutor(useMirrors bool, secrets []string, stderr io.Writer) (compose.Executor, error) {
+	var extraEnv map[string]string
+	if strings.TrimSpace(os.Getenv("DOCKER_HOST")) == "" {
+		if resolved := host.ResolveDockerHost(""); resolved != "" && resolved != "unix://"+host.DefaultDockerSocket {
+			extraEnv = map[string]string{"DOCKER_HOST": resolved}
+		}
+	}
 	shellExec, err := compose.NewShellExecutor(compose.ShellOptions{
+		ExtraEnv: extraEnv,
 		Logf: func(level, line string) {
 			if level == "debug" {
 				return

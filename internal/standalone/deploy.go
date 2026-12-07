@@ -13,6 +13,7 @@ import (
 
 	"github.com/itecho23/1nas-tools/internal/catalog"
 	"github.com/itecho23/1nas-tools/internal/compose"
+	"github.com/itecho23/1nas-tools/internal/host"
 	"github.com/itecho23/1nas-tools/internal/ports"
 	"github.com/itecho23/1nas-tools/internal/renderer"
 )
@@ -419,23 +420,19 @@ func resolveHostPorts(ctx context.Context, app *catalog.App, hostIP string, opts
 	}
 
 	snapshot := opts.PortSnapshot
+	probeLocalBind := false
 	if snapshot == nil {
 		hostRoot := opts.HostRoot
 		if hostRoot == "" && runtime.GOOS == "linux" {
 			hostRoot = "/"
 		}
-		dockerHost := strings.TrimSpace(opts.DockerHost)
-		if dockerHost == "" {
-			dockerHost = strings.TrimSpace(os.Getenv("DOCKER_HOST"))
-		}
-		if dockerHost == "" {
-			dockerHost = "unix:///var/run/docker.sock"
-		}
+		dockerHost := host.ResolveDockerHost(opts.DockerHost)
 		snapshot = ports.Collect(ctx, ports.CollectOptions{
 			HostRoot:   hostRoot,
 			DockerHost: dockerHost,
 			SkipProc:   hostRoot == "",
 		})
+		probeLocalBind = runtime.GOOS != "linux"
 	}
 
 	hostNetwork := hasRisk(app.Risks, "host_network")
@@ -460,6 +457,13 @@ func resolveHostPorts(ctx context.Context, app *catalog.App, hostIP string, opts
 		})
 	}
 
+	// On macOS (and other non-Linux hosts without /proc/net/tcp), probe local
+	// host sockets directly so ports held by macOS services (e.g. AirPlay on
+	// 5000/7000) or local dev servers are detected and auto-shifted cleanly.
+	if probeLocalBind {
+		probeSnapshotForRequests(snapshot, requests, hostIP)
+	}
+
 	allocator := ports.NewAllocator(snapshot, ports.AllocatorOptions{
 		DefaultBindIP: hostIP,
 		AllowAnyBind:  true,
@@ -467,6 +471,37 @@ func resolveHostPorts(ctx context.Context, app *catalog.App, hostIP string, opts
 	allocs, err := allocator.Allocate(requests)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("%w（可用 --port <名称>=<空闲端口> 覆盖，或添加 --no-port-check 跳过检测）", err)
+	}
+	if probeLocalBind {
+		for attempt := 0; attempt < 20; attempt++ {
+			reprobe := false
+			for _, alloc := range allocs {
+				if alloc.Conflict || alloc.HostPort <= 0 {
+					continue
+				}
+				if ports.CheckLocalPortBusy(alloc.Protocol, hostIP, alloc.HostPort) {
+					snapshot.Bindings = append(snapshot.Bindings, ports.Binding{
+						Port:     alloc.HostPort,
+						Protocol: ports.NormalizeProtocol(alloc.Protocol),
+						IP:       hostIP,
+						Source:   "host",
+						Owner:    "本机进程",
+					})
+					reprobe = true
+				}
+			}
+			if !reprobe {
+				break
+			}
+			allocator = ports.NewAllocator(snapshot, ports.AllocatorOptions{
+				DefaultBindIP: hostIP,
+				AllowAnyBind:  true,
+			})
+			allocs, err = allocator.Allocate(requests)
+			if err != nil {
+				return nil, nil, nil, fmt.Errorf("%w（可用 --port <名称>=<空闲端口> 覆盖，或添加 --no-port-check 跳过检测）", err)
+			}
+		}
 	}
 
 	var adjustments []PortAdjustment
@@ -519,17 +554,41 @@ func buildAccessURLs(app *catalog.App, plan *renderer.Plan, lanIP string) []stri
 	return urls
 }
 
+func probeSnapshotForRequests(snapshot *ports.Snapshot, requests []ports.Request, hostIP string) {
+	if snapshot == nil {
+		return
+	}
+	for _, req := range requests {
+		if req.Prefer <= 0 {
+			continue
+		}
+		proto := ports.NormalizeProtocol(req.Protocol)
+		if snapshot.IsFree(req.Prefer, proto, hostIP) && ports.CheckLocalPortBusy(proto, hostIP, req.Prefer) {
+			snapshot.Bindings = append(snapshot.Bindings, ports.Binding{
+				Port:     req.Prefer,
+				Protocol: proto,
+				IP:       hostIP,
+				Source:   "host",
+				Owner:    "本机进程",
+			})
+		}
+	}
+}
+
 func detectLANIP() string {
 	ifaces, err := net.Interfaces()
 	if err != nil {
 		return ""
 	}
+	var fallback string
 	for _, iface := range ifaces {
 		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
 			continue
 		}
 		lower := strings.ToLower(iface.Name)
-		if strings.HasPrefix(lower, "docker") || strings.HasPrefix(lower, "br-") || strings.HasPrefix(lower, "veth") {
+		if strings.HasPrefix(lower, "docker") || strings.HasPrefix(lower, "br-") || strings.HasPrefix(lower, "veth") ||
+			strings.HasPrefix(lower, "utun") || strings.HasPrefix(lower, "awdl") || strings.HasPrefix(lower, "llw") ||
+			strings.HasPrefix(lower, "anpi") || strings.HasPrefix(lower, "bridge") || strings.HasPrefix(lower, "vmnet") {
 			continue
 		}
 		addrs, err := iface.Addrs()
@@ -545,10 +604,15 @@ func detectLANIP() string {
 			if v4 == nil || v4.IsLoopback() || v4.IsLinkLocalUnicast() || v4.IsUnspecified() {
 				continue
 			}
-			return v4.String()
+			if strings.HasPrefix(lower, "en") || strings.HasPrefix(lower, "eth") || strings.HasPrefix(lower, "wlan") {
+				return v4.String()
+			}
+			if fallback == "" {
+				fallback = v4.String()
+			}
 		}
 	}
-	return ""
+	return fallback
 }
 
 func sanitizeInstanceID(name string) string {

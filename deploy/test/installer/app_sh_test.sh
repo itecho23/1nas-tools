@@ -1,7 +1,7 @@
 #!/bin/sh
-# 端到端测试 deploy/app.sh：
+# 端到端测试 deploy/app.sh（兼容 Linux 与 macOS）：
 # 1) APP_CLI_BIN 复用与 list/info/render/快捷部署参数透传；
-# 2) 本地 file:// 镜像 + 真实 Ed25519 签名 + SHA-256 校验（在 Linux 上执行）；
+# 2) 本地 file:// 镜像 + 真实 Ed25519 签名 + SHA-256 校验（含 OpenSSL 3 与纯 Python 3 验签两条路径）；
 # 3) 篡改签名与篡改压缩包均被拒绝。
 set -eu
 
@@ -50,39 +50,83 @@ chmod +x "$STUB"
 routed=$(APP_CLI_BIN="$STUB" sh "$APP_SH" jellyfin --dir ./jf -y)
 [ "$routed" = "app up jellyfin --dir ./jf -y" ] || fail "shortcut routing mismatch: got '$routed'"
 
-# 3) 仅在 Linux 上验证完整 Release 压缩包下载 + Ed25519 签名 + SHA-256 校验（macOS uname -s != Linux）
-if [ "$(uname -s)" = Linux ]; then
-	case $(uname -m) in
-	x86_64 | amd64) TEST_ARCH=amd64 ;;
-	aarch64 | arm64) TEST_ARCH=arm64 ;;
-	*) TEST_ARCH= ;;
-	esac
-	if [ -n "$TEST_ARCH" ] && command -v openssl >/dev/null 2>&1; then
-		VER=9.9.9
-		STEM="1nas-tools_${VER}_linux_${TEST_ARCH}"
-		MIRROR="$WORK/mirror"
-		mkdir -p "$MIRROR/latest/download" "$MIRROR/download/v$VER" "$WORK/pkg/$STEM"
-		cp "$STUB" "$WORK/pkg/$STEM/1nas-tools"
-		tar -czf "$MIRROR/download/v$VER/$STEM.tar.gz" -C "$WORK/pkg" "$STEM"
+# 3) 在 Linux 与 macOS 上均验证完整 Release 压缩包下载 + Ed25519 签名 + SHA-256 校验
+case $(uname -s) in
+Linux) TEST_OS=linux ;;
+Darwin) TEST_OS=darwin ;;
+*) TEST_OS= ;;
+esac
+case $(uname -m) in
+x86_64 | amd64) TEST_ARCH=amd64 ;;
+aarch64 | arm64) TEST_ARCH=arm64 ;;
+*) TEST_ARCH= ;;
+esac
 
-		openssl genpkey -algorithm ED25519 -out "$WORK/priv.pem" >/dev/null 2>&1
-		openssl pkey -in "$WORK/priv.pem" -pubout -out "$WORK/pub.pem" >/dev/null 2>&1
+find_sign_openssl() {
+	_p=$(command -v openssl 2>/dev/null || true)
+	for _c in \
+		"$_p" \
+		"/opt/homebrew/opt/openssl@3/bin/openssl" \
+		"/opt/homebrew/bin/openssl" \
+		"/usr/local/opt/openssl@3/bin/openssl" \
+		"/usr/local/bin/openssl"
+	do
+		[ -n "$_c" ] && [ -x "$_c" ] || continue
+		case $($_c version 2>/dev/null || true) in
+		LibreSSL*) continue ;;
+		esac
+		if "$_c" pkeyutl -help 2>&1 | grep -q -- '-rawin'; then
+			printf '%s' "$_c"
+			return 0
+		fi
+	done
+	return 1
+}
 
+SIGN_SSL=$(find_sign_openssl || true)
+if [ -n "$TEST_OS" ] && [ -n "$TEST_ARCH" ] && [ -n "$SIGN_SSL" ]; then
+	VER=9.9.9
+	STEM="1nas-tools_${VER}_${TEST_OS}_${TEST_ARCH}"
+	MIRROR="$WORK/mirror"
+	mkdir -p "$MIRROR/latest/download" "$MIRROR/download/v$VER" "$WORK/pkg/$STEM"
+	cp "$STUB" "$WORK/pkg/$STEM/1nas-tools"
+	tar -czf "$MIRROR/download/v$VER/$STEM.tar.gz" -C "$WORK/pkg" "$STEM"
+
+	"$SIGN_SSL" genpkey -algorithm ED25519 -out "$WORK/priv.pem" >/dev/null 2>&1
+	"$SIGN_SSL" pkey -in "$WORK/priv.pem" -pubout -out "$WORK/pub.pem" >/dev/null 2>&1
+
+	if command -v sha256sum >/dev/null 2>&1; then
 		DIGEST=$(sha256sum "$MIRROR/download/v$VER/$STEM.tar.gz" | awk '{print $1}')
-		printf '%s  %s.tar.gz\n' "$DIGEST" "$STEM" >"$MIRROR/latest/download/SHA256SUMS"
-		openssl pkeyutl -sign -inkey "$WORK/priv.pem" -rawin -in "$MIRROR/latest/download/SHA256SUMS" -out "$WORK/raw.sig"
-		SIG_B64=$(openssl base64 -A -in "$WORK/raw.sig")
-		printf '{"keyId":"test-key","algorithm":"ed25519","signature":"%s"}\n' "$SIG_B64" >"$MIRROR/latest/download/SHA256SUMS.sig"
+	else
+		DIGEST=$(shasum -a 256 "$MIRROR/download/v$VER/$STEM.tar.gz" | awk '{print $1}')
+	fi
+	printf '%s  %s.tar.gz\n' "$DIGEST" "$STEM" >"$MIRROR/latest/download/SHA256SUMS"
+	"$SIGN_SSL" pkeyutl -sign -inkey "$WORK/priv.pem" -rawin -in "$MIRROR/latest/download/SHA256SUMS" -out "$WORK/raw.sig"
+	SIG_B64=$("$SIGN_SSL" base64 -A -in "$WORK/raw.sig")
+	printf '{"keyId":"test-key","algorithm":"ed25519","signature":"%s"}\n' "$SIG_B64" >"$MIRROR/latest/download/SHA256SUMS.sig"
 
-		got=$(APP_TEST_PUB_PEM="$WORK/pub.pem" APP_TEST_KEY_ID=test-key \
+	# 3a) 默认验签路径（OpenSSL 3）
+	got=$(APP_TEST_PUB_PEM="$WORK/pub.pem" APP_TEST_KEY_ID=test-key \
+		sh "$APP_SH" --no-reuse --cli-mirror "file://$MIRROR" list)
+	[ "$got" = "app list" ] || fail "verified download execution failed (openssl): '$got'"
+
+	# 3b) 强制纯 Python 3 RFC 8032 验签回退路径（模拟无 Homebrew OpenSSL 3 的 macOS）
+	if command -v python3 >/dev/null 2>&1; then
+		got_py=$(APP_TEST_FORCE_PY_VERIFY=1 APP_TEST_PUB_PEM="$WORK/pub.pem" APP_TEST_KEY_ID=test-key \
 			sh "$APP_SH" --no-reuse --cli-mirror "file://$MIRROR" list)
-		[ "$got" = "app list" ] || fail "verified download execution failed: '$got'"
+		[ "$got_py" = "app list" ] || fail "verified download execution failed (python3 fallback): '$got_py'"
+	fi
 
-		# 篡改 SHA256SUMS.sig 必须拒绝执行
-		printf '{"keyId":"test-key","algorithm":"ed25519","signature":"AAAA"}\n' >"$MIRROR/latest/download/SHA256SUMS.sig"
-		if APP_TEST_PUB_PEM="$WORK/pub.pem" APP_TEST_KEY_ID=test-key \
+	# 3c) 篡改 SHA256SUMS.sig 必须在两条路径下均被拒绝
+	printf '{"keyId":"test-key","algorithm":"ed25519","signature":"AAAA"}\n' >"$MIRROR/latest/download/SHA256SUMS.sig"
+	if APP_TEST_PUB_PEM="$WORK/pub.pem" APP_TEST_KEY_ID=test-key \
+		sh "$APP_SH" --no-reuse --cli-mirror "file://$MIRROR" list >/dev/null 2>&1; then
+		fail "tampered signature must be rejected (openssl)"
+	fi
+	if command -v python3 >/dev/null 2>&1; then
+		if APP_TEST_FORCE_PY_VERIFY=1 APP_TEST_PUB_PEM="$WORK/pub.pem" APP_TEST_KEY_ID=test-key \
 			sh "$APP_SH" --no-reuse --cli-mirror "file://$MIRROR" list >/dev/null 2>&1; then
-			fail "tampered signature must be rejected"
+			fail "tampered signature must be rejected (python3 fallback)"
 		fi
 	fi
 fi

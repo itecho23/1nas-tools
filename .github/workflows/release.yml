@@ -100,7 +100,7 @@ jobs:
         env:
           VERSION: ${{ steps.vars.outputs.version }}
           UPDATE_REPO: ${{ github.repository }}
-        run: ./build.sh --archive
+        run: ./build.sh --os linux --os darwin --archive
 
       - name: Upload release artifacts
         uses: actions/upload-artifact@v4
@@ -285,12 +285,16 @@ jobs:
           files=(
             "release/1nas-tools_${VERSION}_linux_amd64.tar.gz"
             "release/1nas-tools_${VERSION}_linux_arm64.tar.gz"
+            "release/1nas-tools_${VERSION}_darwin_amd64.tar.gz"
+            "release/1nas-tools_${VERSION}_darwin_arm64.tar.gz"
             "release/SHA256SUMS"
             "release/SHA256SUMS.sig"
             "deploy/docker-compose.yml"
+            "deploy/docker-compose.macos.yml"
             "deploy/.env.example"
           )
           if [ -f deploy/install.sh ]; then files+=(deploy/install.sh); fi
+          if [ -f deploy/app.sh ]; then files+=(deploy/app.sh); fi
           gh release upload "$TAG" "${files[@]}" --clobber
 
   dockerhub-readme:
@@ -350,14 +354,20 @@ jobs:
           sums=release/SHA256SUMS
           amd64_name="1nas-tools_${VERSION}_linux_amd64.tar.gz"
           arm64_name="1nas-tools_${VERSION}_linux_arm64.tar.gz"
+          darwin_amd64_name="1nas-tools_${VERSION}_darwin_amd64.tar.gz"
+          darwin_arm64_name="1nas-tools_${VERSION}_darwin_arm64.tar.gz"
           amd64_sha="$(awk -v n="$amd64_name" '$2 == n { print $1; exit }' "$sums")"
           arm64_sha="$(awk -v n="$arm64_name" '$2 == n { print $1; exit }' "$sums")"
-          if [ -z "$amd64_sha" ] || [ -z "$arm64_sha" ]; then
-            echo "::error::SHA256SUMS 中缺少本次架构的压缩包"
+          darwin_amd64_sha="$(awk -v n="$darwin_amd64_name" '$2 == n { print $1; exit }' "$sums")"
+          darwin_arm64_sha="$(awk -v n="$darwin_arm64_name" '$2 == n { print $1; exit }' "$sums")"
+          if [ -z "$amd64_sha" ] || [ -z "$arm64_sha" ] || [ -z "$darwin_amd64_sha" ] || [ -z "$darwin_arm64_sha" ]; then
+            echo "::error::SHA256SUMS 中缺少本次系统/架构的压缩包"
             exit 1
           fi
           amd64_size="$(stat -c %s "release/$amd64_name")"
           arm64_size="$(stat -c %s "release/$arm64_name")"
+          darwin_amd64_size="$(stat -c %s "release/$darwin_amd64_name")"
+          darwin_arm64_size="$(stat -c %s "release/$darwin_arm64_name")"
           base="https://github.com/${REPO}/releases/download/${TAG}"
           jq -n \
             --arg version "$VERSION" \
@@ -369,6 +379,8 @@ jobs:
             --arg base "$base" \
             --arg amd64Name "$amd64_name" --arg amd64Sha "$amd64_sha" --argjson amd64Size "$amd64_size" \
             --arg arm64Name "$arm64_name" --arg arm64Sha "$arm64_sha" --argjson arm64Size "$arm64_size" \
+            --arg darwinAmd64Name "$darwin_amd64_name" --arg darwinAmd64Sha "$darwin_amd64_sha" --argjson darwinAmd64Size "$darwin_amd64_size" \
+            --arg darwinArm64Name "$darwin_arm64_name" --arg darwinArm64Sha "$darwin_arm64_sha" --argjson darwinArm64Size "$darwin_arm64_size" \
             '{
               version: $version,
               publishedAt: $publishedAt,
@@ -381,7 +393,9 @@ jobs:
               },
               assets: {
                 linux_amd64: { name: $amd64Name, url: ($base + "/" + $amd64Name), sha256: $amd64Sha, size: $amd64Size },
-                linux_arm64: { name: $arm64Name, url: ($base + "/" + $arm64Name), sha256: $arm64Sha, size: $arm64Size }
+                linux_arm64: { name: $arm64Name, url: ($base + "/" + $arm64Name), sha256: $arm64Sha, size: $arm64Size },
+                darwin_amd64: { name: $darwinAmd64Name, url: ($base + "/" + $darwinAmd64Name), sha256: $darwinAmd64Sha, size: $darwinAmd64Size },
+                darwin_arm64: { name: $darwinArm64Name, url: ($base + "/" + $darwinArm64Name), sha256: $darwinArm64Sha, size: $darwinArm64Size }
               },
               checksums: {
                 url: ($base + "/SHA256SUMS"),
