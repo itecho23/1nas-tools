@@ -350,8 +350,8 @@ func TestAppCLIBrandBannerAndColorControls(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("app info exit=%d err=%s", code, errOut.String())
 	}
-	if !strings.Contains(out.String(), "\x1b[1;36m") || !strings.Contains(out.String(), "╭─ ") {
-		t.Fatalf("expected ANSI colors and rounded card with FORCE_COLOR=1:\n%q", out.String())
+	if !strings.Contains(out.String(), "\x1b[1;38;5;39m") || !strings.Contains(out.String(), "╭─ ") {
+		t.Fatalf("expected 256-color ANSI palette and rounded card with FORCE_COLOR=1:\n%q", out.String())
 	}
 
 	t.Setenv("NO_COLOR", "1")
@@ -414,7 +414,7 @@ func TestDeployProgressStaysUltraClean(t *testing.T) {
 	}
 	for _, want := range []string{
 		"✓ [1/3] 写入配置并校验 compose.yaml",
-		"✓ [2/3] 拉取容器镜像 (镜像加速: docker.m.daocloud.io)",
+		"✓ [2/3] 拉取容器镜像 [加速: docker.m.daocloud.io]",
 		"✓ [3/3] 启动并等待容器就绪",
 	} {
 		if !strings.Contains(out, want) {

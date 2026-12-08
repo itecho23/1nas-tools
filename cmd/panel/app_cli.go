@@ -309,14 +309,14 @@ func appInfoCommand(args []string, stdout, stderr io.Writer) int {
 	fmt.Fprintln(stdout)
 	t.cardTop(stdout, fmt.Sprintf("%s (%s)  v%s", app.Name, app.ID, app.Version))
 	t.cardLine(stdout, "%s %s   %s %s   %s %d MB",
-		t.dim("分类:"), t.cyan(app.Category),
+		t.dim("分类:"), t.badgeMuted(app.Category),
 		t.dim("架构:"), strings.Join(app.Arch, ", "),
 		t.dim("最低内存:"), app.MinMemoryMB,
 	)
 	if app.Source != "" {
-		t.cardLine(stdout, "%s %s", t.dim("上游:"), t.cyan(app.Source))
+		t.cardLine(stdout, "%s %s", t.dim("上游:"), t.url(app.Source))
 	}
-	t.cardLine(stdout, "%s %s", t.dim("简介:"), app.Description)
+	t.cardWrappedText(stdout, t.dim("简介: "), "      ", app.Description, nil, cardBodyWidth-6)
 
 	if len(app.Ports) > 0 {
 		t.cardDivider(stdout, "端口")
@@ -805,17 +805,22 @@ func executeStandaloneDeploy(ctx context.Context, res *standalone.Result, opts s
 		if fromWizard {
 			errTheme.clearScreen(stderr)
 		}
-		printBrandBanner(stderr, fmt.Sprintf("正在部署 %s (%s)", res.App.Name, res.App.ID))
-		fmt.Fprintf(stderr, "\n%s%s %s\n\n",
-			errTheme.stepPrefix(),
-			errTheme.bold(res.App.Name),
-			errTheme.dim("→ "+res.Dir),
-		)
+		printBrandBanner(stderr, "正在部署应用")
+		fmt.Fprintln(stderr)
+		errTheme.cardTop(stderr, fmt.Sprintf("正在部署 · %s (%s)", res.App.Name, res.App.ID))
+		errTheme.cardLine(stderr, "%s  %s", errTheme.dim("目标目录"), res.Dir)
+		errTheme.cardDivider(stderr, "")
 	}
 	opts.OnStep = progress.OnStep
 	if err := standalone.Apply(ctx, exec, res, opts); err != nil {
-		fmt.Fprintf(stderr, "\n%s app up: %v\n", errTheme.boldRed("✗"), err)
+		if !cfg.asJSON {
+			errTheme.cardBottom(stderr)
+		}
+		fmt.Fprintf(stderr, "\n%s%s app up: %v\n", uiMargin, errTheme.boldRed("✗"), err)
 		return 1
+	}
+	if !cfg.asJSON {
+		errTheme.cardBottom(stderr)
 	}
 
 	if cfg.asJSON {
@@ -943,9 +948,9 @@ func printPostInfoCard(w io.Writer, t cliTheme, res *standalone.Result, started 
 		}
 		for i, u := range res.AccessURLs {
 			if i == 0 {
-				t.cardLine(w, "%s  %s", t.dim(label), t.boldCyan(u))
+				t.cardLine(w, "%s  %s", t.dim(label), t.url(u))
 			} else {
-				t.cardLine(w, "          %s", t.boldCyan(u))
+				t.cardLine(w, "          %s", t.url(u))
 			}
 		}
 	}

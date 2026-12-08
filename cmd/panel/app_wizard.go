@@ -268,11 +268,11 @@ func runAppWizard(
 // and draws the 4-step progress strip at the top of each guided screen.
 func (w *appWizard) renderScreenFrame(activeStep int) {
 	w.theme.clearScreen(w.out)
-	modeLabel := "引导部署"
+	subtitle := "无面板独立 Docker 应用引导部署"
 	if w.renderOnly {
-		modeLabel = "引导导出"
+		subtitle = "无面板独立 Docker 应用配置导出"
 	}
-	printBrandBanner(w.out, fmt.Sprintf("%s · %s (%s) v%s", modeLabel, w.app.Name, w.app.ID, w.app.Version))
+	printBrandBanner(w.out, subtitle)
 	w.theme.printWizardStepBar(w.out, wizardStepNames, activeStep)
 }
 
@@ -283,30 +283,39 @@ func (w *appWizard) stepProjectDir() bool {
 		w.renderScreenFrame(1)
 		fmt.Fprintln(w.out)
 		t.cardTop(w.out, "步骤 1/4 · 目录设置")
-		t.cardLine(w.out, "%s %s  %s", t.bold(w.app.Name), t.cyan("("+w.app.ID+")"), t.dim("v"+w.app.Version))
+		metaBadges := t.badgeMuted(w.app.Category)
+		if len(w.app.Arch) > 0 {
+			metaBadges += " " + t.badgeMuted(strings.Join(w.app.Arch, "/"))
+		}
+		t.cardLine(w.out, "%s %s  %s  %s", t.bold(w.app.Name), t.cyan("("+w.app.ID+")"), t.dim("v"+w.app.Version), metaBadges)
 		if desc := strings.TrimSpace(w.app.Description); desc != "" {
-			t.cardLine(w.out, "%s", t.dim(desc))
+			t.cardWrappedText(w.out, "", "", desc, t.dim, cardBodyWidth)
 		}
 		t.cardDivider(w.out, "")
-		dirBadge := t.dim(" (默认)")
+		dirBadge := t.badgeMuted("默认")
 		if w.explicitDir {
-			dirBadge = " " + t.badgeInfo("已指定")
+			dirBadge = t.badgeInfo("已指定")
 		}
-		t.cardLine(w.out, "%s  %s%s", t.bold("当前项目目录"), w.preview.Dir, dirBadge)
-		t.cardLine(w.out, "%s", t.dim("提示：修改项目目录后，未单独覆盖的挂载路径会自动联动更新"))
+		t.cardLine(w.out, "%s  %s  %s", t.dim("项目目录"), t.bold(w.preview.Dir), dirBadge)
+		t.cardLine(w.out, "%s  %s", t.dim("联动说明"), t.dim("修改后未单独覆盖的挂载目录将自动跟随"))
 		if !w.opts.Overwrite {
 			if _, err := os.Stat(w.preview.ComposePath); err == nil {
-				t.cardLine(w.out, "%s", t.yellow("⚠ 该目录已存在 compose.yaml（部署前可确认覆盖或换目录）"))
+				t.cardLine(w.out, "%s  %s", t.yellow("⚠ 注意  "), t.yellow("该目录已存在 compose.yaml，部署前将确认是否覆盖"))
 			}
 		}
 		t.cardBottom(w.out)
 
 		if errMsg != "" {
-			fmt.Fprintf(w.out, "\n  %s %s\n", t.boldRed("✗"), errMsg)
+			fmt.Fprintf(w.out, "\n%s%s %s\n", uiMargin, t.boldRed("✗"), errMsg)
 			errMsg = ""
 		}
-		fmt.Fprintf(w.out, "\n  %s\n", t.dim("直接回车沿用当前目录，输入新路径修改（支持 ~），输入 q 取消"))
-		fmt.Fprintf(w.out, "%s项目目录 [%s]: ", t.promptMark(), w.preview.Dir)
+		fmt.Fprintf(w.out, "\n%s%s   %s   %s\n",
+			uiMargin,
+			t.keyLegend("Enter", "沿用默认", "green"),
+			t.keyLegend("输入路径", "修改目录 (支持 ~)", "cyan"),
+			t.keyLegend("q", "取消", "dim"),
+		)
+		fmt.Fprintf(w.out, "%s%s %s: ", t.promptMark(), t.bold("项目目录"), t.dim("["+w.preview.Dir+"]"))
 
 		line, ok := readPromptLine(w.reader)
 		if !ok {
@@ -352,11 +361,11 @@ func (w *appWizard) stepMounts() bool {
 	renderMountsCard := func() {
 		w.renderScreenFrame(2)
 		fmt.Fprintln(w.out)
-		t.cardTop(w.out, "步骤 2/4 · 挂载目录")
+		t.cardTop(w.out, fmt.Sprintf("步骤 2/4 · 挂载目录 · %s", w.app.Name))
 		if len(storageMounts) > 0 {
 			t.cardLine(w.out, "%s  %s %s",
-				t.bold("共享存储根"),
-				w.effectiveStorageRoot(),
+				t.dim("共享存储"),
+				t.bold(w.effectiveStorageRoot()),
 				t.dim(fmt.Sprintf("（联动 %s）", strings.Join(storageMounts, ", "))),
 			)
 		}
@@ -368,7 +377,7 @@ func (w *appWizard) stepMounts() bool {
 			}
 			t.cardLine(w.out, "%s%s %s %s%s",
 				t.treeBranch(i == len(curEditable)-1 && len(readonly) == 0),
-				padRightDisplay(m.Name, 10),
+				t.bold(padRightDisplay(m.Name, 10)),
 				m.HostPath,
 				t.dim(fmt.Sprintf("→ %s (%s)", m.Target, m.Mode)),
 				tag,
@@ -387,7 +396,13 @@ func (w *appWizard) stepMounts() bool {
 			)
 		}
 		t.cardBottom(w.out)
-		fmt.Fprintf(w.out, "\n  %s\n", t.dim("逐项确认挂载路径：直接回车保持默认，输入新路径修改（支持 ~），输入 q 取消"))
+		fmt.Fprintf(w.out, "\n%s%s   %s   %s   %s\n",
+			uiMargin,
+			t.keyLegend("Enter", "保持默认", "green"),
+			t.keyLegend("输入路径", "自定义挂载", "cyan"),
+			t.keyLegend("default", "恢复默认", "dim"),
+			t.keyLegend("q", "取消", "dim"),
+		)
 	}
 
 	renderMountsCard()
@@ -482,12 +497,18 @@ func (w *appWizard) stepPortsAndEnv() bool {
 	t := w.theme
 	w.renderScreenFrame(3)
 	fmt.Fprintln(w.out)
-	t.cardTop(w.out, "步骤 3/4 · 端口与环境")
+	t.cardTop(w.out, fmt.Sprintf("步骤 3/4 · 端口与环境 · %s", w.app.Name))
 	w.printPortsCardLines()
 	t.cardDivider(w.out, "")
 	w.printEnvCardLine()
 	t.cardBottom(w.out)
-	fmt.Fprintf(w.out, "\n  %s\n", t.dim("直接回车沿用推荐值，输入新端口号（或 IP:端口 如 127.0.0.1:8080）修改，输入 q 取消"))
+	fmt.Fprintf(w.out, "\n%s%s   %s   %s   %s\n",
+		uiMargin,
+		t.keyLegend("Enter", "保持推荐", "green"),
+		t.keyLegend("端口 / IP:端口", "修改映射", "cyan"),
+		t.keyLegend("auto", "自动分配", "dim"),
+		t.keyLegend("q", "取消", "dim"),
+	)
 
 	// 1) Ports interview (skip if no ports or host_network).
 	if len(w.app.Ports) > 0 && !appHasRisk(w.app.Risks, "host_network") {
@@ -654,7 +675,7 @@ func (w *appWizard) stepReviewAndConfirm() (wizardOutcome, error) {
 				return outcome, nil
 			}
 		case "q", "quit", "exit", "n", "no", "cancel":
-			fmt.Fprintln(w.out, w.theme.dim("已取消部署。"))
+			fmt.Fprintln(w.out, uiMargin+w.theme.dim("已取消部署。"))
 			return wizardOutcome{Action: wizardActionCancel}, nil
 		case "1":
 			w.editDir()
@@ -783,16 +804,16 @@ func (w *appWizard) printOverview() {
 		t.dim("v"+w.app.Version),
 	)
 	if desc := strings.TrimSpace(w.app.Description); desc != "" {
-		t.cardLine(w.out, "%s", t.dim(desc))
+		t.cardWrappedText(w.out, "", "", desc, t.dim, cardBodyWidth)
 	}
 	t.cardDivider(w.out, "")
 
 	// [1] Dir
-	dirTag := t.dim(" (默认)")
+	dirTag := t.badgeMuted("默认")
 	if w.explicitDir {
-		dirTag = " " + t.badgeInfo("已指定")
+		dirTag = t.badgeInfo("已指定")
 	}
-	t.cardLine(w.out, "%s %s  %s%s", t.keyCap("1"), t.bold("项目目录"), res.Dir, dirTag)
+	t.cardLine(w.out, "%s %s  %s  %s", t.keyCap("1"), t.bold("项目目录"), res.Dir, dirTag)
 	if !w.opts.Overwrite {
 		if _, err := os.Stat(res.ComposePath); err == nil {
 			t.cardLine(w.out, "              %s", t.yellow("⚠ 该目录已存在 compose.yaml（部署前将询问是否覆盖）"))
@@ -802,7 +823,7 @@ func (w *appWizard) printOverview() {
 	// [2] Name
 	nameTag := ""
 	if w.explicitName {
-		nameTag = " " + t.badgeInfo("已指定")
+		nameTag = "  " + t.badgeInfo("已指定")
 	}
 	t.cardLine(w.out, "%s %s  %s%s", t.keyCap("2"), t.bold("项目名称"), res.ProjectName, nameTag)
 
@@ -821,7 +842,7 @@ func (w *appWizard) printOverview() {
 	}
 
 	for _, warn := range res.Warnings {
-		t.cardLine(w.out, "%s %s", t.yellow("⚠ 提示:"), warn)
+		t.cardWrappedText(w.out, t.yellow("⚠ 提示  "), "        ", warn, nil, cardBodyWidth-8)
 	}
 
 	if len(w.app.Risks) > 0 {
@@ -835,15 +856,16 @@ func (w *appWizard) printOverview() {
 			if strings.EqualFold(level, "danger") {
 				tag = t.badgeErr(level + "/" + r.ID)
 			}
-			t.cardLine(w.out, "  %s %s", tag, r.Message)
+			t.cardLine(w.out, "  %s", tag)
+			t.cardWrappedText(w.out, "  ", "  ", r.Message, t.dim, cardBodyWidth-2)
 		}
 	}
 
 	if len(w.missingReqs) > 0 {
 		t.cardLine(w.out, "%s %s %s",
-			t.boldYellow("⚠ 待填写必填项:"),
+			t.boldYellow("⚠ 缺少必填项:"),
 			t.bold(strings.Join(w.missingReqs, ", ")),
-			t.dim("（直接回车将引导填写，或输入 5 修改）"),
+			t.dim("（回车将引导填写，或输入 5 修改）"),
 		)
 	}
 	t.cardBottom(w.out)

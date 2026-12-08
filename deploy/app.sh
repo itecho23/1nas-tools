@@ -33,7 +33,7 @@ INSTALLER_KEY_1_RAW='s3Vjb2UrrUJg8DuGG7M990lCPpT+WKf63rxwCkkOxyY='
 BASE_URL_DEFAULT='https://github.com/itecho23/1nas-tools/releases'
 GITHUB_PROXY_FALLBACKS_DEFAULT='https://ghfast.top/ https://hk.gh-proxy.com/ https://cdn.gh-proxy.com/ https://gh-proxy.org/ https://gh-proxy.com/'
 # 本脚本所需的最低 1nas-tools CLI 版本（低于该版本的本地缓存将自动刷新，避免一直复用旧版无美化/无引导的二进制）。
-MIN_CLI_VERSION='0.1.17'
+MIN_CLI_VERSION='0.1.18'
 
 TMP=
 OS=
@@ -59,6 +59,7 @@ fi
 C_RESET=
 C_DIM=
 C_CYAN=
+C_MID=
 C_BLUE=
 C_YELLOW=
 C_RED=
@@ -67,6 +68,7 @@ init_colors() {
 	C_RESET=
 	C_DIM=
 	C_CYAN=
+	C_MID=
 	C_BLUE=
 	C_YELLOW=
 	C_RED=
@@ -84,35 +86,48 @@ init_colors() {
 	if [ "$_enable" -eq 1 ]; then
 		_esc=$(printf '\033')
 		C_RESET="${_esc}[0m"
-		C_DIM="${_esc}[2m"
-		C_CYAN="${_esc}[1;36m"
-		C_BLUE="${_esc}[1;34m"
-		C_YELLOW="${_esc}[1;33m"
-		C_RED="${_esc}[1;31m"
+		case "${COLORTERM:-}:${TERM:-}" in
+		*truecolor* | *24bit* | *256color* | *xterm* | *tmux* | *screen* | *kitty* | *alacritty*)
+			C_DIM="${_esc}[38;5;245m"
+			C_CYAN="${_esc}[1;38;5;39m"
+			C_MID="${_esc}[1;38;5;75m"
+			C_BLUE="${_esc}[1;38;5;111m"
+			C_YELLOW="${_esc}[1;38;5;214m"
+			C_RED="${_esc}[1;38;5;203m"
+			;;
+		*)
+			C_DIM="${_esc}[2m"
+			C_CYAN="${_esc}[1;36m"
+			C_MID="${_esc}[1;36m"
+			C_BLUE="${_esc}[1;34m"
+			C_YELLOW="${_esc}[1;33m"
+			C_RED="${_esc}[1;31m"
+			;;
+		esac
 	fi
 }
 
 print_logo() {
 	init_colors 1
 	printf '\n'
-	printf '%s%s%s\n' "${C_CYAN}  ▄█  █▄  █  ▄▀▄  ▄▀▀${C_RESET}" "${C_DIM}     ${C_RESET}" "${C_BLUE} ▀█▀  ▄▀▄  ▄▀▄  █    ▄▀▀${C_RESET}"
-	printf '%s%s%s\n' "${C_CYAN}   █  █ ▀▄█  █▀█  ▀▀▄${C_RESET}" "${C_DIM}  ━━ ${C_RESET}" "${C_BLUE}  █   █ █  █ █  █    ▀▀▄${C_RESET}"
-	printf '%s%s%s\n' "${C_CYAN}  ▄█▄ █   █  █ █  ▄▄▀${C_RESET}" "${C_DIM}     ${C_RESET}" "${C_BLUE}  █   ▀▄▀  ▀▄▀  █▄▄  ▄▄▀${C_RESET}"
-	printf '  %s\n\n' "${C_DIM}1NAS-TOOLS · 独立 Docker 应用安装器（无需部署面板，支持 Linux / macOS）${C_RESET}"
+	printf '  %s%s%s%s\n' "${C_CYAN}▄█  █▄  █  ▄▀▄  ▄▀▀${C_RESET}" "${C_DIM}     ${C_RESET}" "${C_MID} ▀█▀  ▄▀▄${C_RESET}" "${C_BLUE}  ▄▀▄  █    ▄▀▀${C_RESET}"
+	printf '  %s%s%s%s\n' "${C_CYAN} █  █ ▀▄█  █▀█  ▀▀▄${C_RESET}" "${C_DIM}  ━━ ${C_RESET}" "${C_MID}  █   █ █${C_RESET}" "${C_BLUE}  █ █  █    ▀▀▄${C_RESET}"
+	printf '  %s%s%s%s\n' "${C_CYAN}▄█▄ █   █  █ █  ▄▄▀${C_RESET}" "${C_DIM}     ${C_RESET}" "${C_MID}  █   ▀▄▀${C_RESET}" "${C_BLUE}  ▀▄▀  █▄▄  ▄▄▀${C_RESET}"
+	printf '  %s\n\n' "${C_DIM}1NAS-TOOLS  ·  独立 Docker 应用安装器（无需部署面板，支持 Linux / macOS）${C_RESET}"
 }
 
 init_colors 2
 
 info() {
-	printf '%s %s\n' "${C_CYAN}1NAS-TOOLS ▸${C_RESET}" "$*" >&2
+	printf '  %s %s\n' "${C_CYAN}1NAS-TOOLS ▸${C_RESET}" "$*" >&2
 }
 
 warn() {
-	printf '%s %s\n' "${C_YELLOW}⚠ 1NAS-TOOLS:${C_RESET}" "$*" >&2
+	printf '  %s %s\n' "${C_YELLOW}⚠ 1NAS-TOOLS:${C_RESET}" "$*" >&2
 }
 
 die() {
-	printf '%s %s\n' "${C_RED}✗ 1NAS-TOOLS 错误：${C_RESET}" "$*" >&2
+	printf '  %s %s\n' "${C_RED}✗ 1NAS-TOOLS 错误：${C_RESET}" "$*" >&2
 	exit 1
 }
 
