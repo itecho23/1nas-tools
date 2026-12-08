@@ -42,6 +42,8 @@ type Options struct {
 	DockerHost            string
 	// PortSnapshot overrides host port probing (used by unit tests).
 	PortSnapshot *ports.Snapshot
+	// OnStep receives lifecycle notifications for each Apply stage when non-nil.
+	OnStep func(step, total int, title string, done bool, err error)
 }
 
 // PortAdjustment records a preferred port that was shifted to avoid a host conflict.
@@ -343,21 +345,49 @@ func Apply(ctx context.Context, exec compose.Executor, res *Result, opts Options
 			pgid = 1000
 		}
 	}
+	totalSteps := 2
+	if opts.Pull {
+		totalSteps = 3
+	}
+	notify := func(step int, title string, done bool, err error) {
+		if opts.OnStep != nil {
+			opts.OnStep(step, totalSteps, title, done, err)
+		}
+	}
+
+	step := 1
+	notify(step, "写入配置并校验 compose.yaml", false, nil)
 	if err := WriteProject(res, opts.Overwrite, puid, pgid); err != nil {
+		notify(step, "写入配置并校验 compose.yaml", true, err)
 		return err
 	}
 	project := compose.Project{Name: res.ProjectName, Dir: res.Dir}
 	if _, err := exec.Config(ctx, project); err != nil {
-		return fmt.Errorf("校验 compose.yaml 失败: %w", err)
+		wrapped := fmt.Errorf("校验 compose.yaml 失败: %w", err)
+		notify(step, "写入配置并校验 compose.yaml", true, wrapped)
+		return wrapped
 	}
+	notify(step, "写入配置并校验 compose.yaml", true, nil)
+
 	if opts.Pull {
+		step++
+		notify(step, "拉取容器镜像", false, nil)
 		if err := exec.Pull(ctx, project); err != nil {
-			return fmt.Errorf("拉取镜像失败: %w", err)
+			wrapped := fmt.Errorf("拉取镜像失败: %w", err)
+			notify(step, "拉取容器镜像", true, wrapped)
+			return wrapped
 		}
+		notify(step, "拉取容器镜像", true, nil)
 	}
+
+	step++
+	notify(step, "启动并等待容器就绪", false, nil)
 	if err := exec.Up(ctx, project); err != nil {
-		return fmt.Errorf("启动容器失败: %w", err)
+		wrapped := fmt.Errorf("启动容器失败: %w", err)
+		notify(step, "启动并等待容器就绪", true, wrapped)
+		return wrapped
 	}
+	notify(step, "启动并等待容器就绪", true, nil)
 	return nil
 }
 

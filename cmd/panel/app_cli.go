@@ -85,23 +85,15 @@ func defaultStandaloneExecutor(useMirrors bool, secrets []string, stderr io.Writ
 			extraEnv = map[string]string{"DOCKER_HOST": resolved}
 		}
 	}
-	t := newCLITheme(stderr)
+	var sink deployLogSink
+	if s, ok := stderr.(deployLogSink); ok {
+		sink = s
+	} else {
+		sink = newDeployProgress(stderr)
+	}
 	shellExec, err := compose.NewShellExecutor(compose.ShellOptions{
 		ExtraEnv: extraEnv,
-		Logf: func(level, line string) {
-			if level == "debug" {
-				return
-			}
-			prefix := t.dim("  │ ")
-			switch strings.ToLower(level) {
-			case "warn", "warning":
-				fmt.Fprintf(stderr, "%s%s %s\n", prefix, t.yellow("["+level+"]"), line)
-			case "error":
-				fmt.Fprintf(stderr, "%s%s %s\n", prefix, t.red("["+level+"]"), line)
-			default:
-				fmt.Fprintf(stderr, "%s%s %s\n", prefix, t.dim("["+level+"]"), t.dim(line))
-			}
-		},
+		Logf:     sink.Log,
 	})
 	if err != nil {
 		return nil, err
@@ -797,7 +789,8 @@ func executeStandaloneDeploy(ctx context.Context, res *standalone.Result, opts s
 	for _, v := range res.GeneratedSecrets {
 		secretValues = append(secretValues, v)
 	}
-	exec, err := newStandaloneExecutor(!cfg.noMirror, secretValues, stderr)
+	progress := newDeployProgress(stderr)
+	exec, err := newStandaloneExecutor(!cfg.noMirror, secretValues, progress)
 	if err != nil {
 		fmt.Fprintf(stderr, "app up: 初始化 Docker Compose 失败：%v\n", err)
 		return 1
@@ -807,14 +800,15 @@ func executeStandaloneDeploy(ctx context.Context, res *standalone.Result, opts s
 	if showBanner {
 		printBrandBanner(stderr, "无面板独立 Docker 应用部署器")
 	}
-	fmt.Fprintf(stderr, "\n%s正在部署 %s %s 到 %s ...\n",
+	fmt.Fprintf(stderr, "\n%s开始部署 %s %s %s\n",
 		errTheme.stepPrefix(),
 		errTheme.bold(res.App.Name),
 		errTheme.cyan("("+res.App.ID+")"),
-		res.Dir,
+		errTheme.dim("→ "+res.Dir),
 	)
+	opts.OnStep = progress.OnStep
 	if err := standalone.Apply(ctx, exec, res, opts); err != nil {
-		fmt.Fprintf(stderr, "%s app up: %v\n", errTheme.boldRed("✗"), err)
+		fmt.Fprintf(stderr, "\n%s app up: %v\n", errTheme.boldRed("✗"), err)
 		return 1
 	}
 

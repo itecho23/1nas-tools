@@ -126,6 +126,25 @@ if [ -n "$TEST_OS" ] && [ -n "$TEST_ARCH" ] && [ -n "$SIGN_SSL" ]; then
 		sh "$APP_SH" --no-reuse --cli-mirror "file://$MIRROR" list)
 	[ "$got" = "app list" ] || fail "verified download execution failed (openssl): '$got'"
 
+	# 3a-2) 旧版缓存（v0.1.14 < MIN_CLI_VERSION）必须被自动淘汰并刷新缓存
+	STALE_CACHE_HOME="$WORK/stale-cache"
+	mkdir -p "$STALE_CACHE_HOME/1nas-tools/bin/latest"
+	cat >"$STALE_CACHE_HOME/1nas-tools/bin/latest/1nas-tools" <<'EOF'
+#!/bin/sh
+if [ "$1" = "version" ]; then
+	echo "0.1.14"
+	exit 0
+fi
+if [ "$1" = "app" ] && [ "$2" = "help" ]; then
+	exit 0
+fi
+echo "STALE-OLD-BIN"
+EOF
+	chmod +x "$STALE_CACHE_HOME/1nas-tools/bin/latest/1nas-tools"
+	refreshed=$(XDG_CACHE_HOME="$STALE_CACHE_HOME" PATH="/usr/bin:/bin" APP_TEST_PUB_PEM="$WORK/pub.pem" APP_TEST_KEY_ID=test-key \
+		sh "$APP_SH" --cache --cli-mirror "file://$MIRROR" list)
+	[ "$refreshed" = "app list" ] || fail "stale cached binary should have been refreshed, got: '$refreshed'"
+
 	# 3b) 强制纯 Python 3 RFC 8032 验签回退路径（模拟无 Homebrew OpenSSL 3 的 macOS）
 	if command -v python3 >/dev/null 2>&1; then
 		got_py=$(APP_TEST_FORCE_PY_VERIFY=1 APP_TEST_PUB_PEM="$WORK/pub.pem" APP_TEST_KEY_ID=test-key \

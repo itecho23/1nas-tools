@@ -48,7 +48,8 @@ func WithMirrorFallback(exec Executor, runner DockerRunner, mirrors MirrorSource
 // Pull pulls every image, falling back to mirrors for Docker Hub images.
 func (m *MirrorExecutor) Pull(ctx context.Context, project Project) error {
 	var directErr error
-	if m.mirrors.DirectReachable(ctx) {
+	directReachable := m.mirrors.DirectReachable(ctx)
+	if directReachable {
 		directErr = m.Executor.Pull(ctx, project)
 		if directErr == nil {
 			return nil
@@ -57,8 +58,6 @@ func (m *MirrorExecutor) Pull(ctx context.Context, project Project) error {
 			return directErr
 		}
 		m.runner.Log("warn", "从 Docker Hub 拉取失败，改用镜像加速重试")
-	} else {
-		m.runner.Log("info", "Docker Hub 不可达，使用镜像加速拉取")
 	}
 
 	images, err := m.runner.Images(ctx, project)
@@ -67,6 +66,14 @@ func (m *MirrorExecutor) Pull(ctx context.Context, project Project) error {
 			return directErr
 		}
 		return err
+	}
+	if !directReachable {
+		for _, image := range images {
+			if _, isHub := ParseHubRef(image); isHub {
+				m.runner.Log("info", "Docker Hub 不可达，使用镜像加速拉取")
+				break
+			}
+		}
 	}
 	for _, image := range images {
 		if err := m.pullImage(ctx, image); err != nil {
@@ -198,7 +205,7 @@ func IsNetworkPullError(err error) bool {
 
 // Images lists the images of the project.
 func (e *ShellExecutor) Images(ctx context.Context, project Project) ([]string, error) {
-	output, err := e.run(ctx, project, "config", "--images")
+	output, err := e.runQuiet(ctx, project, "config", "--images")
 	if err != nil {
 		return nil, err
 	}
@@ -223,7 +230,8 @@ func (e *ShellExecutor) Docker(ctx context.Context, args ...string) (string, err
 			bin = e.bin[0]
 		}
 	}
-	return e.runCommand(ctx, "", append([]string{bin}, args...), args[0], false)
+	quiet := len(args) > 0 && (args[0] == "tag" || args[0] == "rmi")
+	return e.runCommand(ctx, "", append([]string{bin}, args...), args[0], quiet)
 }
 
 // Log writes a progress line.

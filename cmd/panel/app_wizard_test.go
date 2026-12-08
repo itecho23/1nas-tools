@@ -343,3 +343,46 @@ func TestAppCLIBrandBannerAndColorControls(t *testing.T) {
 		t.Fatalf("NO_COLOR=1 must strip all ANSI escapes:\n%q", out.String())
 	}
 }
+
+func TestDeployProgressCollapsesLayerSpamAndFormatsSteps(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	var buf bytes.Buffer
+	p := newDeployProgress(&buf)
+
+	p.OnStep(1, 3, "写入配置并校验 compose.yaml", false, nil)
+	p.OnStep(1, 3, "写入配置并校验 compose.yaml", true, nil)
+
+	p.OnStep(2, 3, "拉取容器镜像", false, nil)
+	p.Log("info", "")
+	p.Log("info", "1.50.1: Pulling from itskovacs/trip")
+	p.Log("info", "6b37362b3da7: Pulling fs layer")
+	p.Log("info", "1feb24b696af: Pulling fs layer")
+	p.Log("info", "6b37362b3da7: Downloading [===> ]")
+	p.Log("info", "6b37362b3da7: Pull complete")
+	p.Log("info", "1feb24b696af: Already exists")
+	p.Log("info", "Digest: sha256:abcdef")
+	p.Log("info", "Untagged: mirror/trip:1.50.1")
+	p.Log("info", "Status: Downloaded newer image for ghcr.io/itskovacs/trip:1.50.1")
+	p.OnStep(2, 3, "拉取容器镜像", true, nil)
+
+	p.OnStep(3, 3, "启动并等待容器就绪", false, nil)
+	p.OnStep(3, 3, "启动并等待容器就绪", true, nil)
+
+	out := buf.String()
+	for _, forbidden := range []string{"[info]", "6b37362b3da7", "Pulling fs layer", "Untagged:", "Digest: sha256"} {
+		if strings.Contains(out, forbidden) {
+			t.Fatalf("output should not contain raw spam %q:\n%s", forbidden, out)
+		}
+	}
+	for _, want := range []string{
+		"[1/3] 写入配置并校验 compose.yaml",
+		"[2/3] 拉取容器镜像",
+		"镜像层就绪 (2/2 层)",
+		"已下载镜像 ghcr.io/itskovacs/trip:1.50.1",
+		"[3/3] 启动并等待容器就绪",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("expected %q in deploy progress:\n%s", want, out)
+		}
+	}
+}

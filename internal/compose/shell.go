@@ -90,7 +90,7 @@ func (e *ShellExecutor) AddSecrets(values ...string) { e.redactor.Add(values...)
 
 // Config renders and validates the compose project.
 func (e *ShellExecutor) Config(ctx context.Context, project Project) (string, error) {
-	return e.run(ctx, project, "config")
+	return e.runQuiet(ctx, project, "config")
 }
 
 // Pull pulls all service images.
@@ -113,7 +113,7 @@ func (e *ShellExecutor) Down(ctx context.Context, project Project) error {
 
 // PS lists the project containers.
 func (e *ShellExecutor) PS(ctx context.Context, project Project) ([]ServiceStatus, error) {
-	output, err := e.run(ctx, project, "ps", "--all", "--format", "json")
+	output, err := e.runQuiet(ctx, project, "ps", "--all", "--format", "json")
 	if err != nil {
 		return nil, err
 	}
@@ -199,6 +199,14 @@ func parsePSOutput(output string) ([]ServiceStatus, error) {
 }
 
 func (e *ShellExecutor) run(ctx context.Context, project Project, args ...string) (string, error) {
+	return e.runWithMode(ctx, project, false, args...)
+}
+
+func (e *ShellExecutor) runQuiet(ctx context.Context, project Project, args ...string) (string, error) {
+	return e.runWithMode(ctx, project, true, args...)
+}
+
+func (e *ShellExecutor) runWithMode(ctx context.Context, project Project, quiet bool, args ...string) (string, error) {
 	if strings.TrimSpace(project.Dir) == "" {
 		return "", &Error{Op: args[0], Message: "compose 目录为空"}
 	}
@@ -208,7 +216,7 @@ func (e *ShellExecutor) run(ctx context.Context, project Project, args ...string
 	}
 	commandArgs = append(commandArgs, args...)
 	e.logMessage("debug", fmt.Sprintf("compose %s (%s)", strings.Join(args, " "), project.Name))
-	return e.runCommand(ctx, project.Dir, append(append([]string(nil), e.bin...), commandArgs...), args[0], false)
+	return e.runCommand(ctx, project.Dir, append(append([]string(nil), e.bin...), commandArgs...), args[0], quiet)
 }
 
 // runCommand runs argv in dir, streaming redacted output to the task log, and

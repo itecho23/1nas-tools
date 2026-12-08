@@ -32,6 +32,8 @@ INSTALLER_KEY_1_RAW='s3Vjb2UrrUJg8DuGG7M990lCPpT+WKf63rxwCkkOxyY='
 
 BASE_URL_DEFAULT='https://github.com/itecho23/1nas-tools/releases'
 GITHUB_PROXY_FALLBACKS_DEFAULT='https://ghfast.top/ https://hk.gh-proxy.com/ https://cdn.gh-proxy.com/ https://gh-proxy.org/ https://gh-proxy.com/'
+# 本脚本所需的最低 1nas-tools CLI 版本（低于该版本的本地缓存将自动刷新，避免一直复用旧版无美化/无引导的二进制）。
+MIN_CLI_VERSION='0.1.16'
 
 TMP=
 OS=
@@ -214,6 +216,50 @@ binary_supports_app() {
 	[ -n "$_candidate" ] && [ -x "$_candidate" ] && "$_candidate" app help >/dev/null 2>&1
 }
 
+semver_ge() {
+	_v1=${1#v}
+	_v2=${2#v}
+	_v1=${_v1%%[-+]*}
+	_v2=${_v2%%[-+]*}
+	_old_ifs=$IFS
+	IFS=.
+	# shellcheck disable=SC2086
+	set -- $_v1
+	_a1=${1:-0}
+	_a2=${2:-0}
+	_a3=${3:-0}
+	# shellcheck disable=SC2086
+	set -- $_v2
+	_b1=${1:-0}
+	_b2=${2:-0}
+	_b3=${3:-0}
+	IFS=$_old_ifs
+	case "$_a1$_a2$_a3$_b1$_b2$_b3" in
+	*[!0-9]*) return 1 ;;
+	esac
+	if [ "$_a1" -ne "$_b1" ]; then
+		[ "$_a1" -gt "$_b1" ]
+		return $?
+	fi
+	if [ "$_a2" -ne "$_b2" ]; then
+		[ "$_a2" -gt "$_b2" ]
+		return $?
+	fi
+	[ "$_a3" -ge "$_b3" ]
+}
+
+binary_meets_cli_version() {
+	_candidate=$1
+	_ver=$("$_candidate" version 2>/dev/null | head -n 1 || true)
+	case $_ver in
+	*-dev)
+		"$_candidate" app help 2>/dev/null | grep -q -- '--non-interactive'
+		return $?
+		;;
+	esac
+	[ -n "$_ver" ] && semver_ge "$_ver" "$MIN_CLI_VERSION"
+}
+
 find_reusable_binary() {
 	if [ -n "${APP_CLI_BIN:-}" ]; then
 		if binary_supports_app "$APP_CLI_BIN"; then
@@ -226,18 +272,27 @@ find_reusable_binary() {
 		return 1
 	fi
 	_from_path=$(command -v 1nas-tools 2>/dev/null || true)
+	_stale_ver=
 	for _cand in \
+		"${XDG_CACHE_HOME:-${HOME:-/tmp}/.cache}/1nas-tools/bin/latest/1nas-tools" \
 		"$_from_path" \
 		"/opt/1nas-tools/bin/1nas-tools" \
 		"/opt/homebrew/bin/1nas-tools" \
-		"/usr/local/bin/1nas-tools" \
-		"${XDG_CACHE_HOME:-${HOME:-/tmp}/.cache}/1nas-tools/bin/latest/1nas-tools"
+		"/usr/local/bin/1nas-tools"
 	do
 		if [ -n "$_cand" ] && binary_supports_app "$_cand"; then
-			BIN_PATH=$_cand
-			return 0
+			if binary_meets_cli_version "$_cand"; then
+				BIN_PATH=$_cand
+				return 0
+			fi
+			if [ -z "$_stale_ver" ]; then
+				_stale_ver=$("$_cand" version 2>/dev/null | head -n 1 || true)
+			fi
 		fi
 	done
+	if [ -n "$_stale_ver" ]; then
+		info "检测到本机旧版组件（v${_stale_ver#v} < v${MIN_CLI_VERSION}），自动拉取新版 CLI..."
+	fi
 	return 1
 }
 
