@@ -15,22 +15,24 @@ import (
 // CLICOLOR_FORCE or disabled via NO_COLOR / TERM=dumb).
 type cliTheme struct {
 	color bool
+	tty   bool
 }
 
 func newCLITheme(w io.Writer) cliTheme {
+	tty := isInteractiveWriter(w)
 	if os.Getenv("NO_COLOR") != "" {
-		return cliTheme{color: false}
+		return cliTheme{color: false, tty: tty}
 	}
 	if fc := strings.TrimSpace(os.Getenv("FORCE_COLOR")); fc != "" && fc != "0" {
-		return cliTheme{color: true}
+		return cliTheme{color: true, tty: tty}
 	}
 	if cf := strings.TrimSpace(os.Getenv("CLICOLOR_FORCE")); cf != "" && cf != "0" {
-		return cliTheme{color: true}
+		return cliTheme{color: true, tty: tty}
 	}
 	if strings.EqualFold(os.Getenv("TERM"), "dumb") {
-		return cliTheme{color: false}
+		return cliTheme{color: false, tty: false}
 	}
-	return cliTheme{color: isInteractiveWriter(w)}
+	return cliTheme{color: tty, tty: tty}
 }
 
 func isInteractiveWriter(w io.Writer) bool {
@@ -48,6 +50,19 @@ func isInteractiveWriter(w io.Writer) bool {
 	return true
 }
 
+func (t cliTheme) canClearScreen() bool {
+	return t.tty && !strings.EqualFold(os.Getenv("TERM"), "dumb") && os.Getenv("NAS_TOOLS_NO_CLEAR") == ""
+}
+
+// clearScreen resets the terminal viewport so each wizard step or deploy screen
+// renders cleanly from the top with the 1NAS-TOOLS logo anchored above.
+func (t cliTheme) clearScreen(w io.Writer) {
+	if !t.canClearScreen() {
+		return
+	}
+	fmt.Fprint(w, "\x1b[2J\x1b[H")
+}
+
 func (t cliTheme) wrap(code, text string) string {
 	if !t.color || text == "" {
 		return text
@@ -59,7 +74,6 @@ func (t cliTheme) bold(s string) string      { return t.wrap("1", s) }
 func (t cliTheme) dim(s string) string       { return t.wrap("2", s) }
 func (t cliTheme) cyan(s string) string      { return t.wrap("36", s) }
 func (t cliTheme) boldCyan(s string) string  { return t.wrap("1;36", s) }
-func (t cliTheme) blue(s string) string      { return t.wrap("34", s) }
 func (t cliTheme) boldBlue(s string) string  { return t.wrap("1;34", s) }
 func (t cliTheme) green(s string) string     { return t.wrap("32", s) }
 func (t cliTheme) boldGreen(s string) string { return t.wrap("1;32", s) }
@@ -102,6 +116,24 @@ func printBrandBanner(w io.Writer, subtitle string) {
 		meta += " · " + strings.TrimSpace(subtitle)
 	}
 	fmt.Fprintf(w, "  %s\n", t.dim(meta))
+}
+
+// printWizardStepBar renders a crisp step progression strip below the logo.
+// activeStep is 1-based; completed steps show ✓, active shows ●, upcoming show ○.
+func (t cliTheme) printWizardStepBar(w io.Writer, steps []string, activeStep int) {
+	parts := make([]string, 0, len(steps))
+	for i, name := range steps {
+		idx := i + 1
+		switch {
+		case idx < activeStep:
+			parts = append(parts, t.green(fmt.Sprintf("✓ %d.%s", idx, name)))
+		case idx == activeStep:
+			parts = append(parts, t.boldCyan(fmt.Sprintf("● %d.%s", idx, name)))
+		default:
+			parts = append(parts, t.dim(fmt.Sprintf("○ %d.%s", idx, name)))
+		}
+	}
+	fmt.Fprintf(w, "\n  %s\n", strings.Join(parts, t.dim("  ›  ")))
 }
 
 const cardRuleWidth = 62
@@ -233,6 +265,7 @@ func padRightDisplay(s string, targetWidth int) string {
 var (
 	dockerLayerColonPattern = regexp.MustCompile(`^([0-9a-f]{6,12}):\s*(.+)$`)
 	dockerLayerSpacePattern = regexp.MustCompile(`^([0-9a-f]{6,12})\s+(Pulling fs layer|Waiting|Downloading|Verifying Checksum|Download complete|Extracting|Pull complete|Already exists)\b(.*)$`)
+	mirrorViaPattern        = regexp.MustCompile(`^(?:通过|已通过)\s+([^\s]+)\s+拉取`)
 	spinnerFrames           = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 )
 
@@ -240,25 +273,31 @@ type deployLogSink interface {
 	Log(level, line string)
 }
 
-// cliDeployProgress renders structured multi-step deployment progress and
-// collapses noisy Docker pull layer spam into a single sleek status line.
+// cliDeployProgress renders a compact, distraction-free stepped deployment
+// progress view. In a TTY, each step updates a single live line in place and
+// collapses cleanly to `✓ [i/N] <title>` on completion; warnings/errors always
+// remain visible.
 type cliDeployProgress struct {
 	mu           sync.Mutex
 	w            io.Writer
 	t            cliTheme
 	tty          bool
-	inlineStep   bool
-	inlineStatus bool
-	stepHadLogs  bool
+	curStep      int
+	curTotal     int
+	curTitle     string
+	curDetail    string
+	mirrorHost   string
+	inlineActive bool
 	spinIdx      int
 	layers       map[string]string
 }
 
 func newDeployProgress(w io.Writer) *cliDeployProgress {
+	t := newCLITheme(w)
 	return &cliDeployProgress{
 		w:      w,
-		t:      newCLITheme(w),
-		tty:    isInteractiveWriter(w),
+		t:      t,
+		tty:    t.tty,
 		layers: map[string]string{},
 	}
 }
@@ -266,7 +305,7 @@ func newDeployProgress(w io.Writer) *cliDeployProgress {
 func (p *cliDeployProgress) Write(b []byte) (int, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.clearInlineLocked()
+	p.breakInlineLocked()
 	return p.w.Write(b)
 }
 
@@ -275,49 +314,45 @@ func (p *cliDeployProgress) OnStep(step, total int, title string, done bool, err
 	defer p.mu.Unlock()
 
 	if !done {
-		p.clearInlineLocked()
+		p.breakInlineLocked()
+		p.curStep = step
+		p.curTotal = total
+		p.curTitle = title
+		p.curDetail = ""
+		p.mirrorHost = ""
 		p.layers = map[string]string{}
-		p.stepHadLogs = false
-		label := fmt.Sprintf("  %s %s ...", p.t.dim(fmt.Sprintf("[%d/%d]", step, total)), title)
 		if p.tty {
-			fmt.Fprint(p.w, label)
-			p.inlineStep = true
+			p.renderActiveStepLocked()
 		} else {
-			fmt.Fprintln(p.w, label)
+			fmt.Fprintf(p.w, "  %s %s ...\n", p.t.dim(fmt.Sprintf("[%d/%d]", step, total)), title)
 		}
 		return
 	}
 
-	// Step finished: finalize any aggregated layer status cleanly.
-	if len(p.layers) > 0 {
-		totalLayers := len(p.layers)
-		doneLayers := p.countLayersLocked("done")
-		p.clearInlineLocked()
-		if err == nil {
-			fmt.Fprintf(p.w, "        %s %s\n", p.t.dim("│"), p.t.green(fmt.Sprintf("✓ 镜像层就绪 (%d/%d 层)", doneLayers, totalLayers)))
-			p.stepHadLogs = true
-		}
-		p.layers = map[string]string{}
+	stepTag := p.t.dim(fmt.Sprintf("[%d/%d]", step, total))
+	note := ""
+	if err == nil && p.mirrorHost != "" {
+		note = " " + p.t.dim("(镜像加速: "+p.mirrorHost+")")
 	}
 
 	if err != nil {
-		if p.inlineStep && p.tty {
-			fmt.Fprintf(p.w, "\r\x1b[2K  %s %s %s\n", p.t.boldRed("✗"), p.t.dim(fmt.Sprintf("[%d/%d]", step, total)), p.t.red(title))
-			p.inlineStep = false
+		if p.tty && p.inlineActive {
+			fmt.Fprintf(p.w, "\r\x1b[2K  %s %s %s\n", p.t.boldRed("✗"), stepTag, p.t.red(title))
+			p.inlineActive = false
 		} else {
-			p.clearInlineLocked()
-			fmt.Fprintf(p.w, "  %s %s %s\n", p.t.boldRed("✗"), p.t.dim(fmt.Sprintf("[%d/%d]", step, total)), p.t.red(title))
+			fmt.Fprintf(p.w, "  %s %s %s\n", p.t.boldRed("✗"), stepTag, p.t.red(title))
 		}
 		return
 	}
 
-	if p.inlineStep && !p.stepHadLogs && p.tty {
-		fmt.Fprintf(p.w, "\r\x1b[2K  %s %s %s\n", p.t.boldGreen("✓"), p.t.dim(fmt.Sprintf("[%d/%d]", step, total)), title)
-		p.inlineStep = false
+	if p.tty && p.inlineActive {
+		fmt.Fprintf(p.w, "\r\x1b[2K  %s %s %s%s\n", p.t.boldGreen("✓"), stepTag, title, note)
+		p.inlineActive = false
 	} else {
-		p.clearInlineLocked()
-		fmt.Fprintf(p.w, "  %s %s %s\n", p.t.boldGreen("✓"), p.t.dim(fmt.Sprintf("[%d/%d]", step, total)), title)
+		fmt.Fprintf(p.w, "  %s %s %s%s\n", p.t.boldGreen("✓"), stepTag, title, note)
 	}
+	p.layers = map[string]string{}
+	p.curDetail = ""
 }
 
 func (p *cliDeployProgress) Log(level, raw string) {
@@ -338,91 +373,103 @@ func (p *cliDeployProgress) Log(level, raw string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	// Aggregate Docker pull layer lines instead of flooding the terminal.
-	if id, state, ok := parseDockerLayerLine(line); ok {
-		p.ensureStepNewlineLocked()
-		p.layers[id] = state
-		p.stepHadLogs = true
-		if p.tty {
-			p.renderLayerInlineLocked()
+	// Record mirror host cleanly without printing 5 separate mirror lines.
+	if m := mirrorViaPattern.FindStringSubmatch(line); len(m) == 2 {
+		p.mirrorHost = m[1]
+		p.curDetail = "通过 " + m[1]
+		if p.tty && p.curStep > 0 {
+			p.renderActiveStepLocked()
+		}
+		return
+	}
+	if strings.HasPrefix(line, "Docker Hub 不可达") {
+		p.curDetail = "切换国内镜像加速"
+		if p.tty && p.curStep > 0 {
+			p.renderActiveStepLocked()
 		}
 		return
 	}
 
-	p.ensureStepNewlineLocked()
-	p.clearInlineLocked()
-	p.stepHadLogs = true
+	// Aggregate Docker pull layer lines into the active step's single live line.
+	if id, state, ok := parseDockerLayerLine(line); ok {
+		p.layers[id] = state
+		p.curDetail = p.formatLayerDetailLocked()
+		if p.tty && p.curStep > 0 {
+			p.renderActiveStepLocked()
+		}
+		return
+	}
 
-	rail := "        " + p.t.dim("│") + " "
+	// Warnings & errors are always surfaced cleanly.
 	switch strings.ToLower(level) {
 	case "warn", "warning":
-		fmt.Fprintf(p.w, "%s%s %s\n", rail, p.t.yellow("⚠"), line)
+		p.breakInlineLocked()
+		fmt.Fprintf(p.w, "        %s %s\n", p.t.yellow("⚠"), line)
+		if p.tty && p.curStep > 0 {
+			p.renderActiveStepLocked()
+		}
 		return
 	case "error":
-		fmt.Fprintf(p.w, "%s%s %s\n", rail, p.t.boldRed("✗"), p.t.red(line))
+		p.breakInlineLocked()
+		fmt.Fprintf(p.w, "        %s %s\n", p.t.boldRed("✗"), p.t.red(line))
 		return
 	}
 
-	if rest, ok := strings.CutPrefix(line, "Status: Downloaded newer image for "); ok {
-		fmt.Fprintf(p.w, "%s%s %s\n", rail, p.t.green("✓"), "已下载镜像 "+p.t.cyan(rest))
+	// Update live step detail with concise status (compose up / docker pull).
+	detail := summarizeDeployLogLine(line)
+	if detail == "" {
 		return
 	}
-	if rest, ok := strings.CutPrefix(line, "Status: Image is up to date for "); ok {
-		fmt.Fprintf(p.w, "%s%s %s\n", rail, p.t.green("✓"), "本地镜像已是最新 "+p.t.cyan(rest))
-		return
-	}
-	if strings.Contains(line, ": Pulling from ") {
-		fmt.Fprintf(p.w, "%s%s %s\n", rail, p.t.cyan("•"), p.t.dim("拉取 "+line))
-		return
-	}
-	fmt.Fprintf(p.w, "%s%s %s\n", rail, p.t.dim("•"), p.t.dim(line))
-}
-
-func (p *cliDeployProgress) ensureStepNewlineLocked() {
-	if p.inlineStep {
-		fmt.Fprintln(p.w)
-		p.inlineStep = false
+	p.curDetail = detail
+	if p.tty && p.curStep > 0 {
+		p.renderActiveStepLocked()
 	}
 }
 
-func (p *cliDeployProgress) clearInlineLocked() {
-	if p.inlineStatus && p.tty {
-		fmt.Fprint(p.w, "\r\x1b[2K")
-		p.inlineStatus = false
-	}
-}
-
-func (p *cliDeployProgress) renderLayerInlineLocked() {
+func (p *cliDeployProgress) renderActiveStepLocked() {
 	frame := spinnerFrames[p.spinIdx%len(spinnerFrames)]
 	p.spinIdx++
+	detail := ""
+	if p.curDetail != "" {
+		detail = " " + p.t.dim("· "+p.curDetail)
+	}
+	fmt.Fprintf(p.w, "\r\x1b[2K  %s %s %s%s",
+		p.t.boldCyan(frame),
+		p.t.dim(fmt.Sprintf("[%d/%d]", p.curStep, p.curTotal)),
+		p.curTitle,
+		detail,
+	)
+	p.inlineActive = true
+}
+
+func (p *cliDeployProgress) breakInlineLocked() {
+	if p.tty && p.inlineActive {
+		fmt.Fprint(p.w, "\r\x1b[2K")
+		p.inlineActive = false
+	}
+}
+
+func (p *cliDeployProgress) formatLayerDetailLocked() string {
 	total := len(p.layers)
 	done := p.countLayersLocked("done")
 	extracting := p.countLayersLocked("extracting")
 	downloading := p.countLayersLocked("downloading")
-	waiting := total - done - extracting - downloading
 
-	var details []string
+	prefix := ""
+	if p.mirrorHost != "" {
+		prefix = p.mirrorHost + " · "
+	}
+	var active []string
 	if downloading > 0 {
-		details = append(details, fmt.Sprintf("下载中 %d", downloading))
+		active = append(active, fmt.Sprintf("下载 %d", downloading))
 	}
 	if extracting > 0 {
-		details = append(details, fmt.Sprintf("解压中 %d", extracting))
+		active = append(active, fmt.Sprintf("解压 %d", extracting))
 	}
-	if waiting > 0 {
-		details = append(details, fmt.Sprintf("等待 %d", waiting))
+	if len(active) > 0 {
+		return fmt.Sprintf("%s%d/%d 层 (%s)", prefix, done, total, strings.Join(active, "/"))
 	}
-	suffix := ""
-	if len(details) > 0 {
-		suffix = " " + p.t.dim("（"+strings.Join(details, " · ")+"）")
-	}
-	fmt.Fprintf(p.w, "\r\x1b[2K        %s %s 拉取镜像层: %s/%d 已完成%s",
-		p.t.dim("│"),
-		p.t.boldCyan(frame),
-		p.t.boldGreen(fmt.Sprintf("%d", done)),
-		total,
-		suffix,
-	)
-	p.inlineStatus = true
+	return fmt.Sprintf("%s%d/%d 层", prefix, done, total)
 }
 
 func (p *cliDeployProgress) countLayersLocked(state string) int {
@@ -433,6 +480,23 @@ func (p *cliDeployProgress) countLayersLocked(state string) int {
 		}
 	}
 	return n
+}
+
+func summarizeDeployLogLine(line string) string {
+	if rest, ok := strings.CutPrefix(line, "Status: Downloaded newer image for "); ok {
+		return "已下载 " + rest
+	}
+	if rest, ok := strings.CutPrefix(line, "Status: Image is up to date for "); ok {
+		return "已是最新 " + rest
+	}
+	if strings.Contains(line, ": Pulling from ") {
+		return "拉取镜像层..."
+	}
+	// Compose lifecycle lines: Network/Container Creating/Created/Starting/Started/Waiting/Healthy
+	if strings.HasPrefix(line, "Container ") || strings.HasPrefix(line, "Network ") || strings.HasPrefix(line, "Volume ") {
+		return line
+	}
+	return ""
 }
 
 func parseDockerLayerLine(line string) (id string, state string, ok bool) {

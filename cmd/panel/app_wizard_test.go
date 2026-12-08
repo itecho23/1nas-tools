@@ -35,22 +35,31 @@ func setupWizardTestSeams(t *testing.T, input string, snapshot *ports.Snapshot) 
 
 func TestAppWizardOverviewUsesPassedFlagsAndAutoPreconfig(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "my-jellyfin")
-	// Bare Enter accepts pre-filled flags + warning prompt and deploys.
-	fake := setupWizardTestSeams(t, "\n", &ports.Snapshot{})
+	// Jellyfin interview flow with all defaults accepted by Enter:
+	// Step 1: dir -> Enter
+	// Step 2: storage root -> Enter; cache -> Enter; config -> Enter; media -> Enter
+	// Step 3: port web -> Enter; custom env [y/N] -> Enter
+	// Step 4: final preview -> Enter (confirms warning & deploys)
+	input := strings.Repeat("\n", 8)
+	fake := setupWizardTestSeams(t, input, &ports.Snapshot{})
 
 	var out, errOut bytes.Buffer
 	code := runCLI([]string{"app", "up", "jellyfin", "--dir", dir, "--port", "web=18096"}, &out, &errOut)
 	if code != 0 {
 		t.Fatalf("expected exit 0, got %d\nstdout:\n%s\nstderr:\n%s", code, out.String(), errOut.String())
 	}
-	if !strings.Contains(errOut.String(), "部署配置总览") {
-		t.Fatalf("expected overview menu in stderr:\n%s", errOut.String())
-	}
-	if !strings.Contains(errOut.String(), "[已指定]") {
-		t.Fatalf("expected passed flags marked as specified:\n%s", errOut.String())
-	}
-	if !strings.Contains(errOut.String(), "1NAS-TOOLS") || !strings.Contains(errOut.String(), "▄█  █▄  █") {
-		t.Fatalf("expected 1NAS-TOOLS logo banner in wizard output:\n%s", errOut.String())
+	for _, want := range []string{
+		"1NAS-TOOLS",
+		"▄█  █▄  █",
+		"步骤 1/4 · 目录设置",
+		"步骤 2/4 · 挂载目录",
+		"步骤 3/4 · 端口与环境",
+		"步骤 4/4 · 部署配置总览",
+		"[已指定]",
+	} {
+		if !strings.Contains(errOut.String(), want) {
+			t.Fatalf("expected %q in wizard output:\n%s", want, errOut.String())
+		}
 	}
 	if len(fake.upped) != 1 || fake.upped[0].Dir != dir {
 		t.Fatalf("expected 1 deploy to %s, got %+v", dir, fake.upped)
@@ -70,36 +79,29 @@ func TestAppWizardEditDirPortMountsAndEnv(t *testing.T) {
 	storageDir := filepath.Join(base, "nas-storage")
 	customConfig := filepath.Join(base, "jf-cfg")
 
-	// Simulate host port 8096 already busy so overview auto-shifts to 8097.
+	// Simulate host port 8096 already busy so step 3 auto-shifts to 8097.
 	snap := &ports.Snapshot{
 		Bindings: []ports.Binding{
 			{Port: 8096, Protocol: "tcp", IP: "0.0.0.0", Source: "host", Owner: "nginx"},
 		},
 	}
 
-	// Scripted menu interactions:
-	// 1 -> change dir to newDir
-	// 3 -> try busy port 8096 -> n (reject force) -> 19096 (single-port shortcut) -> b -> 127.0.0.1 -> Enter (back)
-	// 4 -> 0 (STORAGE root) -> storageDir -> 2 (config mount, sorted: cache=1, config=2, media=3) -> customConfig -> Enter (back)
-	// 5 -> 1 (TZ) -> UTC -> Enter (back)
-	// Enter -> confirm & deploy
+	// Step-by-step guided interview:
+	// Step 1: dir -> newDir
+	// Step 2: storage root -> storageDir; cache -> Enter; config -> customConfig; media -> Enter
+	// Step 3: port web -> try busy 8096 -> n (reject force) -> 127.0.0.1:19096 (IP:PORT shorthand)
+	//         custom env -> y -> 1 (TZ) -> UTC -> Enter (done env)
+	// Step 4: final preview -> Enter (deploy)
 	input := strings.Join([]string{
-		"1",
 		newDir,
-		"3",
-		"8096",
-		"n",
-		"19096",
-		"b",
-		"127.0.0.1",
-		"",
-		"4",
-		"0",
 		storageDir,
-		"2",
+		"",
 		customConfig,
 		"",
-		"5",
+		"8096",
+		"n",
+		"127.0.0.1:19096",
+		"y",
 		"1",
 		"UTC",
 		"",
@@ -113,7 +115,7 @@ func TestAppWizardEditDirPortMountsAndEnv(t *testing.T) {
 		t.Fatalf("expected exit 0, got %d\nstdout:\n%s\nstderr:\n%s", code, out.String(), errOut.String())
 	}
 	if !strings.Contains(errOut.String(), "默认 8096 已占用，已自动顺延") {
-		t.Fatalf("expected auto-shifted port hint in overview:\n%s", errOut.String())
+		t.Fatalf("expected auto-shifted port hint in step 3:\n%s", errOut.String())
 	}
 	if !strings.Contains(errOut.String(), "已被占用") {
 		t.Fatalf("expected busy port warning when re-entering 8096:\n%s", errOut.String())
@@ -145,11 +147,16 @@ func TestAppWizardMoviePilotHostNetworkAndStorageLinkage(t *testing.T) {
 	mpDir := filepath.Join(base, "moviepilot")
 	nasRoot := filepath.Join(base, "nas")
 
-	// Edit [4] -> [0] STORAGE root -> nasRoot -> back -> Enter to deploy.
+	// Step 1: dir -> Enter (already mpDir)
+	// Step 2: storage root -> nasRoot; config -> Enter; downloads -> Enter; media -> Enter
+	// Step 3: host_network (no port prompt), custom env [y/N] -> Enter
+	// Step 4: final preview -> Enter (deploy)
 	input := strings.Join([]string{
-		"4",
-		"0",
+		"",
 		nasRoot,
+		"",
+		"",
+		"",
 		"",
 		"",
 	}, "\n") + "\n"
@@ -179,11 +186,17 @@ func TestAppWizardMoviePilotHostNetworkAndStorageLinkage(t *testing.T) {
 
 func TestAppWizardRequiredEnvGuidedCompletion(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "cf")
-	// Press Enter while TUNNEL_TOKEN is missing -> wizard prompts for token ->
-	// type token -> returns to overview -> press Enter to deploy.
+	// Cloudflared: 1 bind mount (config), 1 port (metrics), 1 required env (TUNNEL_TOKEN)
+	// Step 1: dir -> Enter
+	// Step 2: config -> Enter
+	// Step 3: port metrics -> Enter; required TUNNEL_TOKEN -> cf-secret-token-xyz; custom env [y/N] -> Enter
+	// Step 4: final preview -> Enter (deploy)
 	input := strings.Join([]string{
 		"",
+		"",
+		"",
 		"cf-secret-token-xyz",
+		"",
 		"",
 	}, "\n") + "\n"
 
@@ -193,8 +206,8 @@ func TestAppWizardRequiredEnvGuidedCompletion(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("expected exit 0, got %d\nstdout:\n%s\nstderr:\n%s", code, out.String(), errOut.String())
 	}
-	if !strings.Contains(errOut.String(), "缺少必填项: TUNNEL_TOKEN") {
-		t.Fatalf("expected missing required env warning:\n%s", errOut.String())
+	if !strings.Contains(errOut.String(), "必填环境变量 TUNNEL_TOKEN") {
+		t.Fatalf("expected guided required env prompt in step 3:\n%s", errOut.String())
 	}
 	if len(fake.upped) != 1 {
 		t.Fatalf("expected 1 deploy, got %d", len(fake.upped))
@@ -210,8 +223,14 @@ func TestAppWizardRequiredEnvGuidedCompletion(t *testing.T) {
 
 func TestAppWizardDangerRiskRequiresExplicitConfirmation(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "doz")
-	// Bare Enter triggers explicit y/N check for danger risk -> answer n -> returns to menu -> answer y -> deploys.
+	// Dozzle: 0 editable bind mounts (only docker.sock -> step 2 auto-skipped!), 1 port (web)
+	// Step 1: dir -> Enter
+	// Step 3: port web -> Enter; custom env [y/N] -> Enter
+	// Step 4: bare Enter -> explicit danger check -> n -> returns to preview -> y -> deploys
 	input := strings.Join([]string{
+		"",
+		"",
+		"",
 		"",
 		"n",
 		"y",
@@ -233,11 +252,17 @@ func TestAppWizardDangerRiskRequiresExplicitConfirmation(t *testing.T) {
 
 func TestAppWizardPickerAndExportOnly(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "exported-memos")
-	// No app ID given -> search "memos" -> unique match -> edit [1] dir -> press r (render only).
+	// Picker: "memos" (unique match)
+	// Step 1: dir -> dir
+	// Step 2: data -> Enter
+	// Step 3: port web -> Enter; custom env [y/N] -> Enter
+	// Step 4: press r (export compose.yaml only)
 	input := strings.Join([]string{
 		"memos",
-		"1",
 		dir,
+		"",
+		"",
+		"",
 		"r",
 	}, "\n") + "\n"
 
@@ -257,8 +282,9 @@ func TestAppWizardPickerAndExportOnly(t *testing.T) {
 
 func TestAppWizardRenderInteractiveMode(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "render-jf")
-	// Interactive render (-i): press Enter to export compose.yaml without deploying.
-	fake := setupWizardTestSeams(t, "\n", &ports.Snapshot{})
+	// Jellyfin interactive render (-i): accept all defaults, Enter at Step 4 exports without deploying.
+	input := strings.Repeat("\n", 8)
+	fake := setupWizardTestSeams(t, input, &ports.Snapshot{})
 	var out, errOut bytes.Buffer
 	code := runCLI([]string{"app", "render", "jellyfin", "-i", "--dir", dir}, &out, &errOut)
 	if code != 0 {
@@ -277,7 +303,6 @@ func TestAppWizardRenderInteractiveMode(t *testing.T) {
 
 func TestAppWizardYesFlagSkipsMenuAndPrintsLocalReuseHint(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "auto-mp")
-	// Even with interactive TTY available, -y bypasses wizard and deploys immediately.
 	fake := setupWizardTestSeams(t, "", &ports.Snapshot{})
 	t.Setenv("NAS_TOOLS_APP_SH", "1")
 	t.Setenv("NAS_TOOLS_BIN_PATH", "/root/.cache/1nas-tools/bin/latest/1nas-tools")
@@ -289,7 +314,7 @@ func TestAppWizardYesFlagSkipsMenuAndPrintsLocalReuseHint(t *testing.T) {
 		t.Fatalf("expected exit 0, got %d\nstdout:\n%s\nstderr:\n%s", code, out.String(), errOut.String())
 	}
 	if strings.Contains(errOut.String(), "部署配置总览") {
-		t.Fatalf("-y must skip overview menu, got:\n%s", errOut.String())
+		t.Fatalf("-y must skip wizard, got:\n%s", errOut.String())
 	}
 	if len(fake.upped) != 1 {
 		t.Fatalf("expected 1 deploy, got %d", len(fake.upped))
@@ -303,7 +328,6 @@ func TestAppWizardYesFlagSkipsMenuAndPrintsLocalReuseHint(t *testing.T) {
 }
 
 func TestAppCLIBrandBannerAndColorControls(t *testing.T) {
-	// 1) Plain buffer (non-TTY) should render logo without ANSI escapes.
 	t.Setenv("NO_COLOR", "")
 	t.Setenv("FORCE_COLOR", "")
 	t.Setenv("CLICOLOR_FORCE", "")
@@ -319,7 +343,6 @@ func TestAppCLIBrandBannerAndColorControls(t *testing.T) {
 		t.Fatalf("non-TTY output must not contain ANSI escapes by default:\n%q", out.String())
 	}
 
-	// 2) FORCE_COLOR=1 enables ANSI styling even on a buffer.
 	t.Setenv("FORCE_COLOR", "1")
 	out.Reset()
 	errOut.Reset()
@@ -331,7 +354,6 @@ func TestAppCLIBrandBannerAndColorControls(t *testing.T) {
 		t.Fatalf("expected ANSI colors and rounded card with FORCE_COLOR=1:\n%q", out.String())
 	}
 
-	// 3) NO_COLOR overrides FORCE_COLOR cleanly.
 	t.Setenv("NO_COLOR", "1")
 	out.Reset()
 	errOut.Reset()
@@ -344,7 +366,7 @@ func TestAppCLIBrandBannerAndColorControls(t *testing.T) {
 	}
 }
 
-func TestDeployProgressCollapsesLayerSpamAndFormatsSteps(t *testing.T) {
+func TestDeployProgressStaysUltraClean(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
 	var buf bytes.Buffer
 	p := newDeployProgress(&buf)
@@ -354,32 +376,46 @@ func TestDeployProgressCollapsesLayerSpamAndFormatsSteps(t *testing.T) {
 
 	p.OnStep(2, 3, "拉取容器镜像", false, nil)
 	p.Log("info", "")
-	p.Log("info", "1.50.1: Pulling from itskovacs/trip")
+	p.Log("info", "Docker Hub 不可达，使用镜像加速拉取")
+	p.Log("info", "通过 docker.m.daocloud.io 拉取 whyour/qinglong:2.18.2")
+	p.Log("info", "2.18.2: Pulling from whyour/qinglong")
 	p.Log("info", "6b37362b3da7: Pulling fs layer")
 	p.Log("info", "1feb24b696af: Pulling fs layer")
-	p.Log("info", "6b37362b3da7: Downloading [===> ]")
 	p.Log("info", "6b37362b3da7: Pull complete")
 	p.Log("info", "1feb24b696af: Already exists")
 	p.Log("info", "Digest: sha256:abcdef")
-	p.Log("info", "Untagged: mirror/trip:1.50.1")
-	p.Log("info", "Status: Downloaded newer image for ghcr.io/itskovacs/trip:1.50.1")
+	p.Log("info", "Untagged: docker.m.daocloud.io/whyour/qinglong:2.18.2")
+	p.Log("info", "Status: Downloaded newer image for docker.m.daocloud.io/whyour/qinglong:2.18.2")
+	p.Log("info", "已通过 docker.m.daocloud.io 拉取 whyour/qinglong:2.18.2")
 	p.OnStep(2, 3, "拉取容器镜像", true, nil)
 
 	p.OnStep(3, 3, "启动并等待容器就绪", false, nil)
+	p.Log("info", "Network qinglong_default Creating")
+	p.Log("info", "Network qinglong_default Created")
+	p.Log("info", "Container qinglong Creating")
+	p.Log("info", "Container qinglong Started")
+	p.Log("info", "Container qinglong Healthy")
 	p.OnStep(3, 3, "启动并等待容器就绪", true, nil)
 
 	out := buf.String()
-	for _, forbidden := range []string{"[info]", "6b37362b3da7", "Pulling fs layer", "Untagged:", "Digest: sha256"} {
+	for _, forbidden := range []string{
+		"[info]",
+		"6b37362b3da7",
+		"Pulling fs layer",
+		"Untagged:",
+		"Digest: sha256",
+		"Network qinglong_default Creating",
+		"Container qinglong Starting",
+		"Docker Hub 不可达",
+	} {
 		if strings.Contains(out, forbidden) {
-			t.Fatalf("output should not contain raw spam %q:\n%s", forbidden, out)
+			t.Fatalf("deploy progress should stay concise without %q:\n%s", forbidden, out)
 		}
 	}
 	for _, want := range []string{
-		"[1/3] 写入配置并校验 compose.yaml",
-		"[2/3] 拉取容器镜像",
-		"镜像层就绪 (2/2 层)",
-		"已下载镜像 ghcr.io/itskovacs/trip:1.50.1",
-		"[3/3] 启动并等待容器就绪",
+		"✓ [1/3] 写入配置并校验 compose.yaml",
+		"✓ [2/3] 拉取容器镜像 (镜像加速: docker.m.daocloud.io)",
+		"✓ [3/3] 启动并等待容器就绪",
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("expected %q in deploy progress:\n%s", want, out)

@@ -601,7 +601,7 @@ func appRenderCommand(args []string, stdout, stderr io.Writer) int {
 		if !flagWasSet(flags, "auto-port") {
 			opts.AutoPort = true
 		}
-		outcome, err := runAppWizard(ctx, src, &app, opts, flagWasSet(flags, "bind"), true, flags.NArg() != 0, reader, stderr)
+		outcome, err := runAppWizard(ctx, src, &app, opts, flagWasSet(flags, "bind"), true, reader, stderr)
 		if err != nil {
 			fmt.Fprintf(stderr, "app render: %v\n", err)
 			return 1
@@ -610,9 +610,9 @@ func appRenderCommand(args []string, stdout, stderr io.Writer) int {
 		case wizardActionCancel:
 			return 1
 		case wizardActionDeploy:
-			return executeStandaloneDeploy(ctx, outcome.Result, outcome.Opts, cfg, false, stdout, stderr)
+			return executeStandaloneDeploy(ctx, outcome.Result, outcome.Opts, cfg, true, stdout, stderr)
 		default:
-			return writeRenderedProject(outcome.Result, outcome.Opts, cfg.asJSON, stdout, stderr)
+			return writeRenderedProject(outcome.Result, outcome.Opts, cfg.asJSON, true, stdout, stderr)
 		}
 	}
 
@@ -634,7 +634,7 @@ func appRenderCommand(args []string, stdout, stderr io.Writer) int {
 
 	writeToDisk := strings.TrimSpace(cfg.dir) != ""
 	if writeToDisk {
-		return writeRenderedProject(res, opts, cfg.asJSON, stdout, stderr)
+		return writeRenderedProject(res, opts, cfg.asJSON, false, stdout, stderr)
 	}
 
 	if cfg.asJSON {
@@ -704,7 +704,7 @@ func appUpCommand(args []string, stdout, stderr io.Writer) int {
 				fmt.Fprintf(stderr, "app up: %v\n", err)
 				return 2
 			}
-			outcome, err := runAppWizard(ctx, src, &app, opts, flagWasSet(flags, "bind"), false, flags.NArg() != 0, reader, stderr)
+			outcome, err := runAppWizard(ctx, src, &app, opts, flagWasSet(flags, "bind"), false, reader, stderr)
 			if err != nil {
 				fmt.Fprintf(stderr, "app up: %v\n", err)
 				return 1
@@ -713,9 +713,9 @@ func appUpCommand(args []string, stdout, stderr io.Writer) int {
 			case wizardActionCancel:
 				return 1
 			case wizardActionRender:
-				return writeRenderedProject(outcome.Result, outcome.Opts, false, stdout, stderr)
+				return writeRenderedProject(outcome.Result, outcome.Opts, false, true, stdout, stderr)
 			default:
-				return executeStandaloneDeploy(ctx, outcome.Result, outcome.Opts, cfg, false, stdout, stderr)
+				return executeStandaloneDeploy(ctx, outcome.Result, outcome.Opts, cfg, true, stdout, stderr)
 			}
 		}
 	}
@@ -759,10 +759,10 @@ func appUpCommand(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	return executeStandaloneDeploy(ctx, res, opts, cfg, !cfg.asJSON, stdout, stderr)
+	return executeStandaloneDeploy(ctx, res, opts, cfg, false, stdout, stderr)
 }
 
-func writeRenderedProject(res *standalone.Result, opts standalone.Options, asJSON bool, stdout, stderr io.Writer) int {
+func writeRenderedProject(res *standalone.Result, opts standalone.Options, asJSON bool, fromWizard bool, stdout, stderr io.Writer) int {
 	puid, pgid := resolveEffectiveUIDGID(opts.PUID, opts.PGID)
 	if err := standalone.WriteProject(res, opts.Overwrite, puid, pgid); err != nil {
 		fmt.Fprintf(stderr, "app render: %v\n", err)
@@ -772,19 +772,23 @@ func writeRenderedProject(res *standalone.Result, opts standalone.Options, asJSO
 		return writeJSONOutput(stdout, stderr, res)
 	}
 	t := newCLITheme(stdout)
+	if fromWizard {
+		t.clearScreen(stdout)
+		printBrandBanner(stdout, "导出完成")
+	}
 	fmt.Fprintln(stdout)
 	t.cardTopOK(stdout, fmt.Sprintf("已导出 %s (%s)", res.App.Name, res.App.ID))
 	t.cardLine(stdout, "%s  %s", t.dim("Compose "), res.ComposePath)
 	t.cardLine(stdout, "%s  %s", t.dim("环境文件"), res.EnvPath)
 	printPostInfoCard(stdout, t, res, false)
-	t.cardDivider(stdout, "手动启动命令")
+	t.cardDivider(stdout, "手动启动")
 	t.cardLine(stdout, "%s", t.boldCyan(fmt.Sprintf("docker compose -p %s -f %s up -d", res.ProjectName, res.ComposePath)))
 	printLocalReuseHintCard(stdout, t, res.App.ID)
 	t.cardBottom(stdout)
 	return 0
 }
 
-func executeStandaloneDeploy(ctx context.Context, res *standalone.Result, opts standalone.Options, cfg commonAppFlags, showBanner bool, stdout, stderr io.Writer) int {
+func executeStandaloneDeploy(ctx context.Context, res *standalone.Result, opts standalone.Options, cfg commonAppFlags, fromWizard bool, stdout, stderr io.Writer) int {
 	secretValues := make([]string, 0, len(res.GeneratedSecrets))
 	for _, v := range res.GeneratedSecrets {
 		secretValues = append(secretValues, v)
@@ -797,15 +801,17 @@ func executeStandaloneDeploy(ctx context.Context, res *standalone.Result, opts s
 	}
 
 	errTheme := newCLITheme(stderr)
-	if showBanner {
-		printBrandBanner(stderr, "无面板独立 Docker 应用部署器")
+	if !cfg.asJSON {
+		if fromWizard {
+			errTheme.clearScreen(stderr)
+		}
+		printBrandBanner(stderr, fmt.Sprintf("正在部署 %s (%s)", res.App.Name, res.App.ID))
+		fmt.Fprintf(stderr, "\n%s%s %s\n\n",
+			errTheme.stepPrefix(),
+			errTheme.bold(res.App.Name),
+			errTheme.dim("→ "+res.Dir),
+		)
 	}
-	fmt.Fprintf(stderr, "\n%s开始部署 %s %s %s\n",
-		errTheme.stepPrefix(),
-		errTheme.bold(res.App.Name),
-		errTheme.cyan("("+res.App.ID+")"),
-		errTheme.dim("→ "+res.Dir),
-	)
 	opts.OnStep = progress.OnStep
 	if err := standalone.Apply(ctx, exec, res, opts); err != nil {
 		fmt.Fprintf(stderr, "\n%s app up: %v\n", errTheme.boldRed("✗"), err)
@@ -817,15 +823,18 @@ func executeStandaloneDeploy(ctx context.Context, res *standalone.Result, opts s
 	}
 
 	t := newCLITheme(stdout)
+	if fromWizard {
+		t.clearScreen(stdout)
+		printBrandBanner(stdout, "部署完成")
+	}
 	fmt.Fprintln(stdout)
 	t.cardTopOK(stdout, fmt.Sprintf("%s (%s) 已启动完成", res.App.Name, res.App.ID))
-	t.cardLine(stdout, "%s  %s", t.dim("运行模式"), "独立 Docker Compose（未安装 1NAS-TOOLS 面板）")
 	t.cardLine(stdout, "%s  %s", t.dim("项目目录"), res.Dir)
 	printPostInfoCard(stdout, t, res, true)
-	t.cardDivider(stdout, "日常管理（原生 docker compose 即可）")
-	t.cardLine(stdout, "%s  %s", t.dim("查看状态"), t.cyan(fmt.Sprintf("docker compose -p %s -f %s ps", res.ProjectName, res.ComposePath)))
-	t.cardLine(stdout, "%s  %s", t.dim("查看日志"), t.cyan(fmt.Sprintf("docker compose -p %s -f %s logs -f", res.ProjectName, res.ComposePath)))
-	t.cardLine(stdout, "%s  %s", t.dim("停止移除"), t.cyan(fmt.Sprintf("docker compose -p %s -f %s down", res.ProjectName, res.ComposePath)))
+	t.cardDivider(stdout, "常用命令")
+	t.cardLine(stdout, "%s  %s", t.dim("状态"), t.cyan(fmt.Sprintf("docker compose -p %s -f %s ps", res.ProjectName, res.ComposePath)))
+	t.cardLine(stdout, "%s  %s", t.dim("日志"), t.cyan(fmt.Sprintf("docker compose -p %s -f %s logs -f", res.ProjectName, res.ComposePath)))
+	t.cardLine(stdout, "%s  %s", t.dim("停止"), t.cyan(fmt.Sprintf("docker compose -p %s -f %s down", res.ProjectName, res.ComposePath)))
 	printLocalReuseHintCard(stdout, t, res.App.ID)
 	t.cardBottom(stdout)
 	return 0

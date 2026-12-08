@@ -36,6 +36,7 @@ type wizardOutcome struct {
 }
 
 var (
+	wizardStepNames            = []string{"目录设置", "挂载目录", "端口与环境", "预览确认"}
 	wizardContainerNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 	wizardEnvNamePattern       = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 	wizardSecretPattern        = regexp.MustCompile(`^[A-Za-z0-9._~!@#%^&*+=:?/-]{8,256}$`)
@@ -71,11 +72,33 @@ func defaultOpenInteractiveInput(forceTTY bool) (io.Reader, func(), bool) {
 // was supplied on the command line.
 func promptAppSelection(cat *catalog.Catalog, reader *bufio.Reader, out io.Writer) (string, bool) {
 	t := newCLITheme(out)
-	printBrandBanner(out, "无面板独立 Docker 应用部署器")
-	t.subSectionHeader(out, "选择要部署的应用")
-	fmt.Fprintf(out, "  %s\n", t.dim("输入应用 ID 或关键词搜索（如 moviepilot、jellyfin、相册），输入 c 查看分类，q 取消"))
 	var lastList []catalog.App
+	var notice string
+
+	renderPickerHeader := func() {
+		t.clearScreen(out)
+		printBrandBanner(out, "无面板独立 Docker 应用部署器")
+		t.subSectionHeader(out, "选择要部署的应用")
+		fmt.Fprintf(out, "  %s\n", t.dim("输入应用 ID 或关键词搜索（如 qinglong、moviepilot、相册），c 查看分类，q 取消"))
+		if notice != "" {
+			fmt.Fprintf(out, "\n  %s\n", notice)
+			notice = ""
+		}
+		if len(lastList) > 0 {
+			fmt.Fprintln(out)
+			for i, app := range lastList {
+				fmt.Fprintf(out, "  %s %s %s %s\n",
+					t.keyCap(strconv.Itoa(i+1)),
+					t.boldCyan(padRightDisplay(app.ID, 20)),
+					padRightDisplay(truncateRunes(app.Name, 16), 18),
+					t.dim(truncateRunes(app.Description, 34)),
+				)
+			}
+		}
+	}
+
 	for {
+		renderPickerHeader()
 		fmt.Fprintf(out, "\n%s%s", t.promptMark(), t.bold("应用 ID / 关键词（或编号）: "))
 		line, ok := readPromptLine(reader)
 		if !ok {
@@ -97,8 +120,10 @@ func promptAppSelection(cat *catalog.Catalog, reader *bufio.Reader, out io.Write
 			}
 		}
 		if lower == "c" || lower == "categories" {
+			t.clearScreen(out)
+			printBrandBanner(out, "可用应用分类")
+			fmt.Fprintln(out)
 			summaries := standalone.SummarizeCategories(cat, "")
-			t.subSectionHeader(out, "可用应用分类")
 			for _, s := range summaries {
 				fmt.Fprintf(out, "  %s %s %s %s\n",
 					t.dim("•"),
@@ -107,8 +132,21 @@ func promptAppSelection(cat *catalog.Catalog, reader *bufio.Reader, out io.Write
 					t.dim(fmt.Sprintf("(%d 款，如 %s)", s.Count, strings.Join(s.Samples, ", "))),
 				)
 			}
-			fmt.Fprintln(out, t.dim("  提示：直接输入分类名或关键词即可筛选。"))
-			continue
+			fmt.Fprintf(out, "\n%s%s", t.promptMark(), t.dim("按回车返回搜索，或直接输入分类名/应用 ID: "))
+			next, ok := readPromptLine(reader)
+			if !ok {
+				return "", false
+			}
+			next = strings.TrimSpace(next)
+			if next == "" {
+				continue
+			}
+			input = next
+			lower = strings.ToLower(input)
+			if lower == "q" || lower == "quit" || lower == "exit" {
+				fmt.Fprintln(out, t.dim("已取消。"))
+				return "", false
+			}
 		}
 		if app, exists := cat.App(input); exists {
 			return app.ID, true
@@ -116,24 +154,19 @@ func promptAppSelection(cat *catalog.Catalog, reader *bufio.Reader, out io.Write
 		if app, exists := cat.App(lower); exists {
 			return app.ID, true
 		}
-		matches := standalone.FilterAppsWithOptions(cat, standalone.FilterOptions{
-			Search: input,
-		})
+		matches := standalone.FilterAppsWithOptions(cat, standalone.FilterOptions{Search: input})
 		if len(matches) == 0 {
-			matches = standalone.FilterAppsWithOptions(cat, standalone.FilterOptions{
-				Category: input,
-			})
+			matches = standalone.FilterAppsWithOptions(cat, standalone.FilterOptions{Category: input})
 		}
 		if len(matches) == 0 {
 			matches = standalone.SuggestApps(cat, input, 8)
 		}
 		if len(matches) == 0 {
-			fmt.Fprintf(out, "  %s 未找到匹配 %q 的应用，请换个关键词，或输入 c 查看全部分类。\n", t.yellow("⚠"), input)
+			notice = fmt.Sprintf("%s 未找到匹配 %q 的应用，请换个关键词或输入 c 查看全部分类。", t.yellow("⚠"), input)
 			lastList = nil
 			continue
 		}
 		if len(matches) == 1 {
-			fmt.Fprintf(out, "  %s 已匹配唯一应用: %s %s\n", t.green("✓"), t.bold(matches[0].Name), t.dim("("+matches[0].ID+")"))
 			return matches[0].ID, true
 		}
 		limit := len(matches)
@@ -141,15 +174,7 @@ func promptAppSelection(cat *catalog.Catalog, reader *bufio.Reader, out io.Write
 			limit = 15
 		}
 		lastList = matches[:limit]
-		fmt.Fprintf(out, "\n  %s\n", t.dim(fmt.Sprintf("找到 %d 个匹配应用（显示前 %d 个，输入编号直接选择）：", len(matches), limit)))
-		for i, app := range lastList {
-			fmt.Fprintf(out, "  %s %s %s %s\n",
-				t.keyCap(strconv.Itoa(i+1)),
-				t.boldCyan(padRightDisplay(app.ID, 20)),
-				padRightDisplay(truncateRunes(app.Name, 16), 18),
-				t.dim(truncateRunes(app.Description, 34)),
-			)
-		}
+		notice = t.dim(fmt.Sprintf("找到 %d 个匹配应用（显示前 %d 个，输入编号直接选择）：", len(matches), limit))
 	}
 }
 
@@ -185,7 +210,6 @@ func runAppWizard(
 	opts standalone.Options,
 	explicitBind bool,
 	renderOnly bool,
-	showBanner bool,
 	reader *bufio.Reader,
 	out io.Writer,
 ) (wizardOutcome, error) {
@@ -221,49 +245,416 @@ func runAppWizard(
 		return wizardOutcome{Action: wizardActionCancel}, err
 	}
 
-	if showBanner {
-		printBrandBanner(w.out, "无面板独立 Docker 应用部署器")
+	// Screen 1: Project directory interview
+	if !w.stepProjectDir() {
+		return wizardOutcome{Action: wizardActionCancel}, nil
 	}
 
+	// Screen 2: Mount directories interview (auto-skipped if no editable mounts)
+	if !w.stepMounts() {
+		return wizardOutcome{Action: wizardActionCancel}, nil
+	}
+
+	// Screen 3: Ports & environment variables interview
+	if !w.stepPortsAndEnv() {
+		return wizardOutcome{Action: wizardActionCancel}, nil
+	}
+
+	// Screen 4: Full-process preview & confirm / fine-tune loop
+	return w.stepReviewAndConfirm()
+}
+
+// renderScreenFrame clears the terminal (when TTY), prints the 1NAS-TOOLS logo,
+// and draws the 4-step progress strip at the top of each guided screen.
+func (w *appWizard) renderScreenFrame(activeStep int) {
+	w.theme.clearScreen(w.out)
+	modeLabel := "引导部署"
+	if w.renderOnly {
+		modeLabel = "引导导出"
+	}
+	printBrandBanner(w.out, fmt.Sprintf("%s · %s (%s) v%s", modeLabel, w.app.Name, w.app.ID, w.app.Version))
+	w.theme.printWizardStepBar(w.out, wizardStepNames, activeStep)
+}
+
+func (w *appWizard) stepProjectDir() bool {
+	t := w.theme
+	var errMsg string
 	for {
-		w.printOverview()
-		w.printMainPrompt()
+		w.renderScreenFrame(1)
+		fmt.Fprintln(w.out)
+		t.cardTop(w.out, "步骤 1/4 · 目录设置")
+		t.cardLine(w.out, "%s %s  %s", t.bold(w.app.Name), t.cyan("("+w.app.ID+")"), t.dim("v"+w.app.Version))
+		if desc := strings.TrimSpace(w.app.Description); desc != "" {
+			t.cardLine(w.out, "%s", t.dim(desc))
+		}
+		t.cardDivider(w.out, "")
+		dirBadge := t.dim(" (默认)")
+		if w.explicitDir {
+			dirBadge = " " + t.badgeInfo("已指定")
+		}
+		t.cardLine(w.out, "%s  %s%s", t.bold("当前项目目录"), w.preview.Dir, dirBadge)
+		t.cardLine(w.out, "%s", t.dim("提示：修改项目目录后，未单独覆盖的挂载路径会自动联动更新"))
+		if !w.opts.Overwrite {
+			if _, err := os.Stat(w.preview.ComposePath); err == nil {
+				t.cardLine(w.out, "%s", t.yellow("⚠ 该目录已存在 compose.yaml（部署前可确认覆盖或换目录）"))
+			}
+		}
+		t.cardBottom(w.out)
+
+		if errMsg != "" {
+			fmt.Fprintf(w.out, "\n  %s %s\n", t.boldRed("✗"), errMsg)
+			errMsg = ""
+		}
+		fmt.Fprintf(w.out, "\n  %s\n", t.dim("直接回车沿用当前目录，输入新路径修改（支持 ~），输入 q 取消"))
+		fmt.Fprintf(w.out, "%s项目目录 [%s]: ", t.promptMark(), w.preview.Dir)
+
 		line, ok := readPromptLine(w.reader)
 		if !ok {
-			fmt.Fprintln(w.out, "\n已取消部署。")
+			fmt.Fprintln(w.out, "\n"+t.dim("已取消部署。"))
+			return false
+		}
+		val := strings.TrimSpace(line)
+		if isCancelInput(val) {
+			fmt.Fprintln(w.out, t.dim("已取消部署。"))
+			return false
+		}
+		if val == "" {
+			return true
+		}
+		expanded, err := expandUserPath(val)
+		if err != nil {
+			errMsg = fmt.Sprintf("路径无效：%v", err)
+			continue
+		}
+		prevDir := w.opts.Dir
+		prevExplicit := w.explicitDir
+		w.opts.Dir = expanded
+		w.explicitDir = true
+		if err := w.refreshPreview(); err != nil {
+			w.opts.Dir = prevDir
+			w.explicitDir = prevExplicit
+			errMsg = fmt.Sprintf("无法使用该目录：%v", err)
+			continue
+		}
+		w.modified = true
+		return true
+	}
+}
+
+func (w *appWizard) stepMounts() bool {
+	editable, readonly := w.partitionMounts()
+	storageMounts := w.storageLinkedMounts()
+	if len(editable) == 0 && len(storageMounts) == 0 {
+		return true
+	}
+
+	t := w.theme
+	renderMountsCard := func() {
+		w.renderScreenFrame(2)
+		fmt.Fprintln(w.out)
+		t.cardTop(w.out, "步骤 2/4 · 挂载目录")
+		if len(storageMounts) > 0 {
+			t.cardLine(w.out, "%s  %s %s",
+				t.bold("共享存储根"),
+				w.effectiveStorageRoot(),
+				t.dim(fmt.Sprintf("（联动 %s）", strings.Join(storageMounts, ", "))),
+			)
+		}
+		curEditable, _ := w.partitionMounts()
+		for i, m := range curEditable {
+			tag := ""
+			if w.explicitMounts[m.Name] {
+				tag = " " + t.badgeInfo("已指定")
+			}
+			t.cardLine(w.out, "%s%s %s %s%s",
+				t.treeBranch(i == len(curEditable)-1 && len(readonly) == 0),
+				padRightDisplay(m.Name, 10),
+				m.HostPath,
+				t.dim(fmt.Sprintf("→ %s (%s)", m.Target, m.Mode)),
+				tag,
+			)
+		}
+		for i, m := range readonly {
+			kind := m.HostPath
+			if m.Type == "volume" {
+				kind = "[Docker 命名卷]"
+			}
+			t.cardLine(w.out, "%s%s %s %s",
+				t.treeBranch(i == len(readonly)-1),
+				padRightDisplay(m.Name, 10),
+				t.dim(kind),
+				t.dim(fmt.Sprintf("→ %s (%s，系统管理)", m.Target, m.Mode)),
+			)
+		}
+		t.cardBottom(w.out)
+		fmt.Fprintf(w.out, "\n  %s\n", t.dim("逐项确认挂载路径：直接回车保持默认，输入新路径修改（支持 ~），输入 q 取消"))
+	}
+
+	renderMountsCard()
+
+	// 1) Optional shared storage root (for media/downloads hardlink groups).
+	if len(storageMounts) > 0 {
+		for {
+			fmt.Fprintf(w.out, "%s共享存储根 (联动 %s) [%s]: ",
+				t.promptMark(), strings.Join(storageMounts, "/"), w.effectiveStorageRoot())
+			line, ok := readPromptLine(w.reader)
+			if !ok {
+				fmt.Fprintln(w.out, "\n"+t.dim("已取消部署。"))
+				return false
+			}
+			val := strings.TrimSpace(line)
+			if isCancelInput(val) {
+				fmt.Fprintln(w.out, t.dim("已取消部署。"))
+				return false
+			}
+			if val == "" {
+				break
+			}
+			prevStorage := w.opts.StorageRoot
+			prevExplicit := w.explicitStorageRoot
+			if strings.EqualFold(val, "default") || strings.EqualFold(val, "reset") {
+				w.opts.StorageRoot = ""
+				w.explicitStorageRoot = false
+			} else {
+				expanded, err := expandUserPath(val)
+				if err != nil {
+					fmt.Fprintf(w.out, "  %s 路径无效：%v\n", t.boldRed("✗"), err)
+					continue
+				}
+				w.opts.StorageRoot = expanded
+				w.explicitStorageRoot = true
+			}
+			if err := w.refreshPreview(); err != nil {
+				w.opts.StorageRoot = prevStorage
+				w.explicitStorageRoot = prevExplicit
+				fmt.Fprintf(w.out, "  %s 共享存储根目录不可用：%v\n", t.boldRed("✗"), err)
+				continue
+			}
+			w.modified = true
+			// Refresh card so user immediately sees updated linked mount paths.
+			renderMountsCard()
+			break
+		}
+	}
+
+	// 2) Confirm or customize each editable bind mount.
+	curEditable, _ := w.partitionMounts()
+	for _, m := range curEditable {
+		for {
+			// Re-read current resolved path in case prior edit changed preview.
+			curHost := m.HostPath
+			for _, latest := range w.preview.Plan.Mounts {
+				if latest.Name == m.Name {
+					curHost = latest.HostPath
+					break
+				}
+			}
+			fmt.Fprintf(w.out, "%s挂载 %s %s [%s]: ",
+				t.promptMark(),
+				t.bold(m.Name),
+				t.dim("→ "+m.Target),
+				curHost,
+			)
+			line, ok := readPromptLine(w.reader)
+			if !ok {
+				fmt.Fprintln(w.out, "\n"+t.dim("已取消部署。"))
+				return false
+			}
+			val := strings.TrimSpace(line)
+			if isCancelInput(val) {
+				fmt.Fprintln(w.out, t.dim("已取消部署。"))
+				return false
+			}
+			if val == "" {
+				break
+			}
+			if err := w.setMountWithRollback(m.Name, val); err != nil {
+				fmt.Fprintf(w.out, "  %s 挂载路径不可用：%v\n", t.boldRed("✗"), err)
+				continue
+			}
+			break
+		}
+	}
+	return true
+}
+
+func (w *appWizard) stepPortsAndEnv() bool {
+	t := w.theme
+	w.renderScreenFrame(3)
+	fmt.Fprintln(w.out)
+	t.cardTop(w.out, "步骤 3/4 · 端口与环境")
+	w.printPortsCardLines()
+	t.cardDivider(w.out, "")
+	w.printEnvCardLine()
+	t.cardBottom(w.out)
+	fmt.Fprintf(w.out, "\n  %s\n", t.dim("直接回车沿用推荐值，输入新端口号（或 IP:端口 如 127.0.0.1:8080）修改，输入 q 取消"))
+
+	// 1) Ports interview (skip if no ports or host_network).
+	if len(w.app.Ports) > 0 && !appHasRisk(w.app.Risks, "host_network") {
+		keys := sortedMapKeys(w.app.Ports)
+		for _, key := range keys {
+			spec := w.app.Ports[key]
+			for {
+				curPort := w.currentPortFor(key)
+				fmt.Fprintf(w.out, "%s端口 %s %s [%d]: ",
+					t.promptMark(),
+					t.bold(key),
+					t.dim(fmt.Sprintf("→ 容器 %d/%s", spec.Container, ports.NormalizeProtocol(spec.Protocol))),
+					curPort,
+				)
+				line, ok := readPromptLine(w.reader)
+				if !ok {
+					fmt.Fprintln(w.out, "\n"+t.dim("已取消部署。"))
+					return false
+				}
+				val := strings.TrimSpace(line)
+				if isCancelInput(val) {
+					fmt.Fprintln(w.out, t.dim("已取消部署。"))
+					return false
+				}
+				if val == "" {
+					if w.portError != "" {
+						fmt.Fprintf(w.out, "  %s 当前端口存在冲突：%s，请输入空闲端口号。\n", t.yellow("⚠"), w.portError)
+						continue
+					}
+					break
+				}
+				if strings.EqualFold(val, "auto") || strings.EqualFold(val, "default") {
+					w.resetPortOverride(key)
+					break
+				}
+				// Optional IP:PORT shorthand (e.g. 127.0.0.1:8096).
+				if hostPart, portPart, hasColon := strings.Cut(val, ":"); hasColon {
+					hostPart = strings.TrimSpace(hostPart)
+					portPart = strings.TrimSpace(portPart)
+					if net.ParseIP(hostPart) == nil {
+						fmt.Fprintf(w.out, "  %s %q 不是合法的 IP 地址。\n", t.boldRed("✗"), hostPart)
+						continue
+					}
+					portNum, err := strconv.Atoi(portPart)
+					if err != nil {
+						fmt.Fprintf(w.out, "  %s 端口号 %q 不是有效数字。\n", t.boldRed("✗"), portPart)
+						continue
+					}
+					prevIP := w.opts.HostIP
+					prevExplicitBind := w.explicitBind
+					w.opts.HostIP = hostPart
+					w.explicitBind = true
+					if !w.applyPortValue(key, portNum) {
+						w.opts.HostIP = prevIP
+						w.explicitBind = prevExplicitBind
+						_ = w.refreshPreview()
+						continue
+					}
+					break
+				}
+				portNum, err := strconv.Atoi(val)
+				if err != nil {
+					fmt.Fprintf(w.out, "  %s 端口号 %q 不是有效数字（请输入 1-65535）。\n", t.boldRed("✗"), val)
+					continue
+				}
+				if !w.applyPortValue(key, portNum) {
+					continue
+				}
+				break
+			}
+		}
+	}
+
+	// 2) Required missing env vars (collected right here so Step 4 preview is complete).
+	if len(w.missingReqs) > 0 {
+		fmt.Fprintln(w.out)
+		for _, key := range append([]string(nil), w.missingReqs...) {
+			spec := w.app.Env[key]
+			desc := ""
+			if spec.Description != "" {
+				desc = " " + t.dim("（"+spec.Description+"）")
+			}
+			for {
+				fmt.Fprintf(w.out, "%s必填环境变量 %s%s: ", t.promptMark(), t.boldYellow(key), desc)
+				line, ok := readPromptLine(w.reader)
+				if !ok {
+					fmt.Fprintln(w.out, "\n"+t.dim("已取消部署。"))
+					return false
+				}
+				val := strings.TrimSpace(line)
+				if isCancelInput(val) {
+					fmt.Fprintln(w.out, t.dim("已取消部署。"))
+					return false
+				}
+				if val == "" {
+					fmt.Fprintf(w.out, "  %s %s 为必填项，请输入值（或输入 q 取消）。\n", t.yellow("⚠"), key)
+					continue
+				}
+				if !w.setEnvWithRollback(key, val) {
+					continue
+				}
+				break
+			}
+		}
+	}
+
+	// 3) Optional env/runtime customization.
+	fmt.Fprintf(w.out, "%s需要自定义环境变量 / 时区 / 运行用户吗？%s ", t.promptMark(), t.dim("[y/N]:"))
+	line, ok := readPromptLine(w.reader)
+	if !ok {
+		fmt.Fprintln(w.out, "\n"+t.dim("已取消部署。"))
+		return false
+	}
+	val := strings.TrimSpace(line)
+	if isCancelInput(val) {
+		fmt.Fprintln(w.out, t.dim("已取消部署。"))
+		return false
+	}
+	if isYesAnswer(val) {
+		w.editEnvs()
+	}
+	return true
+}
+
+func (w *appWizard) stepReviewAndConfirm() (wizardOutcome, error) {
+	var notice string
+	for {
+		w.renderScreenFrame(4)
+		w.printOverview()
+		if notice != "" {
+			fmt.Fprintf(w.out, "  %s\n\n", notice)
+			notice = ""
+		}
+		w.printMainPrompt()
+
+		line, ok := readPromptLine(w.reader)
+		if !ok {
+			fmt.Fprintln(w.out, "\n"+w.theme.dim("已取消部署。"))
 			return wizardOutcome{Action: wizardActionCancel}, nil
 		}
 		choice := strings.ToLower(strings.TrimSpace(line))
 
 		switch choice {
 		case "":
+			action := wizardActionDeploy
 			if w.renderOnly {
-				if done, outcome, err := w.finish(wizardActionRender, false); err != nil {
-					fmt.Fprintf(w.out, "\n! 导出准备失败：%v\n", err)
-				} else if done {
-					return outcome, nil
-				}
-			} else {
-				if done, outcome, err := w.finish(wizardActionDeploy, false); err != nil {
-					fmt.Fprintf(w.out, "\n! 部署准备失败：%v\n", err)
-				} else if done {
-					return outcome, nil
-				}
+				action = wizardActionRender
+			}
+			if done, outcome, err := w.finish(action, false); err != nil {
+				notice = fmt.Sprintf("%s 准备失败：%v", w.theme.boldRed("✗"), err)
+			} else if done {
+				return outcome, nil
 			}
 		case "y", "yes", "up", "deploy":
 			if done, outcome, err := w.finish(wizardActionDeploy, true); err != nil {
-				fmt.Fprintf(w.out, "\n! 部署准备失败：%v\n", err)
+				notice = fmt.Sprintf("%s 部署准备失败：%v", w.theme.boldRed("✗"), err)
 			} else if done {
 				return outcome, nil
 			}
 		case "r", "render", "export":
 			if done, outcome, err := w.finish(wizardActionRender, true); err != nil {
-				fmt.Fprintf(w.out, "\n! 导出准备失败：%v\n", err)
+				notice = fmt.Sprintf("%s 导出准备失败：%v", w.theme.boldRed("✗"), err)
 			} else if done {
 				return outcome, nil
 			}
 		case "q", "quit", "exit", "n", "no", "cancel":
-			fmt.Fprintln(w.out, "已取消部署。")
+			fmt.Fprintln(w.out, w.theme.dim("已取消部署。"))
 			return wizardOutcome{Action: wizardActionCancel}, nil
 		case "1":
 			w.editDir()
@@ -276,7 +667,7 @@ func runAppWizard(
 		case "5":
 			w.editEnvs()
 		default:
-			fmt.Fprintf(w.out, "无效选项 %q，请直接回车继续，或输入 1-5 / r / q。\n", choice)
+			notice = fmt.Sprintf("%s 无效选项 %q，请直接回车继续，或输入 1-5 / r / q。", w.theme.yellow("⚠"), choice)
 		}
 	}
 }
@@ -381,9 +772,9 @@ func (w *appWizard) printOverview() {
 	res := w.preview
 	fmt.Fprintln(w.out)
 
-	titleAction := "部署配置总览"
+	titleAction := "步骤 4/4 · 部署配置总览"
 	if w.renderOnly {
-		titleAction = "导出配置总览"
+		titleAction = "步骤 4/4 · 导出配置总览"
 	}
 	t.cardTop(w.out, titleAction)
 	t.cardLine(w.out, "%s %s  %s",
@@ -429,12 +820,10 @@ func (w *appWizard) printOverview() {
 		t.cardDivider(w.out, "")
 	}
 
-	// Warnings from Prepare (arch mismatch, host_network port conflict, etc.)
 	for _, warn := range res.Warnings {
 		t.cardLine(w.out, "%s %s", t.yellow("⚠ 提示:"), warn)
 	}
 
-	// Risks
 	if len(w.app.Risks) > 0 {
 		t.cardLine(w.out, "%s", t.boldYellow("⚠ 风险提示"))
 		for _, r := range w.app.Risks {
@@ -450,7 +839,6 @@ func (w *appWizard) printOverview() {
 		}
 	}
 
-	// Missing required envs
 	if len(w.missingReqs) > 0 {
 		t.cardLine(w.out, "%s %s %s",
 			t.boldYellow("⚠ 待填写必填项:"),
@@ -460,6 +848,54 @@ func (w *appWizard) printOverview() {
 	}
 	t.cardBottom(w.out)
 	fmt.Fprintln(w.out)
+}
+
+func (w *appWizard) printPortsCardLines() {
+	t := w.theme
+	res := w.preview
+	if len(w.app.Ports) == 0 {
+		t.cardLine(w.out, "%s  %s", t.bold("端口配置"), t.dim("无暴露端口"))
+		return
+	}
+	if appHasRisk(w.app.Risks, "host_network") {
+		portBrief := formatPortBrief(w.app.Ports)
+		t.cardLine(w.out, "%s  %s %s",
+			t.bold("端口配置"),
+			t.yellow("host 网络模式"),
+			t.dim(fmt.Sprintf("· 直接使用宿主机端口 %s（不支持映射修改）", portBrief)),
+		)
+		return
+	}
+	t.cardLine(w.out, "%s  绑定 %s", t.bold("端口配置"), t.cyan(w.effectiveHostIP()))
+	adjMap := map[string]standalone.PortAdjustment{}
+	for _, adj := range res.PortAdjustments {
+		adjMap[adj.Name] = adj
+	}
+	for i, pm := range res.Plan.Ports {
+		note := ""
+		if w.explicitPorts[pm.Name] {
+			note = " " + t.badgeInfo("已指定")
+		} else if adj, shifted := adjMap[pm.Name]; shifted {
+			note = " " + t.badgeWarn(fmt.Sprintf("默认 %d 已占用，已自动顺延", adj.Preferred))
+		} else if !w.opts.SkipPortCheck {
+			note = " " + t.badgeOK("空闲")
+		}
+		t.cardLine(w.out, "          %s%s %s %s%s",
+			t.treeBranch(i == len(res.Plan.Ports)-1),
+			padRightDisplay(pm.Name, 10),
+			t.boldCyan(strconv.Itoa(pm.HostPort)),
+			t.dim(fmt.Sprintf("→ 容器 %d/%s", pm.ContainerPort, pm.Protocol)),
+			note,
+		)
+	}
+	if w.portError != "" {
+		t.cardLine(w.out, "          %s", t.boldRed("⚠ 端口冲突："+w.portError))
+	}
+}
+
+func (w *appWizard) printEnvCardLine() {
+	t := w.theme
+	t.cardLine(w.out, "%s  %s", t.bold("环境变量"), w.formatEnvSummaryLine())
 }
 
 func (w *appWizard) printPortsSummary() {
@@ -552,7 +988,7 @@ func (w *appWizard) printMountsSummary() {
 	}
 }
 
-func (w *appWizard) printEnvSummary() {
+func (w *appWizard) formatEnvSummaryLine() string {
 	t := w.theme
 	var parts []string
 	parts = append(parts, fmt.Sprintf("TZ=%s", w.effectiveTZ()))
@@ -602,7 +1038,12 @@ func (w *appWizard) printEnvSummary() {
 	if len(w.missingReqs) > 0 {
 		line += "  " + t.badgeWarn("缺少必填项: "+strings.Join(w.missingReqs, ", "))
 	}
-	t.cardLine(w.out, "%s %s  %s", t.keyCap("5"), t.bold("环境变量"), line)
+	return line
+}
+
+func (w *appWizard) printEnvSummary() {
+	t := w.theme
+	t.cardLine(w.out, "%s %s  %s", t.keyCap("5"), t.bold("环境变量"), w.formatEnvSummaryLine())
 }
 
 func (w *appWizard) printMainPrompt() {
@@ -640,8 +1081,11 @@ func (w *appWizard) printMainPrompt() {
 }
 
 func (w *appWizard) editDir() {
-	fmt.Fprintf(w.out, "\n当前项目目录: %s\n", w.preview.Dir)
-	fmt.Fprint(w.out, "请输入新的项目目录（支持 ~，未单独覆盖的挂载将自动联动更新；回车保持不变）: ")
+	t := w.theme
+	w.renderScreenFrame(4)
+	t.subSectionHeader(w.out, "修改项目目录")
+	fmt.Fprintf(w.out, "  当前项目目录: %s\n", w.preview.Dir)
+	fmt.Fprintf(w.out, "%s请输入新目录（支持 ~，未单独覆盖的挂载将自动联动更新，回车返回）: ", t.promptMark())
 	line, ok := readPromptLine(w.reader)
 	if !ok {
 		return
@@ -652,7 +1096,7 @@ func (w *appWizard) editDir() {
 	}
 	expanded, err := expandUserPath(val)
 	if err != nil {
-		fmt.Fprintf(w.out, "! 路径无效：%v\n", err)
+		fmt.Fprintf(w.out, "  %s 路径无效：%v\n", t.boldRed("✗"), err)
 		return
 	}
 	prevDir := w.opts.Dir
@@ -662,15 +1106,18 @@ func (w *appWizard) editDir() {
 	if err := w.refreshPreview(); err != nil {
 		w.opts.Dir = prevDir
 		w.explicitDir = prevExplicit
-		fmt.Fprintf(w.out, "! 无法使用该目录：%v\n", err)
+		fmt.Fprintf(w.out, "  %s 无法使用该目录：%v\n", t.boldRed("✗"), err)
 		return
 	}
 	w.modified = true
 }
 
 func (w *appWizard) editName() {
-	fmt.Fprintf(w.out, "\n当前项目名称: %s\n", w.preview.ProjectName)
-	fmt.Fprint(w.out, "请输入新的容器与项目名称（字母/数字/横线/下划线，回车保持不变）: ")
+	t := w.theme
+	w.renderScreenFrame(4)
+	t.subSectionHeader(w.out, "修改项目名称")
+	fmt.Fprintf(w.out, "  当前项目名称: %s\n", w.preview.ProjectName)
+	fmt.Fprintf(w.out, "%s请输入新的容器与项目名称（字母/数字/横线/下划线，回车返回）: ", t.promptMark())
 	line, ok := readPromptLine(w.reader)
 	if !ok {
 		return
@@ -680,7 +1127,7 @@ func (w *appWizard) editName() {
 		return
 	}
 	if !wizardContainerNamePattern.MatchString(val) {
-		fmt.Fprintf(w.out, "! 项目名称 %q 不合法（仅支持字母、数字、点、横线和下划线，且须以字母或数字开头）。\n", val)
+		fmt.Fprintf(w.out, "  %s 项目名称 %q 不合法（须以字母或数字开头）。\n", t.boldRed("✗"), val)
 		return
 	}
 	prevName := w.opts.Name
@@ -690,21 +1137,23 @@ func (w *appWizard) editName() {
 	if err := w.refreshPreview(); err != nil {
 		w.opts.Name = prevName
 		w.explicitName = prevExplicit
-		fmt.Fprintf(w.out, "! 更新项目名称失败：%v\n", err)
+		fmt.Fprintf(w.out, "  %s 更新项目名称失败：%v\n", t.boldRed("✗"), err)
 		return
 	}
 	w.modified = true
 }
 
 func (w *appWizard) editPorts() {
+	t := w.theme
 	if len(w.app.Ports) == 0 {
-		fmt.Fprintln(w.out, "\n该应用未声明可配置的端口。")
 		return
 	}
 	if appHasRisk(w.app.Risks, "host_network") {
-		fmt.Fprintln(w.out, "\n该应用使用 host 网络模式，容器直接复用宿主机网络与端口，无法通过 Docker 端口映射修改。")
+		w.renderScreenFrame(4)
+		t.subSectionHeader(w.out, "端口配置")
+		fmt.Fprintln(w.out, "  该应用使用 host 网络模式，容器直接复用宿主机网络与端口，无法通过 Docker 端口映射修改。")
 		if w.portError != "" {
-			fmt.Fprint(w.out, "检测到宿主机端口可能冲突，是否跳过端口检测强行继续？[y/N]: ")
+			fmt.Fprintf(w.out, "%s检测到宿主机端口可能冲突，是否跳过端口检测强行继续？[y/N]: ", t.promptMark())
 			if ans, ok := readPromptLine(w.reader); ok && isYesAnswer(ans) {
 				w.opts.SkipPortCheck = true
 				_ = w.refreshPreview()
@@ -714,9 +1163,9 @@ func (w *appWizard) editPorts() {
 	}
 
 	keys := sortedMapKeys(w.app.Ports)
-	t := w.theme
 	for {
-		t.subSectionHeader(w.out, "端口配置")
+		w.renderScreenFrame(4)
+		t.subSectionHeader(w.out, "修改端口配置")
 		portByName := map[string]model.PortMapping{}
 		for _, pm := range w.preview.Plan.Ports {
 			portByName[pm.Name] = pm
@@ -743,9 +1192,9 @@ func (w *appWizard) editPorts() {
 			t.dim("（仅本机可填 127.0.0.1，全网卡填 0.0.0.0）"),
 		)
 		if len(keys) == 1 {
-			fmt.Fprintf(w.out, "%s输入编号修改（单端口也可直接输入新端口号，如 %d），回车返回总览: ", t.promptMark(), w.app.Ports[keys[0]].Prefer+1000)
+			fmt.Fprintf(w.out, "\n%s输入编号修改（单端口也可直接输入新端口号，如 %d），回车返回预览: ", t.promptMark(), w.app.Ports[keys[0]].Prefer+1000)
 		} else {
-			fmt.Fprintf(w.out, "%s输入编号修改（1-%d 或 b），回车返回总览: ", t.promptMark(), len(keys))
+			fmt.Fprintf(w.out, "\n%s输入编号修改（1-%d 或 b），回车返回预览: ", t.promptMark(), len(keys))
 		}
 
 		line, ok := readPromptLine(w.reader)
@@ -761,8 +1210,6 @@ func (w *appWizard) editPorts() {
 			continue
 		}
 
-		// Fast path: when app only exposes 1 port, typing a port number directly
-		// (anything other than menu index "1") applies it immediately.
 		if len(keys) == 1 && val != "1" {
 			if strings.EqualFold(val, "auto") || strings.EqualFold(val, "default") {
 				w.resetPortOverride(keys[0])
@@ -776,12 +1223,11 @@ func (w *appWizard) editPorts() {
 
 		idx, err := strconv.Atoi(val)
 		if err != nil || idx < 1 || idx > len(keys) {
-			fmt.Fprintf(w.out, "! 无效输入 %q。\n", val)
 			continue
 		}
 		key := keys[idx-1]
 		curPort := portByName[key].HostPort
-		fmt.Fprintf(w.out, "请输入 %s 的宿主机端口（1-65535，当前 %d，输入 auto 恢复自动分配，回车取消）: ", key, curPort)
+		fmt.Fprintf(w.out, "%s请输入 %s 的宿主机端口（1-65535，当前 %d，auto 恢复自动，回车取消）: ", t.promptMark(), key, curPort)
 		pLine, ok := readPromptLine(w.reader)
 		if !ok {
 			return
@@ -796,7 +1242,6 @@ func (w *appWizard) editPorts() {
 		}
 		portNum, err := strconv.Atoi(pVal)
 		if err != nil {
-			fmt.Fprintf(w.out, "! 端口号 %q 不是有效数字。\n", pVal)
 			continue
 		}
 		w.applyPortValue(key, portNum)
@@ -807,41 +1252,40 @@ func (w *appWizard) resetPortOverride(key string) {
 	delete(w.opts.Ports, key)
 	delete(w.explicitPorts, key)
 	if err := w.refreshPreview(); err != nil {
-		fmt.Fprintf(w.out, "! 恢复默认端口失败：%v\n", err)
+		fmt.Fprintf(w.out, "  %s 恢复默认端口失败：%v\n", w.theme.boldRed("✗"), err)
 		return
 	}
 	w.modified = true
 }
 
-func (w *appWizard) applyPortValue(key string, portNum int) {
+func (w *appWizard) applyPortValue(key string, portNum int) bool {
+	t := w.theme
 	if portNum < 1 || portNum > 65535 {
-		fmt.Fprintf(w.out, "! 端口号 %d 超出范围（1-65535）。\n", portNum)
-		return
+		fmt.Fprintf(w.out, "  %s 端口号 %d 超出范围（1-65535）。\n", t.boldRed("✗"), portNum)
+		return false
 	}
 	spec := w.app.Ports[key]
 	proto := ports.NormalizeProtocol(spec.Protocol)
 	bindIP := w.effectiveHostIP()
 
-	// Check conflict with another port in the same app.
 	for _, pm := range w.preview.Plan.Ports {
 		if pm.Name != key && pm.HostPort == portNum && ports.NormalizeProtocol(pm.Protocol) == proto {
-			fmt.Fprintf(w.out, "! 端口 %d/%s 与当前应用的另一个端口 %s 冲突，请换一个端口。\n", portNum, proto, pm.Name)
-			return
+			fmt.Fprintf(w.out, "  %s 端口 %d/%s 与当前应用的另一个端口 %s 冲突，请换一个端口。\n", t.yellow("⚠"), portNum, proto, pm.Name)
+			return false
 		}
 	}
 
-	// Check conflict with host/Docker ports.
 	if !w.opts.SkipPortCheck {
 		if busy, desc, suggested := w.checkHostPortBusy(portNum, proto, bindIP); busy {
 			suggestHint := ""
 			if suggested > 0 {
 				suggestHint = fmt.Sprintf("（推荐空闲端口：%d）", suggested)
 			}
-			fmt.Fprintf(w.out, "! 端口 %d/%s 已被占用（%s）%s。\n", portNum, proto, desc, suggestHint)
-			fmt.Fprint(w.out, "是否仍强制使用该端口（将关闭端口占用检测）？[y/N]: ")
+			fmt.Fprintf(w.out, "  %s 端口 %d/%s 已被占用（%s）%s。\n", t.yellow("⚠"), portNum, proto, desc, suggestHint)
+			fmt.Fprintf(w.out, "%s是否仍强制使用该端口（将关闭端口占用检测）？[y/N]: ", t.promptMark())
 			ans, ok := readPromptLine(w.reader)
 			if !ok || !isYesAnswer(ans) {
-				return
+				return false
 			}
 			w.opts.SkipPortCheck = true
 		}
@@ -863,10 +1307,11 @@ func (w *appWizard) applyPortValue(key string, portNum int) {
 		if !prevExplicit {
 			delete(w.explicitPorts, key)
 		}
-		fmt.Fprintf(w.out, "! 设置端口失败：%v\n", err)
-		return
+		fmt.Fprintf(w.out, "  %s 设置端口失败：%v\n", t.boldRed("✗"), err)
+		return false
 	}
 	w.modified = true
+	return true
 }
 
 func (w *appWizard) checkHostPortBusy(portNum int, proto, bindIP string) (busy bool, owner string, suggested int) {
@@ -895,7 +1340,7 @@ func (w *appWizard) checkHostPortBusy(portNum int, proto, bindIP string) (busy b
 }
 
 func (w *appWizard) editBindIP() {
-	fmt.Fprintf(w.out, "请输入端口绑定 IP（当前 %s，0.0.0.0 表示全网卡，127.0.0.1 仅本机，回车取消）: ", w.effectiveHostIP())
+	fmt.Fprintf(w.out, "%s请输入端口绑定 IP（当前 %s，0.0.0.0 全网卡，127.0.0.1 仅本机，回车取消）: ", w.theme.promptMark(), w.effectiveHostIP())
 	line, ok := readPromptLine(w.reader)
 	if !ok {
 		return
@@ -905,7 +1350,7 @@ func (w *appWizard) editBindIP() {
 		return
 	}
 	if net.ParseIP(val) == nil {
-		fmt.Fprintf(w.out, "! %q 不是合法的 IP 地址。\n", val)
+		fmt.Fprintf(w.out, "  %s %q 不是合法的 IP 地址。\n", w.theme.boldRed("✗"), val)
 		return
 	}
 	prevIP := w.opts.HostIP
@@ -915,36 +1360,23 @@ func (w *appWizard) editBindIP() {
 	if err := w.refreshPreview(); err != nil {
 		w.opts.HostIP = prevIP
 		w.explicitBind = prevExplicit
-		fmt.Fprintf(w.out, "! 设置绑定 IP 失败：%v\n", err)
+		fmt.Fprintf(w.out, "  %s 设置绑定 IP 失败：%v\n", w.theme.boldRed("✗"), err)
 		return
 	}
 	w.modified = true
 }
 
 func (w *appWizard) editMounts() {
-	if len(w.preview.Plan.Mounts) == 0 {
-		fmt.Fprintln(w.out, "\n该应用没有可配置的挂载目录。")
-		return
-	}
-
+	t := w.theme
 	for {
 		storageMounts := w.storageLinkedMounts()
-		var editable []model.MountMapping
-		var readonly []model.MountMapping
-		for _, m := range w.preview.Plan.Mounts {
-			if m.Type == "bind" && m.HostPath != "/var/run/docker.sock" {
-				editable = append(editable, m)
-			} else {
-				readonly = append(readonly, m)
-			}
-		}
+		editable, readonly := w.partitionMounts()
 		if len(editable) == 0 && len(storageMounts) == 0 {
-			fmt.Fprintln(w.out, "\n该应用仅包含只读系统挂载或 Docker 命名卷，无需手动修改目录。")
 			return
 		}
 
-		t := w.theme
-		t.subSectionHeader(w.out, "挂载目录配置")
+		w.renderScreenFrame(4)
+		t.subSectionHeader(w.out, "修改挂载目录")
 		if len(storageMounts) > 0 {
 			fmt.Fprintf(w.out, "  %s %s %s %s\n",
 				t.keyCap("0"),
@@ -980,9 +1412,9 @@ func (w *appWizard) editMounts() {
 		}
 
 		if len(storageMounts) > 0 {
-			fmt.Fprintf(w.out, "%s输入编号修改（0-%d），回车返回总览: ", t.promptMark(), len(editable))
+			fmt.Fprintf(w.out, "\n%s输入编号修改（0-%d），回车返回预览: ", t.promptMark(), len(editable))
 		} else {
-			fmt.Fprintf(w.out, "%s输入编号修改（1-%d），回车返回总览: ", t.promptMark(), len(editable))
+			fmt.Fprintf(w.out, "\n%s输入编号修改（1-%d），回车返回预览: ", t.promptMark(), len(editable))
 		}
 
 		line, ok := readPromptLine(w.reader)
@@ -995,7 +1427,7 @@ func (w *appWizard) editMounts() {
 		}
 
 		if val == "0" && len(storageMounts) > 0 {
-			fmt.Fprintf(w.out, "请输入共享存储根目录（当前: %s，支持 ~，输入 default 恢复默认，回车取消）: ", w.effectiveStorageRoot())
+			fmt.Fprintf(w.out, "%s请输入共享存储根目录（当前: %s，支持 ~，default 恢复默认，回车取消）: ", t.promptMark(), w.effectiveStorageRoot())
 			sLine, ok := readPromptLine(w.reader)
 			if !ok {
 				return
@@ -1012,7 +1444,6 @@ func (w *appWizard) editMounts() {
 			} else {
 				expanded, err := expandUserPath(sVal)
 				if err != nil {
-					fmt.Fprintf(w.out, "! 路径无效：%v\n", err)
 					continue
 				}
 				w.opts.StorageRoot = expanded
@@ -1021,7 +1452,6 @@ func (w *appWizard) editMounts() {
 			if err := w.refreshPreview(); err != nil {
 				w.opts.StorageRoot = prevStorage
 				w.explicitStorageRoot = prevExplicit
-				fmt.Fprintf(w.out, "! 设置共享存储根目录失败：%v\n", err)
 				continue
 			}
 			w.modified = true
@@ -1030,12 +1460,11 @@ func (w *appWizard) editMounts() {
 
 		idx, err := strconv.Atoi(val)
 		if err != nil || idx < 1 || idx > len(editable) {
-			fmt.Fprintf(w.out, "! 无效编号 %q。\n", val)
 			continue
 		}
 		targetMount := editable[idx-1]
-		fmt.Fprintf(w.out, "请输入 %s（容器内 %s）的宿主机路径（当前: %s，支持 ~，输入 default 恢复默认，回车取消）: ",
-			targetMount.Name, targetMount.Target, targetMount.HostPath)
+		fmt.Fprintf(w.out, "%s请输入 %s（容器 %s）的宿主机路径（当前: %s，支持 ~，default 恢复默认，回车取消）: ",
+			t.promptMark(), targetMount.Name, targetMount.Target, targetMount.HostPath)
 		mLine, ok := readPromptLine(w.reader)
 		if !ok {
 			return
@@ -1044,42 +1473,44 @@ func (w *appWizard) editMounts() {
 		if mVal == "" {
 			continue
 		}
-
-		if w.opts.Mounts == nil {
-			w.opts.Mounts = map[string]string{}
-		}
-		prevVal, hadPrev := w.opts.Mounts[targetMount.Name]
-		prevExplicit := w.explicitMounts[targetMount.Name]
-
-		if strings.EqualFold(mVal, "default") || strings.EqualFold(mVal, "reset") {
-			delete(w.opts.Mounts, targetMount.Name)
-			delete(w.explicitMounts, targetMount.Name)
-		} else {
-			expanded, err := expandUserPath(mVal)
-			if err != nil {
-				fmt.Fprintf(w.out, "! 路径无效：%v\n", err)
-				continue
-			}
-			w.opts.Mounts[targetMount.Name] = expanded
-			w.explicitMounts[targetMount.Name] = true
-		}
-
-		if err := w.refreshPreview(); err != nil {
-			if hadPrev {
-				w.opts.Mounts[targetMount.Name] = prevVal
-			} else {
-				delete(w.opts.Mounts, targetMount.Name)
-			}
-			if prevExplicit {
-				w.explicitMounts[targetMount.Name] = true
-			} else {
-				delete(w.explicitMounts, targetMount.Name)
-			}
-			fmt.Fprintf(w.out, "! 挂载路径不可用：%v\n", err)
-			continue
-		}
-		w.modified = true
+		_ = w.setMountWithRollback(targetMount.Name, mVal)
 	}
+}
+
+func (w *appWizard) setMountWithRollback(mountName, rawVal string) error {
+	if w.opts.Mounts == nil {
+		w.opts.Mounts = map[string]string{}
+	}
+	prevVal, hadPrev := w.opts.Mounts[mountName]
+	prevExplicit := w.explicitMounts[mountName]
+
+	if strings.EqualFold(rawVal, "default") || strings.EqualFold(rawVal, "reset") {
+		delete(w.opts.Mounts, mountName)
+		delete(w.explicitMounts, mountName)
+	} else {
+		expanded, err := expandUserPath(rawVal)
+		if err != nil {
+			return err
+		}
+		w.opts.Mounts[mountName] = expanded
+		w.explicitMounts[mountName] = true
+	}
+
+	if err := w.refreshPreview(); err != nil {
+		if hadPrev {
+			w.opts.Mounts[mountName] = prevVal
+		} else {
+			delete(w.opts.Mounts, mountName)
+		}
+		if prevExplicit {
+			w.explicitMounts[mountName] = true
+		} else {
+			delete(w.explicitMounts, mountName)
+		}
+		return err
+	}
+	w.modified = true
+	return nil
 }
 
 type envEditItem struct {
@@ -1151,6 +1582,7 @@ func (w *appWizard) buildEnvEditItems() []envEditItem {
 func (w *appWizard) editEnvs() {
 	t := w.theme
 	for {
+		w.renderScreenFrame(3)
 		items := w.buildEnvEditItems()
 		t.subSectionHeader(w.out, "环境变量与运行参数")
 		for i, item := range items {
@@ -1167,7 +1599,7 @@ func (w *appWizard) editEnvs() {
 			)
 		}
 		fmt.Fprintf(w.out, "  %s %s\n", t.keyCap("a"), "添加自定义环境变量 (KEY=VALUE)")
-		fmt.Fprintf(w.out, "%s输入编号修改（1-%d 或 a），回车返回总览: ", t.promptMark(), len(items))
+		fmt.Fprintf(w.out, "\n%s输入编号修改（1-%d 或 a），回车完成返回: ", t.promptMark(), len(items))
 
 		line, ok := readPromptLine(w.reader)
 		if !ok {
@@ -1183,7 +1615,6 @@ func (w *appWizard) editEnvs() {
 		}
 		idx, err := strconv.Atoi(val)
 		if err != nil || idx < 1 || idx > len(items) {
-			fmt.Fprintf(w.out, "! 无效编号 %q。\n", val)
 			continue
 		}
 		w.editOneEnvItem(items[idx-1])
@@ -1224,9 +1655,10 @@ func (w *appWizard) displayEnvItemValue(item envEditItem) string {
 }
 
 func (w *appWizard) editOneEnvItem(item envEditItem) {
+	t := w.theme
 	switch item.kind {
 	case "runtime_tz":
-		fmt.Fprintf(w.out, "请输入时区 TZ（当前 %s，回车取消）: ", w.effectiveTZ())
+		fmt.Fprintf(w.out, "%s请输入时区 TZ（当前 %s，回车取消）: ", t.promptMark(), w.effectiveTZ())
 		line, ok := readPromptLine(w.reader)
 		if !ok || strings.TrimSpace(line) == "" {
 			return
@@ -1240,19 +1672,18 @@ func (w *appWizard) editOneEnvItem(item envEditItem) {
 			if hadEnv {
 				w.opts.Env["TZ"] = prevEnv
 			}
-			fmt.Fprintf(w.out, "! 时区设置失败：%v\n", err)
+			fmt.Fprintf(w.out, "  %s 时区设置失败：%v\n", t.boldRed("✗"), err)
 			return
 		}
 		w.modified = true
 	case "runtime_puid":
-		fmt.Fprintf(w.out, "请输入 PUID（正整数，当前 %d，回车取消）: ", w.effectivePUID())
+		fmt.Fprintf(w.out, "%s请输入 PUID（正整数，当前 %d，回车取消）: ", t.promptMark(), w.effectivePUID())
 		line, ok := readPromptLine(w.reader)
 		if !ok || strings.TrimSpace(line) == "" {
 			return
 		}
 		n, err := strconv.Atoi(strings.TrimSpace(line))
 		if err != nil || n <= 0 {
-			fmt.Fprintln(w.out, "! PUID 必须是正整数。")
 			return
 		}
 		prev := w.opts.PUID
@@ -1264,19 +1695,17 @@ func (w *appWizard) editOneEnvItem(item envEditItem) {
 			if hadEnv {
 				w.opts.Env["PUID"] = prevEnv
 			}
-			fmt.Fprintf(w.out, "! PUID 设置失败：%v\n", err)
 			return
 		}
 		w.modified = true
 	case "runtime_pgid":
-		fmt.Fprintf(w.out, "请输入 PGID（正整数，当前 %d，回车取消）: ", w.effectivePGID())
+		fmt.Fprintf(w.out, "%s请输入 PGID（正整数，当前 %d，回车取消）: ", t.promptMark(), w.effectivePGID())
 		line, ok := readPromptLine(w.reader)
 		if !ok || strings.TrimSpace(line) == "" {
 			return
 		}
 		n, err := strconv.Atoi(strings.TrimSpace(line))
 		if err != nil || n <= 0 {
-			fmt.Fprintln(w.out, "! PGID 必须是正整数。")
 			return
 		}
 		prev := w.opts.PGID
@@ -1288,12 +1717,11 @@ func (w *appWizard) editOneEnvItem(item envEditItem) {
 			if hadEnv {
 				w.opts.Env["PGID"] = prevEnv
 			}
-			fmt.Fprintf(w.out, "! PGID 设置失败：%v\n", err)
 			return
 		}
 		w.modified = true
 	case "secret":
-		fmt.Fprintf(w.out, "请输入 %s 自定义值（至少 8 位安全字符，输入 auto 恢复自动生成，回车取消）: ", item.key)
+		fmt.Fprintf(w.out, "%s请输入 %s 自定义值（至少 8 位，auto 恢复自动生成，回车取消）: ", t.promptMark(), item.key)
 		line, ok := readPromptLine(w.reader)
 		if !ok {
 			return
@@ -1313,12 +1741,11 @@ func (w *appWizard) editOneEnvItem(item envEditItem) {
 			return
 		}
 		if !wizardSecretPattern.MatchString(val) {
-			fmt.Fprintln(w.out, "! 密钥长度需在 8-256 之间，且只能包含字母、数字与常见符号（不含空格/引号）。")
 			return
 		}
 		w.setEnvWithRollback(item.key, val)
 	case "extra":
-		fmt.Fprintf(w.out, "请输入 %s 的新值（输入 delete 删除该变量，回车取消）: ", item.key)
+		fmt.Fprintf(w.out, "%s请输入 %s 的新值（delete 删除该变量，回车取消）: ", t.promptMark(), item.key)
 		line, ok := readPromptLine(w.reader)
 		if !ok {
 			return
@@ -1342,11 +1769,11 @@ func (w *appWizard) editOneEnvItem(item envEditItem) {
 		} else if item.spec.Type == "int" {
 			hint = "（整数）"
 		}
-		resetHint := "，输入 default 恢复默认"
+		resetHint := "，default 恢复默认"
 		if item.spec.Required {
 			resetHint = ""
 		}
-		fmt.Fprintf(w.out, "请输入 %s 的值%s（回车取消%s）: ", item.key, hint, resetHint)
+		fmt.Fprintf(w.out, "%s请输入 %s 的值%s（回车取消%s）: ", t.promptMark(), item.key, hint, resetHint)
 		line, ok := readPromptLine(w.reader)
 		if !ok {
 			return
@@ -1367,7 +1794,7 @@ func (w *appWizard) editOneEnvItem(item envEditItem) {
 }
 
 func (w *appWizard) addCustomEnv() {
-	fmt.Fprint(w.out, "请输入自定义环境变量（格式 KEY=VALUE，回车取消）: ")
+	fmt.Fprintf(w.out, "%s请输入自定义环境变量（格式 KEY=VALUE，回车取消）: ", w.theme.promptMark())
 	line, ok := readPromptLine(w.reader)
 	if !ok {
 		return
@@ -1379,13 +1806,12 @@ func (w *appWizard) addCustomEnv() {
 	k, v, found := strings.Cut(raw, "=")
 	k = strings.TrimSpace(k)
 	if !found || !wizardEnvNamePattern.MatchString(k) {
-		fmt.Fprintf(w.out, "! 格式无效，应为 KEY=VALUE（变量名须由字母、数字和下划线组成，不能以数字开头）。\n")
 		return
 	}
 	w.setEnvWithRollback(k, v)
 }
 
-func (w *appWizard) setEnvWithRollback(key, val string) {
+func (w *appWizard) setEnvWithRollback(key, val string) bool {
 	if w.opts.Env == nil {
 		w.opts.Env = map[string]string{}
 	}
@@ -1402,17 +1828,17 @@ func (w *appWizard) setEnvWithRollback(key, val string) {
 		if !prevExplicit {
 			delete(w.explicitEnvs, key)
 		}
-		fmt.Fprintf(w.out, "! 环境变量 %s 无效：%v\n", key, err)
-		return
+		fmt.Fprintf(w.out, "  %s 环境变量 %s 无效：%v\n", w.theme.boldRed("✗"), key, err)
+		return false
 	}
 	w.modified = true
+	return true
 }
 
 func (w *appWizard) promptMissingRequiredEnvs() bool {
 	if len(w.missingReqs) == 0 {
 		return true
 	}
-	fmt.Fprintln(w.out, "\n开始引导填写必填环境变量：")
 	for _, key := range append([]string(nil), w.missingReqs...) {
 		spec := w.app.Env[key]
 		for {
@@ -1420,7 +1846,7 @@ func (w *appWizard) promptMissingRequiredEnvs() bool {
 			if spec.Description != "" {
 				desc = fmt.Sprintf("（%s）", spec.Description)
 			}
-			fmt.Fprintf(w.out, "  请输入必填项 %s%s（留空返回总览）: ", key, desc)
+			fmt.Fprintf(w.out, "%s请输入必填项 %s%s（留空返回预览）: ", w.theme.promptMark(), key, desc)
 			line, ok := readPromptLine(w.reader)
 			if !ok {
 				return false
@@ -1429,23 +1855,9 @@ func (w *appWizard) promptMissingRequiredEnvs() bool {
 			if val == "" {
 				return false
 			}
-			if w.opts.Env == nil {
-				w.opts.Env = map[string]string{}
-			}
-			prev, hadPrev := w.opts.Env[key]
-			w.opts.Env[key] = val
-			w.explicitEnvs[key] = true
-			if err := w.refreshPreview(); err != nil {
-				if hadPrev {
-					w.opts.Env[key] = prev
-				} else {
-					delete(w.opts.Env, key)
-				}
-				delete(w.explicitEnvs, key)
-				fmt.Fprintf(w.out, "  ! 值无效：%v，请重新输入。\n", err)
+			if !w.setEnvWithRollback(key, val) {
 				continue
 			}
-			w.modified = true
 			break
 		}
 	}
@@ -1453,41 +1865,31 @@ func (w *appWizard) promptMissingRequiredEnvs() bool {
 }
 
 func (w *appWizard) finish(action wizardAction, explicitYes bool) (bool, wizardOutcome, error) {
-	// 1) Collect any missing required env vars first, then return to overview so
-	// user can review the complete config before launching.
 	if len(w.missingReqs) > 0 {
-		if w.promptMissingRequiredEnvs() {
-			fmt.Fprintln(w.out, "必填项已补全，请再次确认上方配置总览后回车继续。")
-		}
+		_ = w.promptMissingRequiredEnvs()
 		return false, wizardOutcome{}, nil
 	}
 
-	// 2) Unresolved port conflict blocks deployment until user fixes [3].
 	if w.portError != "" && action == wizardActionDeploy {
-		fmt.Fprintf(w.out, "\n! 存在端口冲突：%s\n  请输入 3 修改端口后再部署。\n", w.portError)
-		return false, wizardOutcome{}, nil
+		return false, wizardOutcome{}, fmt.Errorf("存在端口冲突：%s（请输入 3 修改端口）", w.portError)
 	}
 
-	// 3) Check existing compose.yaml overwrite before writing/deploying.
 	if !w.opts.Overwrite {
 		if _, err := os.Stat(w.preview.ComposePath); err == nil {
-			fmt.Fprintf(w.out, "目标目录 %s 已存在 compose.yaml，是否覆盖？[y/N]: ", w.preview.Dir)
+			fmt.Fprintf(w.out, "%s目标目录 %s 已存在 compose.yaml，是否覆盖？[y/N]: ", w.theme.promptMark(), w.preview.Dir)
 			ans, ok := readPromptLine(w.reader)
 			if !ok || !isYesAnswer(ans) {
-				fmt.Fprintln(w.out, "未覆盖已有文件，可输入 1 修改项目目录。")
 				return false, wizardOutcome{}, nil
 			}
 			w.opts.Overwrite = true
 		}
 	}
 
-	// 4) Risk acceptance for deploy action.
 	if action == wizardActionDeploy && len(w.app.Risks) > 0 && !w.opts.AcceptRisks {
 		if appHasDangerRisk(w.app.Risks) && !explicitYes {
-			fmt.Fprint(w.out, "该应用包含高危权限风险，请输入 y 确认接受并立即部署 [y/N]: ")
+			fmt.Fprintf(w.out, "%s该应用包含高危权限风险，请输入 y 确认接受并立即部署 [y/N]: ", w.theme.promptMark())
 			ans, ok := readPromptLine(w.reader)
 			if !ok || !isYesAnswer(ans) {
-				fmt.Fprintln(w.out, "未确认高危风险，已返回配置总览。")
 				return false, wizardOutcome{}, nil
 			}
 		}
@@ -1506,6 +1908,26 @@ func (w *appWizard) finish(action wizardAction, explicitYes bool) (bool, wizardO
 		Opts:   finalOpts,
 		Result: res,
 	}, nil
+}
+
+func (w *appWizard) partitionMounts() (editable []model.MountMapping, readonly []model.MountMapping) {
+	for _, m := range w.preview.Plan.Mounts {
+		if m.Type == "bind" && m.HostPath != "/var/run/docker.sock" {
+			editable = append(editable, m)
+		} else {
+			readonly = append(readonly, m)
+		}
+	}
+	return editable, readonly
+}
+
+func (w *appWizard) currentPortFor(name string) int {
+	for _, pm := range w.preview.Plan.Ports {
+		if pm.Name == name {
+			return pm.HostPort
+		}
+	}
+	return w.app.Ports[name].Prefer
 }
 
 func (w *appWizard) storageLinkedMounts() []string {
@@ -1690,6 +2112,15 @@ func readPromptLine(reader *bufio.Reader) (string, bool) {
 func isYesAnswer(s string) bool {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "y", "yes":
+		return true
+	default:
+		return false
+	}
+}
+
+func isCancelInput(s string) bool {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "q", "quit", "exit":
 		return true
 	default:
 		return false

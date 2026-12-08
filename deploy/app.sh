@@ -33,7 +33,7 @@ INSTALLER_KEY_1_RAW='s3Vjb2UrrUJg8DuGG7M990lCPpT+WKf63rxwCkkOxyY='
 BASE_URL_DEFAULT='https://github.com/itecho23/1nas-tools/releases'
 GITHUB_PROXY_FALLBACKS_DEFAULT='https://ghfast.top/ https://hk.gh-proxy.com/ https://cdn.gh-proxy.com/ https://gh-proxy.org/ https://gh-proxy.com/'
 # 本脚本所需的最低 1nas-tools CLI 版本（低于该版本的本地缓存将自动刷新，避免一直复用旧版无美化/无引导的二进制）。
-MIN_CLI_VERSION='0.1.16'
+MIN_CLI_VERSION='0.1.17'
 
 TMP=
 OS=
@@ -319,14 +319,10 @@ download_once() {
 	if [ "$DOWNLOADER" = curl ]; then
 		case $_mode in
 		fast-meta)
-			curl -fsSL --retry 0 --connect-timeout 5 --max-time 10 -o "$_dest" "$_url"
+			curl -fsL --retry 0 --connect-timeout 5 --max-time 10 -o "$_dest" "$_url" 2>/dev/null
 			;;
 		fast-bin)
-			if [ -t 2 ]; then
-				curl -fL --progress-bar --retry 0 --connect-timeout 5 --speed-time 8 --speed-limit 20480 -o "$_dest" "$_url"
-			else
-				curl -fsSL --retry 0 --connect-timeout 5 --speed-time 8 --speed-limit 20480 -o "$_dest" "$_url"
-			fi
+			curl -fsL --retry 0 --connect-timeout 5 --speed-time 8 --speed-limit 20480 -o "$_dest" "$_url" 2>/dev/null
 			;;
 		meta)
 			curl -fsSL --retry 1 --connect-timeout 8 --max-time 20 -o "$_dest" "$_url"
@@ -709,7 +705,7 @@ run_app_cli() {
 	# 当脚本通过 `curl ... | sh -s -- ...` 管道运行时，stdin 被管道占用；
 	# 若当前挂载在真实终端（stdout/stderr 均为 TTY 且 /dev/tty 可读），
 	# 自动将子命令 stdin 绑定到 /dev/tty，使交互式引导部署在管道模式下同样流畅可用。
-	if [ ! -t 0 ] && [ -t 1 ] && [ -t 2 ] && [ -r /dev/tty ] && [ "${APP_CLI_NO_TTY:-0}" != "1" ]; then
+	if [ ! -t 0 ] && [ -t 1 ] && [ -t 2 ] && [ "${APP_CLI_NO_TTY:-0}" != "1" ] && (exec </dev/tty) 2>/dev/null; then
 		"$BIN_PATH" app "$@" </dev/tty
 	else
 		"$BIN_PATH" app "$@"
