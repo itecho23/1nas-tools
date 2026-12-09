@@ -17,6 +17,7 @@
   <img src="https://img.shields.io/badge/Linux%20%7C%20macOS-amd64%20%7C%20arm64-636366?style=flat-square&logo=linux&logoColor=white" alt="Linux & macOS amd64 | arm64">
   <a href="#%E6%96%B9%E5%BC%8F%E4%BA%8Cdocker-compose-%E9%83%A8%E7%BD%B2%E8%B7%A8%E7%B3%BB%E7%BB%9F%E9%80%9A%E7%94%A8"><img src="https://img.shields.io/badge/Docker-Hub%20%7C%20GHCR-2496ed?style=flat-square&logo=docker&logoColor=white" alt="Docker Hub | GHCR"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-ff9f0a?style=flat-square" alt="License"></a>
+  <a href="https://linux.do"><img src="https://img.shields.io/badge/Community-LINUX%20DO-ffb000?style=flat-square" alt="LINUX DO Community"></a>
 </p>
 
 <p align="center">
@@ -555,3 +556,9 @@ go run ./cmd/catalogctl site         # 构建 GitHub Pages 静态在线应用目
 - **禁止**：**任何形式的商业用途**，包括但不限于出售本软件、预装硬件商业售卖，或基于本软件对外提供收费托管与商业技术服务（该协议不属于 OSI 定义的开源许可证）。
 
 应用商城内收录的第三方应用镜像、名称与矢量图标归各自上游项目所有并沿用其原始许可证，完整来源与版权声明见 [NOTICE](NOTICE) 与 [catalog/README.md](catalog/README.md)。
+
+---
+
+## 社区与致谢
+
+感谢 [**LINUX DO**](https://linux.do) 社区（*真诚、友善、团结、专业，共建你我引以为荣之社区*）提供的开源技术交流氛围与佬友们的反馈支持。
